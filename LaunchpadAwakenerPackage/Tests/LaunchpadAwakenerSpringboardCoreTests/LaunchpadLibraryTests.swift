@@ -259,6 +259,43 @@ struct LaunchpadLibraryTests {
         }
     }
 
+    /// With only folders at the top level, the replaced application came out of its folder and went to
+    /// the end of the last page.
+    @Test("an application replaced by Finder stays in its folder", arguments: ReplacementGap.allCases)
+    func applicationReplacedByFinderStaysInItsFolder(gap: ReplacementGap) async throws {
+        try await withTemporaryDirectory { directoryURL in
+            let applicationsURL = directoryURL.appendingPathComponent("Applications", isDirectory: true)
+            let toolURL = try Self.toolFixture.write(in: applicationsURL)
+            try Self.installApplications(
+                [
+                    ApplicationBundleFixture(name: "Alpha", bundleIdentifier: "com.example.alpha"),
+                    ApplicationBundleFixture(name: "Omega", bundleIdentifier: "com.example.omega"),
+                ],
+                in: directoryURL
+            )
+            let legacyDatabaseURL = directoryURL.appendingPathComponent("legacy.db")
+            try LegacyLaunchpadDatabaseFixture(pages: [[
+                .folder(title: "Tools", pages: [[
+                    .application(title: "Alpha", bundleIdentifier: "com.example.alpha"),
+                    .application(title: "Tool", bundleIdentifier: "com.example.tool", bookmarkData: try toolURL.bookmarkData()),
+                ]]),
+                .folder(title: "Others", pages: [[.application(title: "Omega", bundleIdentifier: "com.example.omega")]]),
+            ]]).write(to: legacyDatabaseURL)
+            let library = LaunchpadLibrary(configuration: Self.configuration(in: directoryURL, legacyDatabaseURL: legacyDatabaseURL), layoutHandler: { _ in })
+            await library.start(watchesApplicationDirectories: false)
+
+            try gap.leave(at: toolURL)
+            await library.reconcileNow()
+            try? FileManager.default.removeItem(at: toolURL)
+            try Self.toolFixture.write(in: applicationsURL)
+            await library.reconcileNow()
+
+            let layout = await library.layout
+            #expect(layout.pages.map { page in page.items.map(\.title) } == [["Tools", "Others"]])
+            #expect(layout.folders.map { folder in folder.applications.map(\.title) } == [["Alpha", "Tool"], ["Omega"]])
+        }
+    }
+
     /// Copying a large application in takes longer than the grace period.
     @Test("a bundle still being copied in keeps its entry past the grace period")
     func bundleBeingCopiedKeepsItsEntryPastTheGracePeriod() async throws {
