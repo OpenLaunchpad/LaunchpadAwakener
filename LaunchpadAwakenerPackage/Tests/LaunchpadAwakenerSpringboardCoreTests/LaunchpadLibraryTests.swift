@@ -351,6 +351,28 @@ struct LaunchpadLibraryTests {
         }
     }
 
+    /// Deleting an application in Finder moves it to the Trash, where its bookmark still finds it: the
+    /// entry stayed, opening the copy in the Trash, until the Trash was emptied.
+    @Test("an application moved to the Trash leaves the layout")
+    func applicationMovedToTheTrashLeaves() async throws {
+        try await withTemporaryDirectory { directoryURL in
+            let library = try await Self.startedLibraryWithToolFirst(in: directoryURL, missingApplicationGracePeriod: .zero)
+            var trashedURL: NSURL?
+            try FileManager.default.trashItem(at: directoryURL.appendingPathComponent("Applications/Tool.app", isDirectory: true), resultingItemURL: &trashedURL)
+            defer {
+                if let trashedURL = trashedURL as URL? {
+                    try? FileManager.default.removeItem(at: trashedURL)
+                }
+            }
+
+            await library.reconcileNow()
+
+            let layout = await library.layout
+            #expect(layout.pages.map { page in page.items.map(\.title) } == [["Alpha", "Omega"]])
+            #expect(layout.applications.first?.bundleURL?.path.contains(".Trash") != true)
+        }
+    }
+
     @Test("copies of one application each open their own bundle")
     func copiesOpenTheirOwnBundles() async throws {
         try await withTemporaryDirectory { directoryURL in

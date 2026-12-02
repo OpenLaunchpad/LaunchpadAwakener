@@ -34,7 +34,7 @@ package enum BookmarkedBundle: Sendable, Equatable {
     /// To something without an identifier to read: a bundle not complete yet, or not any more — Finder
     /// copying one in, or deleting the one it replaces.
     case incomplete(URL)
-    /// Nowhere: there is no bookmark, or the bundle it led to is gone.
+    /// Nowhere: there is no bookmark, or the bundle it led to is gone — deleted, or moved to the Trash.
     case missing
 }
 
@@ -152,22 +152,35 @@ package enum ApplicationDiscovery {
                 relativeTo: nil,
                 bookmarkDataIsStale: &isStale
             ),
-            FileManager.default.fileExists(atPath: resolvedURL.path)
+            FileManager.default.fileExists(atPath: resolvedURL.path),
+            // A bookmark follows the bundle it was made for, into the Trash too.
+            !isInTrash(resolvedURL)
         else { return .missing }
         guard let resolvedBundleIdentifier = bundleIdentifier(ofBundleAt: resolvedURL) else { return .incomplete(resolvedURL) }
         return resolvedBundleIdentifier == application.bundleIdentifier ? .found(resolvedURL) : .replaced(resolvedURL)
     }
 
     /// Every bundle LaunchServices knows with `bundleIdentifier` that is still there and still has it,
-    /// wherever it is.
+    /// wherever it is but the Trash.
     package static func installedBundleURLs(forBundleIdentifier bundleIdentifier: String) -> [URL] {
         guard
             let applicationURLs = LSCopyApplicationURLsForBundleIdentifier(bundleIdentifier as CFString, nil)?
                 .takeRetainedValue() as? [URL]
         else { return [] }
         return applicationURLs.filter { applicationURL in
-            FileManager.default.fileExists(atPath: applicationURL.path) && self.bundleIdentifier(ofBundleAt: applicationURL) == bundleIdentifier
+            FileManager.default.fileExists(atPath: applicationURL.path)
+                && !isInTrash(applicationURL)
+                && self.bundleIdentifier(ofBundleAt: applicationURL) == bundleIdentifier
         }
+    }
+
+    /// Whether `url` is in a Trash: the user's, or the one of the volume it is on.
+    package static func isInTrash(_ url: URL) -> Bool {
+        var relationship = FileManager.URLRelationship.other
+        guard (try? FileManager.default.getRelationship(&relationship, of: .trashDirectory, in: .userDomainMask, toItemAt: url)) != nil else {
+            return false
+        }
+        return relationship == .contains
     }
 
     /// The identifier of the bundle at `bundleURL`, read afresh.

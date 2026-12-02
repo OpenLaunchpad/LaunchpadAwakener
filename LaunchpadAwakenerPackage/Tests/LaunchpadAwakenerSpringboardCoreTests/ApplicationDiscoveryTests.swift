@@ -81,6 +81,21 @@ struct ApplicationDiscoveryTests {
         }
     }
 
+    @Test("a bundle moved to the Trash is in the Trash, and one beside it is not")
+    func bundleInTheTrashIsRecognized() throws {
+        try withTemporaryDirectory { directoryURL in
+            let keptURL = try ApplicationBundleFixture(name: "Kept", bundleIdentifier: "com.example.kept").write(in: directoryURL)
+            let deletedURL = try ApplicationBundleFixture(name: "Deleted", bundleIdentifier: "com.example.deleted").write(in: directoryURL)
+            var trashedURL: NSURL?
+            try FileManager.default.trashItem(at: deletedURL, resultingItemURL: &trashedURL)
+            let resultingURL = try #require(trashedURL as URL?)
+            defer { try? FileManager.default.removeItem(at: resultingURL) }
+
+            #expect(ApplicationDiscovery.isInTrash(resultingURL))
+            #expect(!ApplicationDiscovery.isInTrash(keptURL))
+        }
+    }
+
     @Test("an application reachable through a symbolic link is listed once")
     func symbolicLinksDoNotDuplicate() throws {
         try withTemporaryDirectory { directoryURL in

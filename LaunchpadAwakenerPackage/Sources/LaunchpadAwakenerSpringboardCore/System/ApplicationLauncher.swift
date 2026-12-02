@@ -9,7 +9,7 @@ enum ApplicationLauncher {
         guard
             let applicationURLs = LSCopyApplicationURLsForBundleIdentifier(bundleIdentifier as CFString, nil)?
                 .takeRetainedValue() as? [URL],
-            let applicationURL = applicationURLs.first
+            let applicationURL = applicationURLs.first(where: { !ApplicationDiscovery.isInTrash($0) })
         else {
             #log(.error, "No application found for \(bundleIdentifier, privacy: .public)")
             return
