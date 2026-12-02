@@ -22,6 +22,10 @@ package actor LaunchpadLibrary {
         package var installedBundleURLs: @Sendable (String) -> [URL]
         /// The first page laid out when there is no macOS 15 layout to import.
         package var defaultMainPage: [DefaultLaunchpadLayout.Entry]
+        /// How long an application whose bundle has gone keeps its place, in case the bundle comes back:
+        /// Finder replacing an application deletes the old bundle before it copies the new one in. Not
+        /// waited for when the library starts.
+        package var missingApplicationGracePeriod: Duration
 
         package init(
             databaseURL: URL,
@@ -31,7 +35,8 @@ package actor LaunchpadLibrary {
             itemsPerPage: Int,
             bookmarkedBundle: @escaping @Sendable (LaunchpadApplication) -> BookmarkedBundle = ApplicationDiscovery.bookmarkedBundle(of:),
             installedBundleURLs: @escaping @Sendable (String) -> [URL] = ApplicationDiscovery.installedBundleURLs(forBundleIdentifier:),
-            defaultMainPage: [DefaultLaunchpadLayout.Entry] = DefaultLaunchpadLayout.mainPage
+            defaultMainPage: [DefaultLaunchpadLayout.Entry] = DefaultLaunchpadLayout.mainPage,
+            missingApplicationGracePeriod: Duration = .seconds(10)
         ) {
             self.databaseURL = databaseURL
             self.legacyDatabaseURL = legacyDatabaseURL
@@ -41,6 +46,7 @@ package actor LaunchpadLibrary {
             self.bookmarkedBundle = bookmarkedBundle
             self.installedBundleURLs = installedBundleURLs
             self.defaultMainPage = defaultMainPage
+            self.missingApplicationGracePeriod = missingApplicationGracePeriod
         }
 
         /// `~/Library/Application Support/LaunchpadAwakener/Launchpad.db`, imported from where macOS 15
@@ -68,6 +74,10 @@ package actor LaunchpadLibrary {
     /// identifier — copies of Xcode — and each opens its own.
     private var reconciledBundleURLs: [LaunchpadItemIdentifier: URL] = [:]
     private var pendingReconciliation: Task<Void, Never>?
+    /// When each application kept while its bundle is away was first found without one.
+    private var missingApplicationsSince: [LaunchpadItemIdentifier: ContinuousClock.Instant] = [:]
+    /// The reconciliation that takes out an application whose bundle has not come back, and when it runs.
+    private var missingApplicationCheck: (task: Task<Void, Never>, deadline: ContinuousClock.Instant)?
 
     package private(set) var layout: LaunchpadLayout = .empty
     /// Goes up by one each time a different layout is published. Item identifiers are only good for the
@@ -94,7 +104,7 @@ package actor LaunchpadLibrary {
             if try openedStore.hasNoPages {
                 try populate(openedStore, discoveredApplications: discoveredApplications)
             }
-            try reconcile(openedStore, discoveredApplications: discoveredApplications)
+            try reconcile(openedStore, discoveredApplications: discoveredApplications, keepsMissingApplications: false)
             try await publish(openedStore)
         } catch {
             #log(.error, "Could not load the layout: \(String(describing: error), privacy: .public)")
@@ -113,21 +123,49 @@ package actor LaunchpadLibrary {
     package func reconcileNow() async {
         guard let store else { return }
         do {
-            try reconcile(store, discoveredApplications: discoverApplications())
+            try reconcile(store, discoveredApplications: discoverApplications(), keepsMissingApplications: true)
             try await publish(store)
         } catch {
             #log(.error, "Could not reconcile the layout: \(String(describing: error), privacy: .public)")
         }
     }
 
+    /// How long the directories stay quiet before they are scanned. Longer than the monitor's latency, so
+    /// that a burst it reports in several callbacks — Finder copying an application in — is scanned once,
+    /// at its end, and not between two callbacks.
+    private static let settleInterval: Duration = .seconds(ApplicationDirectoryMonitor.defaultLatency + 1)
+
     private func scheduleReconciliation() {
-        // Installers touch the directories in bursts; settle before scanning.
         pendingReconciliation?.cancel()
         pendingReconciliation = Task {
-            try? await Task.sleep(for: .seconds(1))
+            try? await Task.sleep(for: Self.settleInterval)
             guard !Task.isCancelled else { return }
             await reconcileNow()
         }
+    }
+
+    /// Reconciles again when the first application kept while its bundle is away has waited long enough.
+    private func scheduleMissingApplicationCheck() {
+        guard let earliestMissingSince = missingApplicationsSince.values.min() else {
+            missingApplicationCheck?.task.cancel()
+            missingApplicationCheck = nil
+            return
+        }
+        let deadline = earliestMissingSince + configuration.missingApplicationGracePeriod
+        guard deadline != missingApplicationCheck?.deadline else { return }
+        missingApplicationCheck?.task.cancel()
+        let task = Task { [weak self] in
+            try? await Task.sleep(until: deadline, clock: .continuous)
+            guard !Task.isCancelled else { return }
+            await self?.checkMissingApplications()
+        }
+        missingApplicationCheck = (task, deadline)
+    }
+
+    private func checkMissingApplications() async {
+        // Forgotten first, so the reconciliation below does not cancel the task it runs in.
+        missingApplicationCheck = nil
+        await reconcileNow()
     }
 
     private func discoverApplications() -> [DiscoveredApplication] {
@@ -166,15 +204,43 @@ package actor LaunchpadLibrary {
         try store.buildDefaultLayout(from: discoveredApplications, mainPage: configuration.defaultMainPage, itemsPerPage: configuration.itemsPerPage)
     }
 
-    private func reconcile(_ store: LaunchpadStore, discoveredApplications: [DiscoveredApplication]) throws {
+    /// - Parameter keepsMissingApplications: Whether an application whose bundle has gone keeps its place
+    ///   for ``Configuration/missingApplicationGracePeriod`` first.
+    private func reconcile(_ store: LaunchpadStore, discoveredApplications: [DiscoveredApplication], keepsMissingApplications: Bool) throws {
         let layout = try store.layout()
+        let now = ContinuousClock.now
+        let gracePeriod = configuration.missingApplicationGracePeriod
+        let previousMissingApplicationsSince = missingApplicationsSince
+        var missingApplicationIdentifiers: Set<LaunchpadItemIdentifier> = []
         let reconciliation = LayoutReconciliation.plan(
             layout: layout,
             discoveredApplications: discoveredApplications,
             bookmarkedBundle: configuration.bookmarkedBundle,
-            installedBundleURLs: configuration.installedBundleURLs
+            installedBundleURLs: configuration.installedBundleURLs,
+            awaitsBundle: { application in
+                missingApplicationIdentifiers.insert(application.identifier)
+                let missingSince = previousMissingApplicationsSince[application.identifier] ?? now
+                return keepsMissingApplications && now - missingSince < gracePeriod
+            }
         )
+        missingApplicationsSince = [:]
+        for identifier in missingApplicationIdentifiers.intersection(reconciliation.awaitingApplicationIdentifiers) {
+            missingApplicationsSince[identifier] = previousMissingApplicationsSince[identifier] ?? now
+        }
+        scheduleMissingApplicationCheck()
+
+        // An application waiting for its bundle goes on showing the one it stood for last.
+        let previousBundleURLs = reconciledBundleURLs
         reconciledBundleURLs = reconciliation.bundleURLs
+        for identifier in reconciliation.awaitingApplicationIdentifiers {
+            reconciledBundleURLs[identifier] = previousBundleURLs[identifier]
+        }
+        if !reconciliation.awaitingApplicationIdentifiers.isEmpty {
+            let awaitingApplications = layout.applications
+                .filter { reconciliation.awaitingApplicationIdentifiers.contains($0.identifier) }
+                .map { "\($0.title) [\($0.bundleIdentifier)]" }
+            #log(.info, "Keeping \(awaitingApplications, privacy: .public) in place while their bundles are away")
+        }
         guard !reconciliation.isEmpty else { return }
         try store.apply(reconciliation, itemsPerPage: configuration.itemsPerPage)
         // An entry just added stands for the copy discovery found, which its bookmark records: another copy
@@ -185,7 +251,7 @@ package actor LaunchpadLibrary {
             }
         }
         let removedApplications = layout.applications
-            .filter { reconciliation.bundleURLs[$0.identifier] == nil }
+            .filter { reconciliation.bundleURLs[$0.identifier] == nil && !reconciliation.awaitingApplicationIdentifiers.contains($0.identifier) }
             .map { "\($0.title) [\($0.bundleIdentifier)]" }
         #log(.info, "Reconciled: added \(reconciliation.applicationsToAdd.map(\.bundleIdentifier), privacy: .public), removed \(removedApplications, privacy: .public) in \(reconciliation.itemsToRemove.count, privacy: .public) item(s)")
     }

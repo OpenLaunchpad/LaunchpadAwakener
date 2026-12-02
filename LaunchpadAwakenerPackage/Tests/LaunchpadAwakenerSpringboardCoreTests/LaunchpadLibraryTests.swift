@@ -189,6 +189,131 @@ struct LaunchpadLibraryTests {
         }
     }
 
+    /// Tool first on a page of three, its bookmark leading to `Applications/Tool.app`, in a started library.
+    private static func startedLibraryWithToolFirst(
+        in directoryURL: URL,
+        missingApplicationGracePeriod: Duration = .seconds(10)
+    ) async throws -> LaunchpadLibrary {
+        let toolURL = try toolFixture.write(in: directoryURL.appendingPathComponent("Applications", isDirectory: true))
+        try installApplications(
+            [
+                ApplicationBundleFixture(name: "Alpha", bundleIdentifier: "com.example.alpha"),
+                ApplicationBundleFixture(name: "Omega", bundleIdentifier: "com.example.omega"),
+            ],
+            in: directoryURL
+        )
+        let legacyDatabaseURL = directoryURL.appendingPathComponent("legacy.db")
+        try LegacyLaunchpadDatabaseFixture(pages: [[
+            .application(title: "Tool", bundleIdentifier: "com.example.tool", bookmarkData: try toolURL.bookmarkData()),
+            .application(title: "Alpha", bundleIdentifier: "com.example.alpha"),
+            .application(title: "Omega", bundleIdentifier: "com.example.omega"),
+        ]]).write(to: legacyDatabaseURL)
+        var configuration = configuration(in: directoryURL, legacyDatabaseURL: legacyDatabaseURL)
+        configuration.missingApplicationGracePeriod = missingApplicationGracePeriod
+        let library = LaunchpadLibrary(configuration: configuration, layoutHandler: { _ in })
+        await library.start(watchesApplicationDirectories: false)
+        return library
+    }
+
+    private static let toolFixture = ApplicationBundleFixture(name: "Tool", bundleIdentifier: "com.example.tool")
+
+    private static func pageTitles(of library: LaunchpadLibrary) async -> [[String]] {
+        await library.layout.pages.map { page in page.items.map(\.title) }
+    }
+
+    /// What the path of an application holds while Finder replaces it.
+    enum ReplacementGap: Sendable, CaseIterable {
+        /// The old bundle is gone and the new one not there yet.
+        case nothingAtThePath
+        /// The new bundle is being copied and has no Info.plist yet.
+        case bundleWithoutInformationDictionary
+
+        func leave(at bundleURL: URL) throws {
+            try FileManager.default.removeItem(at: bundleURL)
+            if self == .bundleWithoutInformationDictionary {
+                try FileManager.default.createDirectory(at: bundleURL.appendingPathComponent("Contents", isDirectory: true), withIntermediateDirectories: true)
+            }
+        }
+    }
+
+    /// Finder replacing an application takes seconds, and the directories report changes all along: the
+    /// layout was reconciled halfway, the entry dropped there, and the finished bundle added at the end of
+    /// the last page as a new application.
+    @Test("an application replaced by Finder keeps its place, even when the layout is reconciled halfway", arguments: ReplacementGap.allCases)
+    func applicationReplacedByFinderKeepsItsPlace(gap: ReplacementGap) async throws {
+        try await withTemporaryDirectory { directoryURL in
+            let library = try await Self.startedLibraryWithToolFirst(in: directoryURL)
+            let toolURL = directoryURL.appendingPathComponent("Applications/Tool.app", isDirectory: true)
+            #expect(await Self.pageTitles(of: library) == [["Tool", "Alpha", "Omega"]])
+
+            try gap.leave(at: toolURL)
+            await library.reconcileNow()
+            #expect(await Self.pageTitles(of: library) == [["Tool", "Alpha", "Omega"]])
+            try? FileManager.default.removeItem(at: toolURL)
+            try Self.toolFixture.write(in: toolURL.deletingLastPathComponent())
+            await library.reconcileNow()
+
+            let layout = await library.layout
+            #expect(layout.pages.map { page in page.items.map(\.title) } == [["Tool", "Alpha", "Omega"]])
+            #expect(layout.applications.first?.bundleURL?.standardizedFileURL.path == toolURL.standardizedFileURL.path)
+        }
+    }
+
+    /// Copying a large application in takes longer than the grace period.
+    @Test("a bundle still being copied in keeps its entry past the grace period")
+    func bundleBeingCopiedKeepsItsEntryPastTheGracePeriod() async throws {
+        try await withTemporaryDirectory { directoryURL in
+            let library = try await Self.startedLibraryWithToolFirst(in: directoryURL, missingApplicationGracePeriod: .zero)
+            let toolURL = directoryURL.appendingPathComponent("Applications/Tool.app", isDirectory: true)
+
+            try ReplacementGap.bundleWithoutInformationDictionary.leave(at: toolURL)
+            await library.reconcileNow()
+            #expect(await Self.pageTitles(of: library) == [["Tool", "Alpha", "Omega"]])
+            try FileManager.default.removeItem(at: toolURL)
+            try Self.toolFixture.write(in: toolURL.deletingLastPathComponent())
+            await library.reconcileNow()
+
+            #expect(await Self.pageTitles(of: library) == [["Tool", "Alpha", "Omega"]])
+        }
+    }
+
+    @Test("an application deleted for good leaves once the grace period is over, without another change in the directories")
+    func deletedApplicationLeavesAfterTheGracePeriod() async throws {
+        try await withTemporaryDirectory { directoryURL in
+            let library = try await Self.startedLibraryWithToolFirst(in: directoryURL, missingApplicationGracePeriod: .seconds(1))
+
+            try FileManager.default.removeItem(at: directoryURL.appendingPathComponent("Applications/Tool.app", isDirectory: true))
+            await library.reconcileNow()
+            #expect(await Self.pageTitles(of: library) == [["Tool", "Alpha", "Omega"]])
+
+            let deadline = ContinuousClock.now + .seconds(10)
+            while await Self.pageTitles(of: library) != [["Alpha", "Omega"]], ContinuousClock.now < deadline {
+                try await Task.sleep(for: .milliseconds(50))
+            }
+            #expect(await Self.pageTitles(of: library) == [["Alpha", "Omega"]])
+        }
+    }
+
+    /// The bookmark could lead to either bundle when the old one is moved away — to the Trash — rather than
+    /// deleted: it leads to the one at the path it recorded.
+    @Test("an application whose old bundle was moved away rather than deleted keeps its place under the new bundle")
+    func applicationReplacedAfterMovingTheOldBundleAwayKeepsItsPlace() async throws {
+        try await withTemporaryDirectory { directoryURL in
+            let library = try await Self.startedLibraryWithToolFirst(in: directoryURL)
+            let toolURL = directoryURL.appendingPathComponent("Applications/Tool.app", isDirectory: true)
+
+            let trashURL = directoryURL.appendingPathComponent("Trash", isDirectory: true)
+            try FileManager.default.createDirectory(at: trashURL, withIntermediateDirectories: true)
+            try FileManager.default.moveItem(at: toolURL, to: trashURL.appendingPathComponent("Tool.app", isDirectory: true))
+            try Self.toolFixture.write(in: toolURL.deletingLastPathComponent())
+            await library.reconcileNow()
+
+            let layout = await library.layout
+            #expect(layout.pages.map { page in page.items.map(\.title) } == [["Tool", "Alpha", "Omega"]])
+            #expect(layout.applications.first?.bundleURL?.standardizedFileURL.path == toolURL.standardizedFileURL.path)
+        }
+    }
+
     @Test("copies of one application each open their own bundle")
     func copiesOpenTheirOwnBundles() async throws {
         try await withTemporaryDirectory { directoryURL in

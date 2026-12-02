@@ -7,6 +7,9 @@ import Foundation
 /// Changes are coalesced over `latency`, so installing an application — many file events — produces
 /// one callback. The callback runs on a private queue.
 package final class ApplicationDirectoryMonitor: @unchecked Sendable {
+    /// While changes keep coming, one callback every this many seconds.
+    package static let defaultLatency: TimeInterval = 2
+
     // Mutable state is touched only on `queue`.
     private let directories: [URL]
     private let latency: TimeInterval
@@ -14,7 +17,7 @@ package final class ApplicationDirectoryMonitor: @unchecked Sendable {
     private let queue = DispatchQueue(label: "com.MxIris.LaunchpadAwakener.ApplicationDirectoryMonitor")
     private var eventStream: FSEventStreamRef?
 
-    package init(directories: [URL], latency: TimeInterval = 2, changeHandler: @escaping @Sendable () -> Void) {
+    package init(directories: [URL], latency: TimeInterval = defaultLatency, changeHandler: @escaping @Sendable () -> Void) {
         // The read-only system volume never changes; watching it would only cost a stream.
         self.directories = directories.filter { directory in
             !directory.path.hasPrefix("/System/") && FileManager.default.fileExists(atPath: directory.path)

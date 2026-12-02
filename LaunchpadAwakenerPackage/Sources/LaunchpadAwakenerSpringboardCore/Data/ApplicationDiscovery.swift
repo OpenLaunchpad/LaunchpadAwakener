@@ -31,6 +31,9 @@ package enum BookmarkedBundle: Sendable, Equatable {
     /// To a bundle that now has another identifier: the application there was replaced in place, as when
     /// a Setapp build or a fork takes over the same path.
     case replaced(URL)
+    /// To something without an identifier to read: a bundle not complete yet, or not any more — Finder
+    /// copying one in, or deleting the one it replaces.
+    case incomplete(URL)
     /// Nowhere: there is no bookmark, or the bundle it led to is gone.
     case missing
 }
@@ -151,7 +154,8 @@ package enum ApplicationDiscovery {
             ),
             FileManager.default.fileExists(atPath: resolvedURL.path)
         else { return .missing }
-        return bundleIdentifier(ofBundleAt: resolvedURL) == application.bundleIdentifier ? .found(resolvedURL) : .replaced(resolvedURL)
+        guard let resolvedBundleIdentifier = bundleIdentifier(ofBundleAt: resolvedURL) else { return .incomplete(resolvedURL) }
+        return resolvedBundleIdentifier == application.bundleIdentifier ? .found(resolvedURL) : .replaced(resolvedURL)
     }
 
     /// Every bundle LaunchServices knows with `bundleIdentifier` that is still there and still has it,

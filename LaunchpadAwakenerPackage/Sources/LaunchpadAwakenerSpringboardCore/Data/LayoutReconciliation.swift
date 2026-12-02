@@ -11,6 +11,12 @@ import Foundation
 /// over another copy under its old name. Only an entry without a bookmark falls back to its identifier: any
 /// copy, found by discovery or elsewhere, that no other entry stands for.
 ///
+/// Replacing a bundle is not instant, and the layout can be reconciled halfway: Finder deletes the old
+/// bundle, then copies the new one in. An entry whose bookmark leads to a bundle without an identifier to
+/// read — half copied or half deleted — stays, and so does one whose bookmark leads nowhere while
+/// `awaitsBundle` says so; once the new bundle is complete, the bookmark finds it at the same path and
+/// the entry stands for it, where it was.
+///
 /// Additions follow what discovery found: every bundle no entry stands for, so each installed copy of an
 /// application has its own icon, as in macOS 15.
 ///
@@ -24,6 +30,8 @@ package struct LayoutReconciliation: Sendable, Equatable {
     package var itemsToRemove: [LaunchpadItemIdentifier] = []
     /// The bundle each application that stays stands for.
     package var bundleURLs: [LaunchpadItemIdentifier: URL] = [:]
+    /// Applications that stay without a bundle to stand for now, waiting for it to come back.
+    package var awaitingApplicationIdentifiers: Set<LaunchpadItemIdentifier> = []
 
     package var isEmpty: Bool {
         applicationsToAdd.isEmpty && itemsToRemove.isEmpty
@@ -32,22 +40,27 @@ package struct LayoutReconciliation: Sendable, Equatable {
     package init(
         applicationsToAdd: [DiscoveredApplication] = [],
         itemsToRemove: [LaunchpadItemIdentifier] = [],
-        bundleURLs: [LaunchpadItemIdentifier: URL] = [:]
+        bundleURLs: [LaunchpadItemIdentifier: URL] = [:],
+        awaitingApplicationIdentifiers: Set<LaunchpadItemIdentifier> = []
     ) {
         self.applicationsToAdd = applicationsToAdd
         self.itemsToRemove = itemsToRemove
         self.bundleURLs = bundleURLs
+        self.awaitingApplicationIdentifiers = awaitingApplicationIdentifiers
     }
 
     /// - Parameters:
     ///   - bookmarkedBundle: Where an application's bookmark leads now.
     ///   - installedBundleURLs: Copies of the application with an identifier installed outside the search
     ///     directories too.
+    ///   - awaitsBundle: Whether an application whose bookmark leads nowhere stays for now, its bundle
+    ///     perhaps on its way back.
     package static func plan(
         layout: LaunchpadLayout,
         discoveredApplications: [DiscoveredApplication],
         bookmarkedBundle: (LaunchpadApplication) -> BookmarkedBundle,
-        installedBundleURLs: (String) -> [URL]
+        installedBundleURLs: (String) -> [URL],
+        awaitsBundle: (LaunchpadApplication) -> Bool = { _ in false }
     ) -> LayoutReconciliation {
         var reconciliation = LayoutReconciliation()
         let goneApplicationIdentifiers = assignBundles(
@@ -55,7 +68,9 @@ package struct LayoutReconciliation: Sendable, Equatable {
             discoveredApplications: discoveredApplications,
             bookmarkedBundle: bookmarkedBundle,
             installedBundleURLs: installedBundleURLs,
-            bundleURLs: &reconciliation.bundleURLs
+            awaitsBundle: awaitsBundle,
+            bundleURLs: &reconciliation.bundleURLs,
+            awaitingApplicationIdentifiers: &reconciliation.awaitingApplicationIdentifiers
         )
 
         let standingPaths = Set(reconciliation.bundleURLs.values.map(comparablePath(of:)))
@@ -105,13 +120,16 @@ package struct LayoutReconciliation: Sendable, Equatable {
         return reconciliation
     }
 
-    /// Gives each application the bundle it stands for, in layout order, and returns those left without one.
+    /// Gives each application the bundle it stands for, in layout order, notes those waiting for theirs, and
+    /// returns those left without one.
     private static func assignBundles(
         to applications: [LaunchpadApplication],
         discoveredApplications: [DiscoveredApplication],
         bookmarkedBundle: (LaunchpadApplication) -> BookmarkedBundle,
         installedBundleURLs: (String) -> [URL],
-        bundleURLs: inout [LaunchpadItemIdentifier: URL]
+        awaitsBundle: (LaunchpadApplication) -> Bool,
+        bundleURLs: inout [LaunchpadItemIdentifier: URL],
+        awaitingApplicationIdentifiers: inout Set<LaunchpadItemIdentifier>
     ) -> Set<LaunchpadItemIdentifier> {
         let bookmarkedBundles = applications.map(bookmarkedBundle)
         // A bundle belongs to the first entry whose bookmark leads to it; any later one is a duplicate.
@@ -140,11 +158,19 @@ package struct LayoutReconciliation: Sendable, Equatable {
             case .replaced:
                 goneApplicationIdentifiers.insert(application.identifier)
                 continue
+            case .incomplete:
+                // What the bundle turns into once Finder is done with it decides.
+                awaitingApplicationIdentifiers.insert(application.identifier)
+                continue
             case .missing:
                 // The bundle this entry stood for is gone. Another copy with its identifier is another
                 // application — `Xcode-16.4.0` must not come back as Xcode 27 — and gets its own entry.
                 guard application.bookmarkData == nil else {
-                    goneApplicationIdentifiers.insert(application.identifier)
+                    if awaitsBundle(application) {
+                        awaitingApplicationIdentifiers.insert(application.identifier)
+                    } else {
+                        goneApplicationIdentifiers.insert(application.identifier)
+                    }
                     continue
                 }
             }
