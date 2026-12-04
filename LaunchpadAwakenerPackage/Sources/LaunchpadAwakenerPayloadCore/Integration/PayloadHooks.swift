@@ -105,11 +105,10 @@ struct DockAppEventHandlerHooks {
     /// `eventObject` is the event's `CGEvent`, typed as an object because that is how the Dock declares it.
     @RuntimeMethodReplacement
     func handleDockBarEvent(_ eventObject: AnyObject?, type eventType: UInt32) {
-        guard let eventObject, Thread.isMainThread else {
+        guard let eventObject, Thread.isMainThread, let event = DockAppEventHandlerHooks.asCoreGraphicsEvent(eventObject) else {
             callOriginal(eventObject, eventType)
             return
         }
-        let event = unsafeDowncast(eventObject, to: CGEvent.self)
         let inputEvent = SpringboardInputEvent(event: event, eventType: eventType)
         SpringboardCurrentEvent.event = event
         let isConsumed = MainActor.assumeIsolated {
@@ -126,6 +125,19 @@ struct DockAppEventHandlerHooks {
                 SpringboardController.shared.dockDidHandleEvent()
             }
         }
+    }
+}
+
+extension DockAppEventHandlerHooks {
+    /// Bridges the `id`-typed event argument of `handleDockBarEvent:type:` to a `CGEvent`.
+    ///
+    /// The type encoding is `@` whatever the object, so the hook's signature check cannot tell what the
+    /// Dock passes; 26.0 to 27.2 pass a `CGEvent`. Checking the Core Foundation type before casting means a
+    /// future change in what the Dock passes leaves its events to the Dock rather than crashing it on
+    /// every one of them.
+    static func asCoreGraphicsEvent(_ eventObject: AnyObject) -> CGEvent? {
+        guard CFGetTypeID(eventObject) == CGEvent.typeID else { return nil }
+        return unsafeDowncast(eventObject, to: CGEvent.self)
     }
 }
 
