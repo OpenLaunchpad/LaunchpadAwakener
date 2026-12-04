@@ -603,7 +603,7 @@ final class SpringboardTitleEditorLayer: CALayer {
         CATransaction.setDisableActions(true)
         let inset = SpringboardLabelLayer.textInset
         clippingLayer.frame = bounds.insetBy(dx: inset + 4, dy: inset)
-        let caretX = textLine.caretXOffsets[editing.displayCaretOffset]
+        let caretX = textLine.caretX(atOffset: editing.displayCaretOffset)
         (lineStartX, scrollOffset) = Self.linePlacement(
             lineWidth: textLine.width,
             trailingWhitespaceWidth: textLine.trailingWhitespaceWidth,
@@ -615,8 +615,8 @@ final class SpringboardTitleEditorLayer: CALayer {
         let lineBottom = clippingLayer.bounds.maxY - textLine.height
         textLayer.frame = CGRect(x: lineStartX, y: 0, width: ceil(textLine.width) + Self.caretWidth, height: clippingLayer.bounds.height)
         caretLayer.frame = CGRect(x: lineStartX + caretX - Self.caretWidth / 2, y: lineBottom, width: Self.caretWidth, height: textLine.height)
-        let selectionStartX = textLine.caretXOffsets[editing.displaySelectedRange.lowerBound]
-        let selectionEndX = textLine.caretXOffsets[editing.displaySelectedRange.upperBound]
+        let selectionStartX = textLine.caretX(atOffset: editing.displaySelectedRange.lowerBound)
+        let selectionEndX = textLine.caretX(atOffset: editing.displaySelectedRange.upperBound)
         selectionLayer.frame = CGRect(x: lineStartX + selectionStartX, y: lineBottom, width: selectionEndX - selectionStartX, height: textLine.height)
         CATransaction.commit()
     }

@@ -335,13 +335,13 @@ final class SpringboardSearchFieldLayer: CALayer {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         clippingLayer.frame = CGRect(x: Self.textOriginX - 1, y: 3, width: textWidth + 2, height: height - 6)
-        let caretX = textLine.caretXOffsets[min(editing.displayCaretOffset, textLine.caretXOffsets.count - 1)]
+        let caretX = textLine.caretX(atOffset: editing.displayCaretOffset)
         (lineStartX, scrollOffset) = Self.linePlacement(lineWidth: textLine.width, caretX: caretX, areaWidth: textWidth, scrollOffset: scrollOffset)
         let textStartX = 1 + lineStartX
         textLayer.frame = CGRect(x: textStartX, y: 1, width: ceil(textLine.width) + SpringboardTitleEditorLayer.caretWidth, height: textHeight)
         caretLayer.frame = CGRect(x: textStartX + caretX - 1, y: 0, width: 2, height: clippingLayer.bounds.height)
-        let selectionStartX = textLine.caretXOffsets[min(editing.displaySelectedRange.lowerBound, textLine.caretXOffsets.count - 1)]
-        let selectionEndX = textLine.caretXOffsets[min(editing.displaySelectedRange.upperBound, textLine.caretXOffsets.count - 1)]
+        let selectionStartX = textLine.caretX(atOffset: editing.displaySelectedRange.lowerBound)
+        let selectionEndX = textLine.caretX(atOffset: editing.displaySelectedRange.upperBound)
         selectionLayer.frame = CGRect(x: textStartX + selectionStartX, y: 0, width: selectionEndX - selectionStartX, height: clippingLayer.bounds.height)
         CATransaction.commit()
     }

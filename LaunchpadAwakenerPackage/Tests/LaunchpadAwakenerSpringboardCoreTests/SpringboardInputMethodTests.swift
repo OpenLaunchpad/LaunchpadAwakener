@@ -82,6 +82,34 @@ struct SpringboardInputMethodTests {
         #expect(SpringboardTextEditing.characterRange(ofUTF16Range: NSRange(location: 5, length: 0), in: text) == 2..<2)
     }
 
+    // MARK: - Laying out a composition
+
+    /// An input method can compose a character that joins the one before it into a single character — a
+    /// combining accent after a letter, say. The caret's place adds the two up separately, while the line
+    /// that is drawn counts one character, so the caret's place runs past the line's last caret position.
+    /// The folder name editor took that place as an index into the line's caret positions and crashed the
+    /// Dock; the search field had always kept it within them.
+    @Test("a composition that joins the character before it keeps the caret within the line")
+    func compositionJoiningThePrecedingCharacter() {
+        var editing = SpringboardTextEditing(selectingAllOf: "e")
+        editing.placeCaret(at: 1)
+        editing.setMarkedText("\u{301}", selectedRange: 1..<1)
+        #expect(editing.displayText == "é")
+        #expect(editing.displayCaretOffset > editing.displayText.count)
+
+        let titleEditorLayer = SpringboardTitleEditorLayer()
+        titleEditorLayer.configure(scale: 2)
+        titleEditorLayer.frame = CGRect(x: 0, y: 0, width: 400, height: 44)
+        titleEditorLayer.show(editing)
+        titleEditorLayer.layoutIfNeeded()
+
+        let searchFieldLayer = SpringboardSearchFieldLayer()
+        searchFieldLayer.configure(scale: 2)
+        searchFieldLayer.frame = CGRect(x: 0, y: 0, width: 240, height: 25)
+        searchFieldLayer.show(editing)
+        searchFieldLayer.layoutIfNeeded()
+    }
+
     // MARK: - The interface as the input methods' client
 
     private static func makeInterface() -> SpringboardInterface {

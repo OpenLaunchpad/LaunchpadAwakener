@@ -400,6 +400,15 @@ struct SpringboardTextLine {
         self.caretXOffsets = caretXOffsets
     }
 
+    /// How far from the start of the line the caret stands at `offset`, in characters of the line.
+    ///
+    /// Kept within the line: while an input method composes, the caret's place in the display text adds up
+    /// the characters before the composition and those in it, and a composition that joins the character
+    /// before it — a combining accent after a letter — makes that sum one more than the line has.
+    func caretX(atOffset offset: Int) -> CGFloat {
+        caretXOffsets[min(max(offset, 0), caretXOffsets.count - 1)]
+    }
+
     /// Where a click at `x`, a distance from the start of the line, puts the caret: the nearest place
     /// between two characters.
     func caretOffset(nearestTo x: CGFloat) -> Int {
