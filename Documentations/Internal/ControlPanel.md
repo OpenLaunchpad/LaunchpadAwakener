@@ -44,7 +44,9 @@
 
 **等 payload 一律限时，而且限时不靠任务组。** 握手最多等 5 秒，每次问状态最多 2 秒（`withTimeLimit`）。任务组要等所有子任务结束才返回：DockIconOverride 那种「组里等两个非结构化任务」的写法，取消组并不取消它等的任务，所以每次注入都要等满 5 秒才出结果；而一个永不回复的 XPC 请求不响应取消，放在组里，限时就失效了，一个卡住的 Dock 会让窗口的刷新循环永远停住。`withTimeLimit` 用续体加锁，先到的结果胜出，另一个只取消、不等它。
 
-**用户点「重启 Dock」，退出的那个 Dock 不算闪退。** 闪退保护（`QuickExitGuard`）把注入后 15 秒内退出的 Dock 算作 payload 弄崩的，连续三次就关掉自动注入。重启按钮先 `prepareForTargetRestart()` 忘掉旧 Dock（连同它的注入时间），再发 `SIGTERM`，所以连按几次不会误关。退出不论是监视器的退出源先看到，还是窗口的状态刷新先发现进程没了，都走同一个 `hostDidExit(_:)` 计数。被忘掉的旧 Dock 在退出之前另记在 `processIdentifiersBeingRestarted` 里，任何注入都跳过它：否则一轮刚好在发信号前跑过的发现会把它当成「漏注入的」，注入一个正在退出的进程，它的退出又被算成一次闪退。
+**闪退保护从把 payload 交出去那一刻算起。** 闪退保护（`QuickExitGuard`）把 15 秒内退出的 Dock 算作 payload 弄崩的，连续三次就关掉自动注入。起点是 App 向 daemon 发注入请求之前（`injectionWillStart`），不是 daemon 回报成功之后：加载时就崩的 payload 在 daemon 回话之前就让 Dock 退出了，daemon 随后报的是失败，只认成功的话这种崩溃一次也记不上，自动注入会给 launchd 拉起的每个新 Dock 都注入一次、崩一次，没有尽头（2026-12-05 代码体检发现，此前就是这样）。注入失败而 Dock 还活着（比如 daemon 连不上），说明 payload 没进去，就把它从记录里去掉（`injectionDidFail`）；daemon 回报成功时 Dock 已经退出、退出也已计数，就不把它记成已注入（`injectionDidSucceed` 返回假），报「Dock 在注入时退出」，免得一个死掉的进程号一直留在记录里。
+
+**用户点「重启 Dock」，退出的那个 Dock 不算闪退。** 重启按钮先 `prepareForTargetRestart()` 忘掉旧 Dock（连同它的注入时间），再发 `SIGTERM`，所以连按几次不会误关。退出不论是监视器的退出源先看到，还是窗口的状态刷新先发现进程没了，都走同一个 `hostDidExit(_:)` 计数。被忘掉的旧 Dock 在退出之前另记在 `processIdentifiersBeingRestarted` 里，任何注入都跳过它：否则一轮刚好在发信号前跑过的发现会把它当成「漏注入的」，注入一个正在退出的进程，它的退出又被算成一次闪退。
 
 **只认当前用户的进程。** 快速切换用户时每个登录的用户都有一个同路径的 Dock 和输入法辅助进程。进程表（`ProcessTable.processIdentifiersOfCurrentUser()`）只列这个 App 所属用户的进程，进程监视器与辅助进程的识别都经它：以前列的是全机进程，App 会经 root daemon 把 payload 注入别的用户的 Dock，那个用户未必装了、也没同意（2026-12-05 代码体检发现，提案 0003 当时记作「另行决定」）。重启时遇到发不了信号的进程（`belongsToAnotherUser`）照旧留着不动、不报错，只作防御。
 

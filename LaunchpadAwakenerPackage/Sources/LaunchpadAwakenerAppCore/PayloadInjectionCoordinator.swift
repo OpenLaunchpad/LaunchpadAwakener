@@ -36,6 +36,7 @@ public final class PayloadInjectionCoordinator {
     public enum CoordinatorError: LocalizedError {
         case payloadMissingFromAppBundle
         case payloadExecutableMissing(bundlePath: String)
+        case hostExitedDuringInjection(processIdentifier: pid_t)
 
         public var errorDescription: String? {
             switch self {
@@ -43,6 +44,8 @@ public final class PayloadInjectionCoordinator {
                 return "\(InjectionServiceIdentity.payloadFrameworkName).framework is not in the app bundle. Check the app target's Copy Files phase."
             case .payloadExecutableMissing(let bundlePath):
                 return "No executable inside \(bundlePath)."
+            case .hostExitedDuringInjection(let processIdentifier):
+                return "The Dock (\(processIdentifier)) quit while the payload was being injected."
             }
         }
     }
@@ -908,6 +911,7 @@ public final class PayloadInjectionCoordinator {
         }
 
         let payloadURL = stagedPayloadExecutableURL
+        quickExitGuard.injectionWillStart(into: processIdentifier, at: Date())
         do {
             switch injectionMethod {
             case .dynamicLibraryLoad:
@@ -924,14 +928,20 @@ public final class PayloadInjectionCoordinator {
                 )
             }
         } catch {
+            quickExitGuard.injectionDidFail(into: processIdentifier, hostIsRunning: ProcessLiveness.isAlive(processIdentifier))
             // Each failed attempt would otherwise leave another listener registered under this
             // Dock's process identifier, and the automatic retry makes one every 15 seconds.
             await channel?.close()
             throw error
         }
 
+        guard quickExitGuard.injectionDidSucceed(into: processIdentifier) else {
+            // The Dock exited while the daemon was answering, and its exit has been counted. Kept off
+            // the record, its process identifier cannot later be taken for an injected Dock's.
+            await channel?.close()
+            throw CoordinatorError.hostExitedDuringInjection(processIdentifier: processIdentifier)
+        }
         injectedProcessIdentifiers.insert(processIdentifier)
-        quickExitGuard.recordInjection(of: processIdentifier, at: Date())
         lastErrorDescription = nil
         #log(.info, "Injected into \(processIdentifier, privacy: .public)")
         onInjectionSucceeded?()

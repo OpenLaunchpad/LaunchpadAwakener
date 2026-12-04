@@ -88,7 +88,7 @@ Sparkle 给后台 App 的一组代理方法：定时检查找到的更新先交�
 
 ### Quick-exit guard（闪退保护）
 
-注入后 15 秒内退出的 Dock 算作被 payload 弄崩的，连续三次就关掉自动注入，免得每个新起的 Dock 都被注入、再崩一次。用户在 App 里点「重启 Dock」退出的那个不算。
+从把 payload 交给 Dock 起 15 秒内退出的 Dock（注入途中就崩的也算）算作被 payload 弄崩的，连续三次就关掉自动注入，免得每个新起的 Dock 都被注入、再崩一次。用户在 App 里点「重启 Dock」退出的那个不算。
 
 - **主要出现在**：`LaunchpadAwakenerAppCore/QuickExitGuard.swift`、[控制面板实现说明](Internal/ControlPanel.md)「关键设计决策」
 
