@@ -47,7 +47,16 @@ public enum InjectionServiceIdentity {
     /// A root-owned directory outside the app bundle is deliberate: the payload has to stay
     /// readable after the app quits, and it must not sit anywhere an unprivileged process could
     /// swap it out between installation and injection.
-    public static let payloadInstallationDirectory = URL(fileURLWithPath: "/Library/Application Support/LaunchpadAwakener", isDirectory: true)
+    ///
+    /// Each configuration's own, after the service name, and each user's, after the user identifier
+    /// of the app asking: every app replaces the staged copy as it launches, so a development build
+    /// and an installed release, or two users' apps of different builds, sharing one directory had
+    /// each other's Docks load the wrong build.
+    public static var payloadInstallationDirectory: URL {
+        URL(fileURLWithPath: "/Library/Application Support/LaunchpadAwakener", isDirectory: true)
+            .appendingPathComponent(machServiceName, isDirectory: true)
+            .appendingPathComponent(String(getuid()), isDirectory: true)
+    }
 
     /// Bundle name of the payload framework as it ships inside the app's `Resources`.
     public static let payloadFrameworkName = "LaunchpadAwakenerPayload"

@@ -46,6 +46,8 @@
 
 **用户点「重启 Dock」，退出的那个 Dock 不算闪退。** 闪退保护（`QuickExitGuard`）把注入后 15 秒内退出的 Dock 算作 payload 弄崩的，连续三次就关掉自动注入。重启按钮先 `prepareForTargetRestart()` 忘掉旧 Dock（连同它的注入时间），再发 `SIGTERM`，所以连按几次不会误关。退出不论是监视器的退出源先看到，还是窗口的状态刷新先发现进程没了，都走同一个 `hostDidExit(_:)` 计数。被忘掉的旧 Dock 在退出之前另记在 `processIdentifiersBeingRestarted` 里，任何注入都跳过它：否则一轮刚好在发信号前跑过的发现会把它当成「漏注入的」，注入一个正在退出的进程，它的退出又被算成一次闪退。别的用户的 Dock（快速切换用户时）发不了信号，就留着不动，也不报错；它仍算在「旧的」那一组里，不会被当成重启后的新 Dock。
 
+**payload 暂存在各配置、各用户自己的目录里。** 暂存目录是 `/Library/Application Support/LaunchpadAwakener/<服务名>/<用户号>/`（`InjectionServiceIdentity.payloadInstallationDirectory`）。每个 App 启动后第一次注入时都会删掉重拷，以前开发版与正式版、两个用户的 App 共用一个目录，后启动的那个会换掉前一个的 payload，之后前一个重启的 Dock 载入的是别人的构建；一次运行只暂存一次，「重启 Dock」也换不回来。改目录之前暂存在 `/Library/Application Support/LaunchpadAwakener/LaunchpadAwakenerPayload.framework` 的旧副本没人再用，留着无害。
+
 **更新后第一次启动，Dock 里是旧 payload 就自动重启一次。** 自动更新（或手动换上新版本）之后，Dock 里跑的还是上一版的 payload，以前要等用户看到横幅的「older build」再点「Restart Dock」。现在 App 记着上次启动的构建号（`LaunchedBuildRecord`），第一次启动新构建、启动流程重连驻留 payload 之后，`hasStalePayload` 为真就调一次 `restartTargets()`，与按钮走同一条路；SIP 开着时不注入，也就不重启。之后的启动不再自动重启，旧 payload 照旧由横幅提示。Sparkle 为完成更新重新打开 App 时，控制面板不弹出，与登录时启动一样。菜单栏菜单与「General」节里的更新入口、提醒方式见[自动更新实现说明](AutomaticUpdates.md)。
 
 **SIP 没关时不注入，引导用户改用独立版。**（提案 [SIP 没关时引导用户改用独立版，并一键安装](../Evolutions/0010-system-integrity-protection-guide.md)）
