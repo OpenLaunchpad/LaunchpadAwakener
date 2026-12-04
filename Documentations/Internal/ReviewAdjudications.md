@@ -44,3 +44,18 @@
 | 2026-11-16 | 拖 Dock 图标：按住 Dock 图标时每个拖动事件都切换一次窗口标记，越过 5 点前、以及拖不动的图标（访达）来回拖时都白切，每个事件四次窗口服务器调用 | 不修 | 只在越过 5 点后才切，会把正确性押在复刻抄的阈值与 Dock 完全一致上（Sidecar 的事件 Dock 用 10 点），哪版不一致，那次拖出去的图标就会被放回。代价只在按住 Dock 图标期间出现，是每秒至多几百次很快的窗口服务器调用；切换的日志已降到 debug 级 |
 | 2026-11-16 | 拖 Dock 图标：Dock 的拖动在 `CoreDragStartDragging` 里吃掉松手，跟踪器收不到，手势记录一直留着，之后没有按下的左键拖动会被当成 Dock 的 | 误报 | 拖动期间的鼠标事件，包括松手，照样经 `-[DockAppEventHandler handleDockBarEvent:type:]` 进来：`-[DockBarMouseEventHandler _handleClickEvent:type:]` 在 `coreDragIsDragging` 时专门检查类型 2 的松手是否落在菜单栏上（27.2 `0x100082E0C`）。就算哪次没收到，左键拖动之前必然先有按下，按下就重设记录；被误认的拖动也只是让窗口临时穿透又恢复 |
 | 2026-11-16 | 拖到 Dock 的窗口（`DockDragWindow`）用复刻窗口的建窗标记 `DockSpringboardWindow.windowTags`，复刻改建窗标记时会一起变 | 不修 | `main` 上就这样共用，两扇窗口本来就该与 15 的 Launchpad 窗口同样的标记建；这次只把那个值写成引用「接收鼠标事件」的常量，值没变 |
+| 2026-12-05 | 代码体检：注入途中就崩溃的 Dock 不计入闪退保护，自动注入会无限「注入—崩溃」（`PayloadInjectionCoordinator` 只在 daemon 回报成功后记注入时间） | 已修（2026-12-05） | 改为发注入请求之前记时间（`QuickExitGuard.injectionWillStart`）；失败而 Dock 仍活着时去掉记录，回报成功时 Dock 已退出就不记成已注入。回归测试在 `QuickExitGuardTests`「A Dock that goes while the payload is being loaded」一节，修复前三条失败 |
+| 2026-12-05 | 代码体检：文件夹改名框按没夹住的下标取光标位置，输入法给出与前一个字符合成一个字素的组合字符时崩溃（`SpringboardFolderPanel.swift`） | 已修（2026-12-05） | 改名框与搜索框都改用 `SpringboardTextLine.caretX(atOffset:)`，把偏移限定在行内。回归测试 `compositionJoiningThePrecedingCharacter`，修复前 `Index out of range` 崩溃 |
+| 2026-12-05 | 代码体检：快速切换用户时，进程监视器把别的用户的 Dock 也当目标，经 root daemon 注入；输入法辅助进程的识别同样不分用户 | 已修（2026-12-05） | 进程表只列当前用户的进程（`ProcessTable.processIdentifiersOfCurrentUser()`，`PROC_UID_ONLY`），两处都经它。回归测试 `anotherUsersProcessIsNotATarget`（拿 root 的 launchd 当别的用户的进程），修复前失败 |
+| 2026-12-05 | 代码体检：payload 暂存目录全机共用，开发版与正式版、两个用户的 App 互相覆盖，「重启 Dock」也换不回来 | 已修（2026-12-05） | 目录按服务名与用户号分开（`InjectionServiceIdentity.payloadInstallationDirectory`）。回归测试 `PayloadStagingTests`，修复前失败 |
+| 2026-12-05 | 代码体检：事件 hook 不核对对象类型就把参数当 `CGEvent`，哪版 Dock 改传别的对象就每个事件都崩（26.0 到 27.2 不触发） | 已修（2026-12-05） | 先按 `CFGetTypeID` 确认再转换（`DockAppEventHandlerHooks.asCoreGraphicsEvent`），不是事件就原样交还 Dock。回归测试 `DockEventArgumentTests`，修复前失败 |
+| 2026-12-05 | 代码体检：启动时 `~/Applications` 还不存在、之后建出来的不被监视，装进去的 App 要等 `/Applications` 有变化或 Dock 重启才出现（`ApplicationDirectoryMonitor.swift`） | 不修 | 后果只是新 App 晚出现，不丢数据；修起来要监视主目录。有用户报告网页 App 或 `brew` 装的 App 不出现时再议 |
+| 2026-12-05 | 代码体检：卸载还没回话时拖同页别的图标，被删图标以 0.1 倍大小重现、落点差一格，悬停还能和它建文件夹（`SpringboardInterface+Deleting.swift`） | 不修 | 要卸载慢于 0.5 秒的淡出动画又恰在此时拖动；后果是一次位置差一格，布局随即按库重建 |
+| 2026-12-05 | 代码体检：快速放下建的文件夹在布局回来之前改名，名字被旧名覆盖（`SpringboardInterface+FolderMaking.swift`） | 不修 | 要库被占住超过 0.75 秒；名字是看得见地退回旧名，可以再改 |
+| 2026-12-05 | 代码体检：等 daemon 回话时 Dock 退出，死进程号留在注入记录里 | 已修（2026-12-05，随闪退保护一起） | 回报成功时 Dock 已退出就不记成已注入，见本日闪退保护那条 |
+| 2026-12-05 | 代码体检：Dock 启动时正被替换的 App 指向同 bundle ID 的另一份副本（`LaunchpadLibrary.swift` 的 `bundleURL(for:)`） | 不修 | 一时的：拷贝完成后的对账自己恢复 |
+| 2026-12-05 | 代码体检：15 旧库的 `image_cache` 若有重复行，导入出重复条目（`LegacyLaunchpadImporter.swift`） | 不修 | 15 自己的触发器保证每个条目只有一行；在 15.5 虚拟机的旧库上查到重复行再议 |
+| 2026-12-05 | 代码体检：对账写库失败时宽限检查丢失，删掉的 App 留在布局里（`LaunchpadLibrary.swift`） | 不修 | 只有 Dock 写这个库，失败只剩磁盘满一类；下次目录变化或重启自愈 |
+| 2026-12-05 | 代码体检：扫描与解析书签之间 App 被替换，同一 App 暂时显示两份（`LayoutReconciliation.swift`） | 不修 | 窗口是一次对账的时长，下次对账去掉一份 |
+| 2026-12-05 | 代码体检：payload 放弃等待后，迟到的删除确认 popover 可能留在屏幕上（`TextInputPeerListener.swift` 吞掉被接替 session 的结束） | 不修 | 要新 session 的请求先于旧 session 的取消送到辅助进程；下一次删除确认会替换它。有人报告 popover 留在屏幕上再议 |
+| 2026-12-05 | 代码体检：整理窗口的编辑在「Launchpad 开着就拒绝」的检查与应用之间漏过（`LayoutOrganizerService.swift`） | 不修 | 窗口是一次 actor 跳转；后果与界面开着时来一次对账相同，界面会暂存新布局 |
