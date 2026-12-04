@@ -115,10 +115,11 @@ extension TextInputHelperState {
         return String(cString: resolvedPath)
     }
 
-    /// The running processes whose executable is named `executableName` and sits in an application bundle
-    /// with `bundleIdentifier`, which tells this build's helper from the other configuration's.
+    /// This user's running processes whose executable is named `executableName` and sits in an application
+    /// bundle with `bundleIdentifier`, which tells this build's helper from the other configuration's.
+    /// Another logged-in user's helper is that user's: it can be neither this app's nor restarted by it.
     static func runningHelperProcesses(bundleIdentifier: String, executableName: String) -> [TextInputHelperProcess] {
-        ProcessTable.allProcessIdentifiers().compactMap { processIdentifier in
+        ProcessTable.processIdentifiersOfCurrentUser().compactMap { processIdentifier in
             guard
                 let executablePath = ProcessTable.executablePath(ofProcessIdentifier: processIdentifier),
                 (executablePath as NSString).lastPathComponent == executableName,

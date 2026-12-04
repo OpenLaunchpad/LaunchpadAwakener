@@ -44,7 +44,9 @@
 
 **等 payload 一律限时，而且限时不靠任务组。** 握手最多等 5 秒，每次问状态最多 2 秒（`withTimeLimit`）。任务组要等所有子任务结束才返回：DockIconOverride 那种「组里等两个非结构化任务」的写法，取消组并不取消它等的任务，所以每次注入都要等满 5 秒才出结果；而一个永不回复的 XPC 请求不响应取消，放在组里，限时就失效了，一个卡住的 Dock 会让窗口的刷新循环永远停住。`withTimeLimit` 用续体加锁，先到的结果胜出，另一个只取消、不等它。
 
-**用户点「重启 Dock」，退出的那个 Dock 不算闪退。** 闪退保护（`QuickExitGuard`）把注入后 15 秒内退出的 Dock 算作 payload 弄崩的，连续三次就关掉自动注入。重启按钮先 `prepareForTargetRestart()` 忘掉旧 Dock（连同它的注入时间），再发 `SIGTERM`，所以连按几次不会误关。退出不论是监视器的退出源先看到，还是窗口的状态刷新先发现进程没了，都走同一个 `hostDidExit(_:)` 计数。被忘掉的旧 Dock 在退出之前另记在 `processIdentifiersBeingRestarted` 里，任何注入都跳过它：否则一轮刚好在发信号前跑过的发现会把它当成「漏注入的」，注入一个正在退出的进程，它的退出又被算成一次闪退。别的用户的 Dock（快速切换用户时）发不了信号，就留着不动，也不报错；它仍算在「旧的」那一组里，不会被当成重启后的新 Dock。
+**用户点「重启 Dock」，退出的那个 Dock 不算闪退。** 闪退保护（`QuickExitGuard`）把注入后 15 秒内退出的 Dock 算作 payload 弄崩的，连续三次就关掉自动注入。重启按钮先 `prepareForTargetRestart()` 忘掉旧 Dock（连同它的注入时间），再发 `SIGTERM`，所以连按几次不会误关。退出不论是监视器的退出源先看到，还是窗口的状态刷新先发现进程没了，都走同一个 `hostDidExit(_:)` 计数。被忘掉的旧 Dock 在退出之前另记在 `processIdentifiersBeingRestarted` 里，任何注入都跳过它：否则一轮刚好在发信号前跑过的发现会把它当成「漏注入的」，注入一个正在退出的进程，它的退出又被算成一次闪退。
+
+**只认当前用户的进程。** 快速切换用户时每个登录的用户都有一个同路径的 Dock 和输入法辅助进程。进程表（`ProcessTable.processIdentifiersOfCurrentUser()`）只列这个 App 所属用户的进程，进程监视器与辅助进程的识别都经它：以前列的是全机进程，App 会经 root daemon 把 payload 注入别的用户的 Dock，那个用户未必装了、也没同意（2026-12-05 代码体检发现，提案 0003 当时记作「另行决定」）。重启时遇到发不了信号的进程（`belongsToAnotherUser`）照旧留着不动、不报错，只作防御。
 
 **payload 暂存在各配置、各用户自己的目录里。** 暂存目录是 `/Library/Application Support/LaunchpadAwakener/<服务名>/<用户号>/`（`InjectionServiceIdentity.payloadInstallationDirectory`）。每个 App 启动后第一次注入时都会删掉重拷，以前开发版与正式版、两个用户的 App 共用一个目录，后启动的那个会换掉前一个的 payload，之后前一个重启的 Dock 载入的是别人的构建；一次运行只暂存一次，「重启 Dock」也换不回来。改目录之前暂存在 `/Library/Application Support/LaunchpadAwakener/LaunchpadAwakenerPayload.framework` 的旧副本没人再用，留着无害。
 

@@ -104,7 +104,7 @@ public final class TargetProcessMonitor: @unchecked Sendable {
     /// depend on the monitor having been switched on, and reading ``trackedProcessIdentifiers``
     /// instead would silently do nothing whenever it has not.
     public func currentlyRunningTargetProcessIdentifiers() -> [pid_t] {
-        ProcessTable.allProcessIdentifiers().filter { processIdentifier in
+        ProcessTable.processIdentifiersOfCurrentUser().filter { processIdentifier in
             guard let executablePath = ProcessTable.executablePath(ofProcessIdentifier: processIdentifier) else { return false }
             return matches(executablePath: executablePath)
         }

@@ -621,8 +621,9 @@ public final class PayloadInjectionCoordinator {
             case .terminated, .alreadyGone:
                 continue
             case .belongsToAnotherUser:
-                // Another user's Dock under fast user switching. It stays in the outgoing set all the
-                // same, so it is never mistaken for this user's replacement Dock.
+                // Not this user's to signal. The process table lists only this user's processes, so
+                // another user's Dock does not get here; should a process change hands all the same, it
+                // stays in the outgoing set, so it is never mistaken for this user's replacement Dock.
                 #log(.info, "Left \(processIdentifier, privacy: .public) alone: it belongs to another user")
             case .failed(let reason):
                 lastErrorDescription = "Could not restart the Dock (\(processIdentifier)): \(reason)"

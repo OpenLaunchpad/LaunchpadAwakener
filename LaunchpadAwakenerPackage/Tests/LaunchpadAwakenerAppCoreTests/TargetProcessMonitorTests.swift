@@ -124,6 +124,21 @@ struct TargetProcessMonitorTests {
         #expect(monitor.currentlyRunningTargetProcessIdentifiers().isEmpty)
     }
 
+    /// Under fast user switching every logged-in user has a Dock at the same path. The app used to inject
+    /// the payload into the other users' Docks too, through the root daemon, though they may never have
+    /// installed it. `launchd` stands in for another user's process: it is always running, and it is
+    /// root's.
+    @Test("A matching process that belongs to another user is not a target")
+    func anotherUsersProcessIsNotATarget() throws {
+        let launchdProcessIdentifier: pid_t = 1
+        try #require(getuid() != 0, "Run as root, launchd would be this user's own process")
+        try #require(ProcessTable.executablePath(ofProcessIdentifier: launchdProcessIdentifier) == "/sbin/launchd")
+
+        let monitor = TargetProcessMonitor(matchingRule: .executablePath("/sbin/launchd"))
+
+        #expect(!monitor.currentlyRunningTargetProcessIdentifiers().contains(launchdProcessIdentifier))
+    }
+
     // MARK: - Helpers
 
     private static func startSleepProcess() throws -> Process {
