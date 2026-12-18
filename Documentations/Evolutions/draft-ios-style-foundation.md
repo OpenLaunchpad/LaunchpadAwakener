@@ -356,11 +356,11 @@ package struct SpringboardFlyIn {
    - 行为：`spreadsItemsAboutCenterRaisedBy16Points`；`delaysOuterItemsByDistance`；`convertsResponseAndDampingToCoreAnimationSpring`；`animatesOnlyCurrentPage`；`fadesOnlyWhenReduceMotionIsOn`；`keepsLaunchpad15EntranceInDefaultStyle`
    - 验收：单元测试退出码 0；要你看：测试 MacBook 上录屏（`screencapture -v`）逐帧对照模拟器解锁的录屏，图标从外围收拢、外圈晚到
    - 证据：`swift test --filter SpringboardFlyInTests` → 退出码 0（临时关掉飞入时 4 个行为测试失败），全量退出码 0；两个 scheme 的 `RunScript.sh --no-launch` 退出码 0；测试机上的录屏对照并入 C1
-6. **收起时的飞出与捏合** —— `SpringboardFlyIn`、`SpringboardInterface.animateExit` / `setVisibility`、`SpringboardFlyInTests`
+6. **收起时的飞出与捏合**（已完成） —— `SpringboardFlyIn`、`SpringboardInterface.animateExit` / `setVisibility`、`SpringboardFlyInTests`
    - 依赖：步骤 5
    - 行为：`fliesItemsOutAndFadesBySquareOfSpread`；`clampsExitResponseAtMinimum`；`finishesHidingAfterLongestSettlingDuration`；`mapsPinchVisibilityToSpreadWithoutDepth`；`reversesCleanlyWhenReopenedWhileClosing`
    - 验收：单元测试退出码 0；要你看：测试 MacBook 上点空白处收起、捏合打开与收起的录屏
-   - 证据：
+   - 证据：`swift test --filter SpringboardFlyInTests` → 退出码 0（14 个；界面层退回 15 做法时 4 个失败），全量连跑两次退出码 0；两个 scheme 的 `RunScript.sh --no-launch` 退出码 0；录屏并入 C1
 
 C1. **检查点：iOS 风格的地基在两版、两个系统上都能用** —— 依赖：步骤 2、3、4、5、6
    - 验收：要你看：测试 MacBook（27）与 26 虚拟机，注入版与独立版各打开开关、打开与收起一次 Launchpad、点一次搜索；关掉开关后一切回到 15
@@ -400,3 +400,6 @@ C1. **检查点：iOS 风格的地基在两版、两个系统上都能用** —�
 | 2026-12-18 | 所有自搭玻璃共用一个 group 名 `com.MxIris.LaunchpadAwakener.glass`，明暗每次打开读 `AppleInterfaceStyle` | 文件夹的玻璃以后共用 |
 | 2026-12-18 | 透视放在当前页图标的直接父图层上，模糊放在当前页的网格上，而不是整个图标区 | 普通 `CALayer` 把子图层压平到 z = 0，放在外层 `zPosition` 不产生纵深；只模糊当前页省离屏绘制 |
 | 2026-12-18 | 第 5 步只做进场；iOS 风格下捏合暂时沿用 15 的整体淡入与缩放，第 6 步改成按散开值映射 | 按落地步骤拆分 |
+| 2026-12-18 | 收起时网格不透明度用 40 步的关键帧动画画 s²，动画停在终点直到界面拆掉；收尾时刻取最长弹簧（截到 0.6 秒）与背景淡出两者中较长的 | 背景淡出不被截断；s² 不是线性的，单段弹簧画不出来 |
+| 2026-12-18 | 捏合时网格不透明度取 v²、模糊取 10·(1 − v)，容器照 15 取 v；打开途中开始捏合时平移、模糊、不透明度交给手指，纵深弹簧自己落回 0 | 照收起的规则映射；纵深不跟手 |
+| 2026-12-18 | 「收起途中再打开」的原地掉头只在界面层成立：控制器仍照旧先收尾、再新建界面 | 复用正在收起的界面要改窗口、焦点与 Dock 显隐，超出本提案；日常走得到的「打开途中收起」与「捏合放弃后飞出」都能掉头 |

@@ -195,19 +195,22 @@ payload 注入 macOS 26.0 到 27.2 的 Dock，接管所有「打开 Apps」的�
 - 离屏自检多写一行 `Self-check: the iOS style, search capsule collapsed {…} expanded {…}, glass`（或 `no glass, macOS 15's blur instead`；15 模式写 `search field {…}, macOS 15's`），坐标在 springboard 图层里，测试机上不打开界面也能确认胶囊的几何与玻璃有没有建成。
 - 玻璃的背板只看得到成组绘制的祖先里的内容：胶囊在 `containerLayer` 里，壁纸背景也在里面，进场淡入时整组半透明也照样折射得到壁纸。用 Dock 玻璃当整屏背景（`springboard-background`）时，那层是窗口服务器画的背板，胶囊的背板采不采得到它还没在真机上看过。
 
-**iOS 风格打开时图标飞入，动画只加在网格不设的属性上。** 照 iOS 27.2 解锁那一套（`SBCoverSheetIconFlyInAnimator`），不用开机进主屏的 center zoom。`SpringboardFlyIn` 算数、挂动画，`SpringboardInterface.animateEntrance` 按样式分支：
+**iOS 风格打开时图标飞入、收起时飞出，动画只加在网格不设的属性上。** 照 iOS 27.2 解锁那一套（`SBCoverSheetIconFlyInAnimator`），不用开机进主屏的 center zoom。`SpringboardFlyIn` 算数、挂动画，`SpringboardInterface` 的 `animateEntrance`、`animateExit` 与 `setVisibility` 按样式分支：
 
 - **两段弹簧**：当前页每个图标挂一段叠加的 `transform.translation`，从 (P − C)·0.7 弹到 0（[散开值](../Glossary.md#spread散开值)的弹簧，阻尼比 1、response 0.36 秒）；再挂一段叠加的 `zPosition`，从 10000 弹到 0，阻尼比 0.82，response = 0.42 + (min(d/R, 1))³/1.4。P 是图标中心，C 是图标区中心往上 16 点，d 是两者的距离；R 在 iPad 13 寸（长边 1376 点）上是 666，这里按屏幕长边等比换算。外圈的纵深弹簧更慢，所以晚到。response 与阻尼比换成 `CASpringAnimation` 的 mass 1、stiffness (2π/response)²、damping 4π·阻尼比/response，`duration` 取 `settlingDuration`，否则默认的 0.25 秒会把弹簧截断。
-- **为什么是这两个属性**：注入版用 Dock 的 `ECGridLayer`，独立版用等价图层，都在关掉动画的事务里直接设每个图标的 position 与 bounds，动画 frame 会被下一次排版覆盖。图标自己的 `transform` 留给悬停放大、拖动与文件夹动画，抖动在 `jitterLayer` 上。两段都是叠加动画、终值为 0、结束即移除，模型值始终是单位变换与 0，不留任何残余，之后的抖动、悬停与拖动照旧。
+- **为什么是这两个属性**：注入版用 Dock 的 `ECGridLayer`，独立版用等价图层，都在关掉动画的事务里直接设每个图标的 position 与 bounds，动画 frame 会被下一次排版覆盖。图标自己的 `transform` 留给悬停放大、拖动与文件夹动画，抖动在 `jitterLayer` 上。两段都是叠加动画，模型值始终是单位变换与 0（只有捏合途中例外，见下），飞入的终值为 0、结束即移除，不留任何残余，之后的抖动、悬停与拖动照旧。图标的格位中心按 `position`、`anchorPoint` 与 bounds 算，不用 `frame`：捏合途中图标带着平移，`frame` 跟着它走。
 - **透视放在图标的直接父图层上**：普通 `CALayer` 会把子图层压平到 z = 0，透视只对直接子图层的 `zPosition` 起作用。提案写的是放在 `mainPages.scrollLayer` 上，但图标和它之间隔着网格的两层（网格本身、它的裁剪层与条目层），放在那里纵深就被压平了，所以改放在图标的 `superlayer`（Dock 的网格与等价图层都是条目层）的 `sublayerTransform` 上，m34 = −1/5082.2，消失点按那一层的锚点换算到它 bounds 的中心。起点 z = 10000 在视点之后，z 降到 5082 以下才出现，由大缩到正常，图标本身不缩放。
-- **模糊**：当前页的网格图层上临时加一个低质量的高斯模糊（`kCAFilterGaussianBlur`，`inputQuality` 为 `low`），半径经键路径 `filters.gaussianBlur.inputRadius` 跟散开值同一个弹簧从 6 降到 0。所有弹簧结束后撤掉透视与模糊；这时若又有新的飞入挂上了（第 6 步的再次打开），就留给它撤。
+- **模糊**：当前页的网格图层上临时加一个低质量的高斯模糊（`kCAFilterGaussianBlur`，`inputQuality` 为 `low`），半径经键路径 `filters.gaussianBlur.inputRadius` 跟散开值同一个弹簧从 6 降到 0。所有弹簧结束后撤掉透视与模糊；这时若已有别的动画挂上（飞出、再次飞入）或捏合正在用，就不撤。
 - **背景照 15 淡入**：`containerLayer` 的不透明度照旧 easeIn、`springboard-show-duration` 的时长从 0 到 1；页面不再从 1.05 缩小。
 - **只动当前页**：别的页看不见，不挂动画、不加透视与模糊。
 - **再打开到开着的文件夹**：文件夹照 15 从 1.05 缩到 1 并淡入，主页的图标照样飞入（这时主页在文件夹后面是隐藏的，关掉文件夹时动画早已结束）。
 - **先提交起点**：界面每次打开都是新建的，所以先在关掉动画的事务里摆好起点（页面的缩放复原、透视与模糊挂上），`CATransaction.flush()` 之后才挂动画。单元测试同理：图层要先交给离屏的 `CARenderer` 提交一次，否则没有渲染上下文的图层一提交，显式动画就被当作已经结束而移除，测试里看不到它们。
-- **减少动态效果**：只淡入，与 15 相同。`animateEntrance` 与 `setVisibility` 都可以传入 `reducesMotion`，测试靠它。
-- **15 模式不变**：页面 1.05 缩到 1 并淡入，没有任何逐个图标的动画。
-- **捏合暂时照 15**：捏合逐帧调 `setVisibility`，iOS 风格目前仍是 15 的整体淡入加缩放；按散开值映射（平移、模糊、不透明度，`zPosition` 保持 0）与收起时的飞出见提案第 6 步。
+- **减少动态效果**：只淡入淡出，捏合也只改容器的不透明度，与 15 相同。`animateEntrance`、`animateExit` 与 `setVisibility` 都可以传入 `reducesMotion`，测试靠它。
+- **15 模式不变**：打开时页面 1.05 缩到 1 并淡入，收起时放大到 1.05 并淡出，捏合时整体淡入淡出加缩放，没有任何逐个图标的动画。
+- **收起时飞出**：反过来。散开值从 1 弹回 0：平移从当前值弹到 (P − C)·0.7，同一个弹簧；`zPosition` 从当前值弹到 10000，阻尼比 0.82，response = 0.42 − (min(d/R, 1))³/1.4、至少 0.12 秒，所以外圈先走；当前页网格的模糊弹到 10。网格的不透明度按散开值的平方降：弹簧画不出平方，于是用一段 `CAKeyframeAnimation` 按散开值弹簧的解析式（阻尼比 1，s(t) = 终值 + (起值 − 终值)·(1 + ωt)·e^(−ωt)，ω = 2π/0.36）取 40 步，时长取弹簧的 `settlingDuration`。背景照 15 以 `springboard-hide-duration` easeOut 淡出，页面不再放大到 1.05；开着的文件夹照 15 放大。飞出的动画停在终点（`fillMode` 为 forwards、结束不移除），模型值仍是静止的值，直到界面被拆掉。
+- **收尾时刻**：飞出时不用事务的完成回调，而是在最长那段弹簧的 `settlingDuration`（截到 0.6 秒）之后、且不早于背景淡出的时长，再调完成回调让控制器 `finishHiding`。0.6 秒时图标早已淡没，纵深弹簧的长尾只会让窗口多留一会儿。延时经界面的 `scheduleExitFinish` 排上主队列，测试换掉它、自己决定何时执行；测「掉头」时把根图层的 `speed` 设为 0、用 `timeOffset` 拨时间，动画停在指定时刻，不靠睡眠——整套测试并行跑时主线程很忙，睡 80 毫秒醒来弹簧可能早已结束。
+- **中途掉头**：每段弹簧都从图层此刻显示的值（`presentation()`）出发，所以飞入途中收起、飞出途中再打开，都从当时的位置、纵深、模糊与不透明度掉头，同一个键的动画直接替换掉另一方向的，不留残余；网格上的模糊滤镜按名字复用，不会叠出第二个。界面记着 `isExiting`：飞出途中再调 `animateEntrance` 就不先把一切归零，容器的淡入也从此刻的不透明度开始；每次进出都递增一个代号，掉过头的飞出到点后不再调完成回调。只有刚建好的界面才从散开的起点（平移 (P − C)·0.7、z 10000、模糊 6）飞入。目前控制器在收起途中再打开时会拆掉旧界面、另建一个，所以「飞出途中再打开」只在界面层成立，日常走得到的是「飞入途中收起」与捏合接着飞出。
+- **捏合**：手指逐帧调 `setVisibility(v)`，松手后 15 的 60 Hz 弹簧接着逐帧调，这时不挂弹簧，散开值直接取 v（截在 0 到 1）：图标的模型 `transform` 直接设成平移 (P − C)·0.7·(1 − v)，网格的模糊半径设成 10·(1 − v)、不透明度设成 v²，与飞出的规则一致，只是 `zPosition` 不动、保持 0；容器的不透明度照 15 设成 v，页面不缩放，开着的文件夹照 15 缩放。飞入途中开始捏合时，平移、模糊与不透明度的弹簧让位给手指，纵深的弹簧自己落回 0。v 到 1 时一切回到静止的值并撤掉模糊（纵深弹簧也已结束时连透视一起撤）。捏合到一半松手又放弃、转而飞出时，飞出从捏合设下的值出发。飞入结束后撤透视与模糊之前，先确认网格的不透明度是 1，免得撤掉捏合正在用的模糊。
 
 **捏合读原始 DockSwipe 事件，且默认不接管。** 27 的「拇指加三指捏合」由 Spotlight 进程识别，Dock 的手势系统里已经没有它，`sendLaunchAppsBrowsing` 也不在这条路上；但 WindowServer 仍把 DockSwipe 事件送到 Dock 的连接上。payload 在已有的事件 hook 里照 15 的状态机读这些事件，跟手设可见度，松手后跑 15 的 60 Hz 弹簧。Spotlight 也会响应同一组事件，所以只有 `com.apple.spotlight` 的 `trackpadAppBrowseEnabled` 为 NO 时才接管；不要用系统设置里的「更多手势」开关代替，它很可能让 HID 层不再产生捏合事件。
 

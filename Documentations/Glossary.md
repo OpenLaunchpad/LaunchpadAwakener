@@ -124,7 +124,7 @@ Launchpad 的另一种样式，与默认的「15 的样子」相对：图标打�
 
 ### Spread（散开值）
 
-[iOS 风格](#ios-styleios-风格)飞入飞出里描述图标离格位多远的一个数 s：0 是散开，1 是归位。图标的位置是 C + (P − C)·(1.7 − 0.7·s)，P 是格位中心，C 是图标区中心再往上 16 点，所以 s 为 0 时图标在比格位远 0.7 倍距离的地方。打开时 s 以阻尼比 1、response 0.36 秒的弹簧从 0 走到 1，图标区的模糊随它从 6 降到 0。它只决定图标在平面里的位置；每个图标的纵深（`zPosition` 从 10000 到 0）是另一段按到 C 的距离定时长的弹簧，不跟着 s 走。取自 iOS 27.2 的 `SBCoverSheetIconFlyInAnimator`。
+[iOS 风格](#ios-styleios-风格)飞入飞出里描述图标离格位多远的一个数 s：0 是散开，1 是归位。图标的位置是 C + (P − C)·(1.7 − 0.7·s)，P 是格位中心，C 是图标区中心再往上 16 点，所以 s 为 0 时图标在比格位远 0.7 倍距离的地方。打开时 s 以阻尼比 1、response 0.36 秒的弹簧从 0 走到 1，图标区的模糊随它从 6 降到 0；收起时以同一个弹簧走回 0，模糊升到 10，图标区的不透明度是 s²。捏合时 s 直接取手指给出的可见度。它只决定图标在平面里的位置；每个图标的纵深（`zPosition` 从 10000 到 0）是另一段按到 C 的距离定时长的弹簧，不跟着 s 走。取自 iOS 27.2 的 `SBCoverSheetIconFlyInAnimator`。
 
 - **主要出现在**：`LaunchpadAwakenerSpringboardCore/Interface/SpringboardFlyIn.swift`、[实现说明](Internal/LaunchpadReplica.md)「iOS 风格打开时图标飞入」
 

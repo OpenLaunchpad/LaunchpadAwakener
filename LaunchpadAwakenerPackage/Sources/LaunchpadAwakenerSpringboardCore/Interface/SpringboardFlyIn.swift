@@ -16,10 +16,16 @@ import QuartzCore
 /// points, large, and shrinks to its size by perspective alone. The icon area blurs by 6 points, clearing
 /// with the spread (`0x224D147A0`).
 ///
+/// Flying out is the same backwards: the spread springs from 1 to 0 with the same spring, each icon's depth
+/// from 0 to 10 000 with a response that shrinks with the distance instead, to no less than 0.12 s, so the
+/// outer icons leave first; the icon area blurs up to 10 points and fades by the square of the spread
+/// (`0x224D14798`). A pinch sets the spread itself, frame by frame, with the depth left at 0.
+///
 /// The grid sets every icon's frame itself, with actions disabled, so the springs go on what it never
-/// sets: an additive translation of the icon's `transform` and an additive `zPosition`, both ending at 0
-/// and removed once they have settled. Jiggle's shakes stay on the icon's `jitterLayer`, and a drag or a
-/// hover still sets the icon's own `transform`.
+/// sets: an additive translation of the icon's `transform` and an additive `zPosition`, the icon's own
+/// values staying identity and 0. Flying in, they end at 0 and are removed once they have settled; flying
+/// out, they hold where they end until the springboard is gone. Jiggle's shakes stay on the icon's
+/// `jitterLayer`, and a drag or a hover still sets the icon's own `transform`.
 package struct SpringboardFlyIn {
     /// How one icon moves: where its spread starts and how its depth springs.
     package struct ItemMotion: Equatable {
@@ -39,8 +45,11 @@ package struct SpringboardFlyIn {
     static let centerRaise: CGFloat = 16
     /// How much farther from `C` than its cell an icon starts.
     static let spreadFactor: CGFloat = 0.7
-    /// The icon area's blur at spread 0 flying in.
+    /// The icon area's blur at spread 0 flying in, and flying out.
     static let entranceBlurRadius: CGFloat = 6
+    static let exitBlurRadius: CGFloat = 10
+    /// The longest the springboard stays up flying out, however long its springs take to settle.
+    static let maximumExitDuration: CFTimeInterval = 0.6
     static let zDampingRatio: CGFloat = 0.82
     static let baseZResponse: CFTimeInterval = 0.42
     static let minimumExitZResponse: CFTimeInterval = 0.12
@@ -93,13 +102,43 @@ package struct SpringboardFlyIn {
     }
 }
 
+// MARK: - The spread over time
+
+extension SpringboardFlyIn {
+    /// The spread spring's value `time` seconds after it left `start`, at rest, for `end`. The spread
+    /// spring is critically damped, so this is `end + (start − end)·(1 + ωt)·e^(−ωt)` with ω = 2π / 0.36:
+    /// what a ``springAnimation(keyPath:response:dampingRatio:)`` of the spread's response draws.
+    package static func spread(atTime time: CFTimeInterval, from start: CGFloat, to end: CGFloat) -> CGFloat {
+        let angularFrequency = 2 * .pi / spreadResponse
+        let elapsed = max(time, 0)
+        return end + (start - end) * CGFloat((1 + angularFrequency * elapsed) * exp(-angularFrequency * elapsed))
+    }
+
+    /// How long after flying out starts the springboard may go: once its longest spring has settled, but
+    /// no later than 0.6 s — by then the icons have long faded out, and the depth springs that settle
+    /// latest would only keep the window up.
+    package static func exitFinishDelay(forLongestSettlingDuration longestSettlingDuration: CFTimeInterval) -> CFTimeInterval {
+        min(max(longestSettlingDuration, 0), maximumExitDuration)
+    }
+}
+
 // MARK: - Animating
 
 extension SpringboardFlyIn {
     static let translationAnimationKey = "SpringboardFlyIn.translation"
     static let depthAnimationKey = "SpringboardFlyIn.depth"
     static let blurAnimationKey = "SpringboardFlyIn.blur"
+    static let opacityAnimationKey = "SpringboardFlyIn.opacity"
     static let blurFilterName = "gaussianBlur"
+    static let blurRadiusKeyPath = "filters.gaussianBlur.inputRadius"
+    /// How many steps the page's fade by the square of the spread is drawn in.
+    static let opacityKeyframeCount = 40
+
+    /// Which way the icons fly.
+    enum Direction {
+        case entering
+        case exiting
+    }
 
     /// The icons' superlayer's `sublayerTransform`: perspective −1/5082.2 with its vanishing point at the
     /// centre of `iconAreaLayer`'s bounds, wherever its anchor point is.
@@ -132,57 +171,233 @@ extension SpringboardFlyIn {
         return filter
     }
 
-    /// Flies the icons of one page in: `itemLayers`, all in `iconAreaLayer`, which `blurredLayer` holds.
+    /// The centre of an icon's cell in its superlayer: the centre of its frame, leaving out whatever
+    /// transform it carries.
+    static func cellCenter(of itemLayer: CALayer) -> CGPoint {
+        let bounds = itemLayer.bounds
+        return CGPoint(
+            x: itemLayer.position.x + (0.5 - itemLayer.anchorPoint.x) * bounds.width,
+            y: itemLayer.position.y + (0.5 - itemLayer.anchorPoint.y) * bounds.height
+        )
+    }
+
+    /// A layer as it shows now: its presentation copy, or the layer itself before it has ever been shown.
+    private static func shown(_ layer: CALayer) -> CALayer {
+        layer.presentation() ?? layer
+    }
+
+    private static func blurFilter(of layer: CALayer) -> NSObject? {
+        (layer.filters ?? []).lazy
+            .compactMap { $0 as? NSObject }
+            .first { $0.value(forKey: "name") as? String == blurFilterName }
+    }
+
+    /// The blur radius `pageLayer` shows now; 0 without the blur.
+    static func currentBlurRadius(of pageLayer: CALayer) -> CGFloat {
+        let radius = blurFilter(of: shown(pageLayer))?.value(forKey: "inputRadius") ?? blurFilter(of: pageLayer)?.value(forKey: "inputRadius")
+        return (radius as? NSNumber).map { CGFloat($0.doubleValue) } ?? 0
+    }
+
+    /// Puts the blur on `pageLayer`, after whatever filters it has, unless it is there already, and sets its
+    /// own radius to `radius`. False if the system has no such blur.
+    private static func setBlur(on pageLayer: CALayer, radius: CGFloat) -> Bool {
+        if blurFilter(of: pageLayer) == nil {
+            guard let filter = makeBlurFilter() else { return false }
+            pageLayer.filters = (pageLayer.filters ?? []) + [filter]
+        }
+        pageLayer.setValue(radius, forKeyPath: blurRadiusKeyPath)
+        return true
+    }
+
+    /// Takes the blur off `pageLayer` by its name, leaving the grid's own filters.
+    private static func removeBlur(from pageLayer: CALayer) {
+        guard blurFilter(of: pageLayer) != nil else { return }
+        let remainingFilters = (pageLayer.filters ?? []).filter { ($0 as? NSObject)?.value(forKey: "name") as? String != blurFilterName }
+        pageLayer.filters = remainingFilters.isEmpty ? nil : remainingFilters
+    }
+
+    /// The page fading by the square of the spread as the spread springs from `startOpacity`'s square root
+    /// to `endOpacity`'s: a spring cannot draw a square, so the curve is drawn in steps over the spread
+    /// spring's settling duration.
+    static func opacityAnimation(from startOpacity: CGFloat, to endOpacity: CGFloat) -> CAKeyframeAnimation {
+        let duration = springAnimation(keyPath: "opacity", response: spreadResponse, dampingRatio: spreadDampingRatio).settlingDuration
+        let startSpread = max(startOpacity, 0).squareRoot()
+        let endSpread = max(endOpacity, 0).squareRoot()
+        let animation = CAKeyframeAnimation(keyPath: "opacity")
+        animation.keyTimes = (0 ... opacityKeyframeCount).map { NSNumber(value: Double($0) / Double(opacityKeyframeCount)) }
+        animation.values = (0 ... opacityKeyframeCount).map { step -> CGFloat in
+            if step == opacityKeyframeCount { return endOpacity }
+            let currentSpread = spread(atTime: duration * Double(step) / Double(opacityKeyframeCount), from: startSpread, to: endSpread)
+            return currentSpread * currentSpread
+        }
+        animation.calculationMode = .linear
+        animation.duration = duration
+        return animation
+    }
+
+    /// Flying out, a spring holds where it ends until the springboard is gone or flies in again from there.
+    private static func holdingItsEnd(_ animation: CAAnimation) {
+        animation.fillMode = .forwards
+        animation.isRemovedOnCompletion = false
+    }
+
+    /// Flies the icons of one page in or out: `itemLayers`, all in `iconAreaLayer`, on `pageLayer`, which
+    /// blurs — and flying out, fades by the square of the spread — with the spread.
     ///
-    /// The layers must have been committed at the state they end in — the icons in their cells — since
-    /// every spring is added to it: from the spread-out start to nothing. Once all have settled, the
-    /// perspective and the blur are taken off again, unless another fly-in has started meanwhile.
+    /// Every spring goes from where its layer shows now to where `direction` ends — or, flying into a
+    /// springboard just built (`fromCurrentState` false), from the spread-out start: the icons 0.7 farther
+    /// out at z 10 000 and the page blurred by 6. So flying out of a springboard still flying in, or back
+    /// in while it flies out, turns round where it is, and one direction's springs replace the other's.
+    ///
+    /// The layers' own values stay at rest: the icons' transforms identity and their `zPosition` 0, the page
+    /// unblurred and opaque. Flying in, the springs end there and are removed once settled, and then the
+    /// perspective and the blur come off too, unless something else has started meanwhile. Flying out, they
+    /// hold where they end until the springboard is torn down.
+    ///
+    /// - Returns: The longest of the springs' settling durations.
+    @discardableResult
     @MainActor
-    static func animateEntrance(of itemLayers: [CALayer], in iconAreaLayer: CALayer, blurring blurredLayer: CALayer, screenSize: CGSize) {
+    static func animate(
+        _ direction: Direction,
+        of itemLayers: [CALayer],
+        in iconAreaLayer: CALayer,
+        page pageLayer: CALayer,
+        screenSize: CGSize,
+        fromCurrentState: Bool
+    ) -> CFTimeInterval {
         let flyIn = SpringboardFlyIn(iconAreaBounds: iconAreaLayer.bounds, screenSize: screenSize)
-        let blurFilter = makeBlurFilter()
+        let isEntering = direction == .entering
+        let motions = itemLayers.map { flyIn.motion(forItemAt: cellCenter(of: $0), isEntering: isEntering) }
+
+        // Where everything starts, read before anything changes.
+        let startTranslations: [CGVector] = zip(itemLayers, motions).map { itemLayer, motion in
+            guard fromCurrentState else { return isEntering ? motion.startTranslation : .zero }
+            let shownTransform = shown(itemLayer).transform
+            return CGVector(dx: shownTransform.m41, dy: shownTransform.m42)
+        }
+        let startDepths: [CGFloat] = itemLayers.map { itemLayer in
+            guard fromCurrentState else { return isEntering ? startZPosition : 0 }
+            return shown(itemLayer).zPosition
+        }
+        let startBlurRadius = fromCurrentState ? currentBlurRadius(of: pageLayer) : (isEntering ? entranceBlurRadius : 0)
+        let startOpacity = fromCurrentState ? CGFloat(shown(pageLayer).opacity) : 1
+        let endBlurRadius: CGFloat = isEntering ? 0 : exitBlurRadius
+        let endOpacity: CGFloat = isEntering ? 1 : 0
 
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         iconAreaLayer.sublayerTransform = perspectiveTransform(for: iconAreaLayer)
-        if let blurFilter {
-            blurredLayer.filters = (blurredLayer.filters ?? []) + [blurFilter]
-        }
-        CATransaction.setCompletionBlock { [weak iconAreaLayer, weak blurredLayer] in
-            MainActor.assumeIsolated {
-                guard let iconAreaLayer, (iconAreaLayer.sublayers ?? []).allSatisfy({ $0.animation(forKey: depthAnimationKey) == nil }) else { return }
-                CATransaction.begin()
-                CATransaction.setDisableActions(true)
-                iconAreaLayer.sublayerTransform = CATransform3DIdentity
-                if let blurredLayer, blurredLayer.animation(forKey: blurAnimationKey) == nil {
-                    let remainingFilters = (blurredLayer.filters ?? []).filter { ($0 as? NSObject)?.value(forKey: "name") as? String != blurFilterName }
-                    blurredLayer.filters = remainingFilters.isEmpty ? nil : remainingFilters
+        let hasBlur = setBlur(on: pageLayer, radius: 0)
+        pageLayer.opacity = 1
+        if isEntering {
+            CATransaction.setCompletionBlock { [weak iconAreaLayer, weak pageLayer] in
+                MainActor.assumeIsolated {
+                    guard let iconAreaLayer, let pageLayer else { return }
+                    takeOffWhenSettled(iconAreaLayer: iconAreaLayer, pageLayer: pageLayer)
                 }
-                CATransaction.commit()
             }
         }
 
-        if blurFilter != nil {
-            let blur = springAnimation(keyPath: "filters.\(blurFilterName).inputRadius", response: spreadResponse, dampingRatio: spreadDampingRatio)
-            blur.fromValue = entranceBlurRadius
-            blur.toValue = 0
-            blurredLayer.add(blur, forKey: blurAnimationKey)
+        var settlingDurations: [CFTimeInterval] = []
+        if hasBlur {
+            let blur = springAnimation(keyPath: blurRadiusKeyPath, response: spreadResponse, dampingRatio: spreadDampingRatio)
+            blur.fromValue = startBlurRadius
+            blur.toValue = endBlurRadius
+            if !isEntering {
+                holdingItsEnd(blur)
+            }
+            pageLayer.add(blur, forKey: blurAnimationKey)
+            settlingDurations.append(blur.duration)
         }
-        for itemLayer in itemLayers {
-            let frame = itemLayer.frame
-            let motion = flyIn.motion(forItemAt: CGPoint(x: frame.midX, y: frame.midY), isEntering: true)
+        if abs(startOpacity - endOpacity) > 1e-6 {
+            let fade = opacityAnimation(from: startOpacity, to: endOpacity)
+            if !isEntering {
+                holdingItsEnd(fade)
+            }
+            pageLayer.add(fade, forKey: opacityAnimationKey)
+            settlingDurations.append(fade.duration)
+        } else {
+            pageLayer.removeAnimation(forKey: opacityAnimationKey)
+        }
+        for ((itemLayer, motion), (startTranslation, startDepth)) in zip(zip(itemLayers, motions), zip(startTranslations, startDepths)) {
+            itemLayer.transform = CATransform3DIdentity
+            itemLayer.zPosition = 0
 
+            let endTranslation = isEntering ? CGVector.zero : motion.startTranslation
             let translation = springAnimation(keyPath: "transform.translation", response: spreadResponse, dampingRatio: spreadDampingRatio)
-            translation.fromValue = NSValue(size: CGSize(width: motion.startTranslation.dx, height: motion.startTranslation.dy))
-            translation.toValue = NSValue(size: .zero)
+            translation.fromValue = NSValue(size: CGSize(width: startTranslation.dx, height: startTranslation.dy))
+            translation.toValue = NSValue(size: CGSize(width: endTranslation.dx, height: endTranslation.dy))
             translation.isAdditive = true
-            itemLayer.add(translation, forKey: translationAnimationKey)
 
             let depth = springAnimation(keyPath: "zPosition", response: motion.zResponse, dampingRatio: motion.zDampingRatio)
-            depth.fromValue = startZPosition
-            depth.toValue = 0
+            depth.fromValue = startDepth
+            depth.toValue = isEntering ? 0 : startZPosition
             depth.isAdditive = true
+
+            if !isEntering {
+                holdingItsEnd(translation)
+                holdingItsEnd(depth)
+            }
+            itemLayer.add(translation, forKey: translationAnimationKey)
             itemLayer.add(depth, forKey: depthAnimationKey)
+            settlingDurations.append(contentsOf: [translation.duration, depth.duration])
+        }
+        CATransaction.commit()
+        return settlingDurations.max() ?? 0
+    }
+
+    /// Takes the perspective and the blur off once the icons have flown in, unless a new flight or a pinch
+    /// is using them.
+    @MainActor
+    private static func takeOffWhenSettled(iconAreaLayer: CALayer, pageLayer: CALayer) {
+        let iconsAreSettled = (iconAreaLayer.sublayers ?? []).allSatisfy { itemLayer in
+            itemLayer.animation(forKey: depthAnimationKey) == nil && itemLayer.animation(forKey: translationAnimationKey) == nil
+        }
+        let pageIsSettled = pageLayer.animation(forKey: blurAnimationKey) == nil && pageLayer.animation(forKey: opacityAnimationKey) == nil
+            && pageLayer.opacity == 1
+        guard iconsAreSettled, pageIsSettled else { return }
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        iconAreaLayer.sublayerTransform = CATransform3DIdentity
+        removeBlur(from: pageLayer)
+        CATransaction.commit()
+    }
+
+    /// Sets the page as a pinch has it at `spread`, with no springs: the icons as far out as the spread
+    /// puts them, the page blurred by up to 10 and faded by the square of the spread, as flying out has
+    /// them — but the depth stays at 0. Springs of a flight still under way give way to the pinch, apart
+    /// from the depth ones, which settle at 0 on their own.
+    @MainActor
+    static func setSpread(
+        _ spread: CGFloat,
+        of itemLayers: [CALayer],
+        in iconAreaLayer: CALayer,
+        page pageLayer: CALayer,
+        screenSize: CGSize
+    ) {
+        let clampedSpread = min(max(spread, 0), 1)
+        let flyIn = SpringboardFlyIn(iconAreaBounds: iconAreaLayer.bounds, screenSize: screenSize)
+        let distance = 1 - clampedSpread
+
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        for itemLayer in itemLayers {
+            itemLayer.removeAnimation(forKey: translationAnimationKey)
+            let motion = flyIn.motion(forItemAt: cellCenter(of: itemLayer), isEntering: false)
+            itemLayer.transform = distance == 0
+                ? CATransform3DIdentity
+                : CATransform3DMakeTranslation(motion.startTranslation.dx * distance, motion.startTranslation.dy * distance, 0)
+        }
+        pageLayer.removeAnimation(forKey: blurAnimationKey)
+        pageLayer.removeAnimation(forKey: opacityAnimationKey)
+        pageLayer.opacity = Float(clampedSpread * clampedSpread)
+        if distance > 0 {
+            _ = setBlur(on: pageLayer, radius: exitBlurRadius * distance)
+        } else {
+            removeBlur(from: pageLayer)
+            if itemLayers.allSatisfy({ $0.animation(forKey: depthAnimationKey) == nil }) {
+                iconAreaLayer.sublayerTransform = CATransform3DIdentity
+            }
         }
         CATransaction.commit()
     }

@@ -304,16 +304,400 @@ struct SpringboardFlyInTests {
         }
     }
 
-    @Test("a pinch still drives the iOS style's visibility frame by frame, as 15's fade and scale until the iOS mapping comes")
-    func pinchStillSetsVisibilityInIOSStyle() {
-        let interface = Self.makeInterface()
+    // MARK: - Flying out
+
+    private static func opacityAnimation(of pageLayer: CALayer) -> CAKeyframeAnimation? {
+        pageLayer.animation(forKey: SpringboardFlyIn.opacityAnimationKey) as? CAKeyframeAnimation
+    }
+
+    private static func blurAnimation(of pageLayer: CALayer) -> CASpringAnimation? {
+        pageLayer.animation(forKey: SpringboardFlyIn.blurAnimationKey) as? CASpringAnimation
+    }
+
+    private static func blurRadius(of layer: CALayer) -> CGFloat? {
+        let blurFilter = (layer.filters ?? []).compactMap { $0 as? NSObject }.first { $0.value(forKey: "name") as? String == "gaussianBlur" }
+        return (blurFilter?.value(forKey: "inputRadius") as? NSNumber).map { CGFloat($0.doubleValue) }
+    }
+
+    private static func cellCenter(of itemLayer: CALayer) -> CGPoint {
+        CGPoint(
+            x: itemLayer.position.x + (0.5 - itemLayer.anchorPoint.x) * itemLayer.bounds.width,
+            y: itemLayer.position.y + (0.5 - itemLayer.anchorPoint.y) * itemLayer.bounds.height
+        )
+    }
+
+    private static func exitMotion(of itemLayer: CALayer) throws -> SpringboardFlyIn.ItemMotion {
+        let iconAreaLayer = try #require(itemLayer.superlayer)
+        return SpringboardFlyIn(iconAreaBounds: iconAreaLayer.bounds, screenSize: screenSize)
+            .motion(forItemAt: cellCenter(of: itemLayer), isEntering: false)
+    }
+
+    /// Held where it ends: the springboard is torn down before the spring would be removed.
+    private static func expectHeld(_ animation: CAAnimation, sourceLocation: SourceLocation = #_sourceLocation) {
+        #expect(!animation.isRemovedOnCompletion, sourceLocation: sourceLocation)
+        #expect(animation.fillMode == .forwards, sourceLocation: sourceLocation)
+    }
+
+    @Test("flying out, each icon springs 0.7 of its distance farther out and from z 0 to 10 000, the page blurs up to 10 and fades by the square of the spread")
+    func fliesItemsOutAndFadesBySquareOfSpread() throws {
+        let (rootLayer, renderer) = try Self.makeCommittedRootLayer()
+        let interface = Self.makeInterface(rootLayer: rootLayer)
         defer { interface.tearDown() }
+        Self.commit(renderer)
+
+        interface.animateExit(duration: 0.25, reducesMotion: false) {}
+
+        let pageGrid = try #require(interface.mainPages.currentPageGrid)
+        for itemLayer in pageGrid.itemLayers {
+            let motion = try Self.exitMotion(of: itemLayer)
+            let translation = try #require(Self.translationAnimation(of: itemLayer))
+            #expect(translation.keyPath == "transform.translation")
+            #expect(translation.isAdditive)
+            #expect((translation.fromValue as? NSValue)?.sizeValue == .zero)
+            #expect((translation.toValue as? NSValue)?.sizeValue == CGSize(width: motion.startTranslation.dx, height: motion.startTranslation.dy))
+            Self.expectSpring(translation, response: 0.36, dampingRatio: 1)
+            Self.expectHeld(translation)
+
+            let depth = try #require(Self.depthAnimation(of: itemLayer))
+            #expect(depth.isAdditive)
+            #expect(depth.fromValue as? CGFloat == 0)
+            #expect(depth.toValue as? CGFloat == 10_000)
+            Self.expectSpring(depth, response: motion.zResponse, dampingRatio: 0.82)
+            Self.expectHeld(depth)
+            // The icon's own values stay at rest.
+            #expect(CATransform3DIsIdentity(itemLayer.transform))
+            #expect(itemLayer.zPosition == 0)
+        }
+        // The outer icons leave first.
+        let depthDurations = try pageGrid.itemLayers.map { itemLayer in
+            (distance: hypot(try Self.exitMotion(of: itemLayer).startTranslation.dx, try Self.exitMotion(of: itemLayer).startTranslation.dy),
+             settlingDuration: try #require(Self.depthAnimation(of: itemLayer)).settlingDuration)
+        }.sorted { $0.distance < $1.distance }
+        #expect(try #require(depthDurations.first).settlingDuration > (try #require(depthDurations.last)).settlingDuration)
+
+        let iconAreaLayer = try #require(pageGrid.itemLayers.first?.superlayer)
+        #expect(iconAreaLayer.sublayerTransform.m34 == SpringboardFlyIn.perspective)
+
+        let blur = try #require(Self.blurAnimation(of: pageGrid.gridLayer))
+        #expect(blur.keyPath == "filters.gaussianBlur.inputRadius")
+        #expect(blur.fromValue as? CGFloat == 0)
+        #expect(blur.toValue as? CGFloat == 10)
+        Self.expectSpring(blur, response: 0.36, dampingRatio: 1)
+        Self.expectHeld(blur)
+
+        // The page's opacity is the square of the spread spring going from 1 to 0, step by step.
+        let fade = try #require(Self.opacityAnimation(of: pageGrid.gridLayer))
+        Self.expectHeld(fade)
+        let values = try #require(fade.values as? [CGFloat])
+        let keyTimes = try #require(fade.keyTimes).map(\.doubleValue)
+        #expect(values.count == keyTimes.count)
+        #expect(values.count > 20)
+        #expect(fade.duration == blur.duration)
+        #expect(values.first == 1)
+        #expect(values.last == 0)
+        let angularFrequency = 2 * Double.pi / 0.36
+        for (value, keyTime) in zip(values, keyTimes).dropLast() {
+            let time = keyTime * fade.duration
+            let spread = (1 + angularFrequency * time) * exp(-angularFrequency * time)
+            #expect(abs(Double(value) - spread * spread) < 1e-9)
+        }
+        #expect(pageGrid.gridLayer.opacity == 1)
+
+        // The rest fades as in 15, without the pages growing to 1.05.
+        #expect(interface.containerLayer.opacity == 0)
+        #expect(CATransform3DIsIdentity(interface.springboardLayer.transform))
+        // The other page is out of sight.
+        for otherGrid in interface.mainPages.pageGrids where otherGrid !== pageGrid {
+            #expect(otherGrid.itemLayers.allSatisfy { !Self.hasFlyInAnimation($0) })
+            #expect(Self.opacityAnimation(of: otherGrid.gridLayer) == nil)
+        }
+    }
+
+    @Test("flying out, the depth's response shrinks with the distance, to no less than 0.12 s")
+    func clampsExitResponseAtMinimum() {
+        let flyIn = SpringboardFlyIn(iconAreaBounds: CGRect(x: 0, y: 0, width: 1000, height: 600), screenSize: Self.screenSize)
+        let radius = flyIn.radius
+        #expect(flyIn.motion(forItemAt: flyIn.center, isEntering: false).zResponse == 0.42)
+        let halfway = flyIn.motion(forItemAt: CGPoint(x: flyIn.center.x + radius / 2, y: flyIn.center.y), isEntering: false)
+        #expect(abs(halfway.zResponse - (0.42 - 0.125 / 1.4)) < 1e-9)
+        #expect(halfway.zDampingRatio == 0.82)
+        // 0.42 − 1/1.4 would be negative.
+        let atRadius = flyIn.motion(forItemAt: CGPoint(x: flyIn.center.x, y: flyIn.center.y - radius), isEntering: false)
+        #expect(atRadius.zResponse == 0.12)
+        let beyond = flyIn.motion(forItemAt: CGPoint(x: flyIn.center.x + radius * 3, y: flyIn.center.y), isEntering: false)
+        #expect(beyond.zResponse == 0.12)
+        // Where 0.42 − (d/R)³/1.4 reaches 0.12.
+        let clampReach = pow(0.3 * 1.4, 1.0 / 3.0)
+        let justInside = flyIn.motion(forItemAt: CGPoint(x: flyIn.center.x + radius * (clampReach - 0.05), y: flyIn.center.y), isEntering: false)
+        #expect(justInside.zResponse > 0.12)
+        let justOutside = flyIn.motion(forItemAt: CGPoint(x: flyIn.center.x + radius * (clampReach + 0.05), y: flyIn.center.y), isEntering: false)
+        #expect(justOutside.zResponse == 0.12)
+        // Flying out of the same place, the movement is the same as flying in, only reversed.
+        #expect(halfway.startTranslation == flyIn.motion(forItemAt: CGPoint(x: flyIn.center.x + radius / 2, y: flyIn.center.y), isEntering: true).startTranslation)
+    }
+
+    @Test("the springboard goes once the longest spring has settled, after 0.6 s at the latest, and not with 15's fade")
+    func finishesHidingAfterLongestSettlingDuration() throws {
+        #expect(SpringboardFlyIn.exitFinishDelay(forLongestSettlingDuration: 0.45) == 0.45)
+        #expect(SpringboardFlyIn.exitFinishDelay(forLongestSettlingDuration: 0.6) == 0.6)
+        #expect(SpringboardFlyIn.exitFinishDelay(forLongestSettlingDuration: 1.3) == 0.6)
+
+        let (rootLayer, renderer) = try Self.makeCommittedRootLayer()
+        let interface = Self.makeInterface(rootLayer: rootLayer)
+        defer { interface.tearDown() }
+        Self.commit(renderer)
+        var scheduledFinishes: [(delay: CFTimeInterval, finish: @MainActor () -> Void)] = []
+        interface.scheduleExitFinish = { delay, finish in
+            scheduledFinishes.append((delay, finish))
+        }
+
+        var isFinished = false
+        interface.animateExit(duration: 0.25, reducesMotion: false) {
+            isFinished = true
+        }
+
+        let pageGrid = try #require(interface.mainPages.currentPageGrid)
+        var settlingDurations = try pageGrid.itemLayers.flatMap { itemLayer in
+            [try #require(Self.translationAnimation(of: itemLayer)).settlingDuration, try #require(Self.depthAnimation(of: itemLayer)).settlingDuration]
+        }
+        settlingDurations.append(try #require(Self.blurAnimation(of: pageGrid.gridLayer)).settlingDuration)
+        settlingDurations.append(try #require(Self.opacityAnimation(of: pageGrid.gridLayer)).duration)
+        let longestSettlingDuration = try #require(settlingDurations.max())
+        // Once, after the longest spring, capped at 0.6 s; later than 15's fade of 0.25 s.
+        let scheduledFinish = try #require(scheduledFinishes.first)
+        #expect(scheduledFinishes.count == 1)
+        #expect(abs(scheduledFinish.delay - min(longestSettlingDuration, 0.6)) < 1e-9)
+        #expect(scheduledFinish.delay > 0.25)
+        #expect(!isFinished)
+        scheduledFinish.finish()
+        #expect(isFinished)
+
+        // A fade set longer than the springs is not cut short.
+        scheduledFinishes.removeAll()
+        let slowInterface = Self.makeInterface(rootLayer: rootLayer)
+        defer { slowInterface.tearDown() }
+        slowInterface.scheduleExitFinish = { delay, finish in
+            scheduledFinishes.append((delay, finish))
+        }
+        slowInterface.animateExit(duration: 2, reducesMotion: false) {}
+        #expect(scheduledFinishes.first?.delay == 2)
+    }
+
+    @Test("a pinch sets the spread itself: the icons as far out, the page as blurred and faded as flying out has them, with no depth and no springs")
+    func mapsPinchVisibilityToSpreadWithoutDepth() throws {
+        let (rootLayer, renderer) = try Self.makeCommittedRootLayer()
+        let interface = Self.makeInterface(rootLayer: rootLayer)
+        defer { interface.tearDown() }
+        Self.commit(renderer)
+        // A pinch closing the springboard while its icons are still flying in takes over from the springs.
+        interface.animateEntrance(duration: 0.25, reducesMotion: false)
+        Self.commit(renderer)
 
         interface.setVisibility(0.5, reducesMotion: false)
 
+        let pageGrid = try #require(interface.mainPages.currentPageGrid)
         #expect(interface.containerLayer.opacity == 0.5)
-        let gridScale = SpringboardPinch.gridScale(forVisibility: 0.5)
-        #expect(interface.springboardLayer.transform.m11 == gridScale)
-        #expect(interface.mainPages.itemLayers.allSatisfy { !Self.hasFlyInAnimation($0) })
+        #expect(CATransform3DIsIdentity(interface.springboardLayer.transform))
+        for itemLayer in pageGrid.itemLayers {
+            let motion = try Self.exitMotion(of: itemLayer)
+            #expect(Self.translationAnimation(of: itemLayer) == nil)
+            #expect(abs(itemLayer.transform.m41 - motion.startTranslation.dx * 0.5) < 1e-9)
+            #expect(abs(itemLayer.transform.m42 - motion.startTranslation.dy * 0.5) < 1e-9)
+            #expect(itemLayer.transform.m11 == 1 && itemLayer.transform.m22 == 1)
+            #expect(itemLayer.zPosition == 0)
+        }
+        #expect(Self.blurAnimation(of: pageGrid.gridLayer) == nil)
+        #expect(Self.opacityAnimation(of: pageGrid.gridLayer) == nil)
+        #expect(Self.blurRadius(of: pageGrid.gridLayer) == 5)
+        #expect(pageGrid.gridLayer.opacity == 0.25)
+
+        interface.setVisibility(0, reducesMotion: false)
+        #expect(pageGrid.gridLayer.opacity == 0)
+        #expect(Self.blurRadius(of: pageGrid.gridLayer) == 10)
+        let outermost = try #require(pageGrid.itemLayers.first)
+        #expect(abs(outermost.transform.m41 - (try Self.exitMotion(of: outermost)).startTranslation.dx) < 1e-9)
+
+        // Fully shown, everything is at rest and the blur is gone.
+        interface.setVisibility(1, reducesMotion: false)
+        #expect(interface.containerLayer.opacity == 1)
+        #expect(pageGrid.itemLayers.allSatisfy { CATransform3DIsIdentity($0.transform) && $0.zPosition == 0 })
+        #expect(pageGrid.gridLayer.opacity == 1)
+        #expect(Self.blurRadius(of: pageGrid.gridLayer) == nil)
+
+        // The other page is out of sight; with Reduce Motion the pinch only fades.
+        for otherGrid in interface.mainPages.pageGrids where otherGrid !== pageGrid {
+            #expect(otherGrid.itemLayers.allSatisfy { CATransform3DIsIdentity($0.transform) })
+            #expect(otherGrid.gridLayer.opacity == 1)
+        }
+        interface.setVisibility(0.5, reducesMotion: true)
+        #expect(interface.containerLayer.opacity == 0.5)
+        #expect(pageGrid.gridLayer.opacity == 1)
+        #expect(pageGrid.itemLayers.allSatisfy { CATransform3DIsIdentity($0.transform) })
+    }
+
+    /// What the page in front shows now: each icon's translation and depth, the page's blur and opacity.
+    private struct ShownState {
+        var translations: [CGVector]
+        var depths: [CGFloat]
+        var blurRadius: CGFloat
+        var pageOpacity: Float
+        var containerOpacity: Float
+
+        @MainActor
+        init(of interface: SpringboardInterface) throws {
+            let pageGrid = try #require(interface.mainPages.currentPageGrid)
+            let shownItems = pageGrid.itemLayers.map { $0.presentation() ?? $0 }
+            translations = shownItems.map { CGVector(dx: $0.transform.m41, dy: $0.transform.m42) }
+            depths = shownItems.map(\.zPosition)
+            let shownPage = pageGrid.gridLayer.presentation() ?? pageGrid.gridLayer
+            blurRadius = SpringboardFlyInTests.blurRadius(of: shownPage) ?? 0
+            pageOpacity = shownPage.opacity
+            containerOpacity = (interface.containerLayer.presentation() ?? interface.containerLayer).opacity
+        }
+    }
+
+    /// Stops the clock of everything under `rootLayer` at `time`, so animations are where they would be that
+    /// long after they were added, however long the test takes.
+    private static func setClock(of rootLayer: CALayer, to time: CFTimeInterval, committing renderer: CARenderer) {
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        rootLayer.speed = 0
+        rootLayer.timeOffset = time
+        CATransaction.commit()
+        commit(renderer)
+    }
+
+    @Test("closing while opening, and opening again while closing, each turns round from where it shows, leaving nothing of the other behind")
+    func reversesCleanlyWhenReopenedWhileClosing() throws {
+        let (rootLayer, renderer) = try Self.makeCommittedRootLayer()
+        let interface = Self.makeInterface(rootLayer: rootLayer)
+        defer { interface.tearDown() }
+        Self.setClock(of: rootLayer, to: 100, committing: renderer)
+        var scheduledFinishes: [@MainActor () -> Void] = []
+        interface.scheduleExitFinish = { _, finish in
+            scheduledFinishes.append(finish)
+        }
+        let pageGrid = try #require(interface.mainPages.currentPageGrid)
+        let motions = try pageGrid.itemLayers.map { try Self.exitMotion(of: $0) }
+        let largestTranslation = motions.map { hypot($0.startTranslation.dx, $0.startTranslation.dy) }.max() ?? 0
+
+        // Closing while still opening.
+        interface.animateEntrance(duration: 0.25, reducesMotion: false)
+        Self.commit(renderer)
+        Self.setClock(of: rootLayer, to: 100.08, committing: renderer)
+        let midEntrance = try ShownState(of: interface)
+        // Mid-way: neither spread out nor in place.
+        #expect(midEntrance.translations.contains { hypot($0.dx, $0.dy) > 1 })
+        #expect(midEntrance.blurRadius > 0.1 && midEntrance.blurRadius < 6)
+        var exitFinished = false
+        interface.animateExit(duration: 0.25, reducesMotion: false) {
+            exitFinished = true
+        }
+        for (index, itemLayer) in pageGrid.itemLayers.enumerated() {
+            let translation = try #require(Self.translationAnimation(of: itemLayer))
+            let fromTranslation = try #require(translation.fromValue as? NSValue).sizeValue
+            #expect(hypot(fromTranslation.width - midEntrance.translations[index].dx, fromTranslation.height - midEntrance.translations[index].dy) <= largestTranslation * 0.03 + 1)
+            #expect((translation.toValue as? NSValue)?.sizeValue == CGSize(width: motions[index].startTranslation.dx, height: motions[index].startTranslation.dy))
+            let depth = try #require(Self.depthAnimation(of: itemLayer))
+            #expect(abs(try #require(depth.fromValue as? CGFloat) - midEntrance.depths[index]) <= 300)
+            #expect(depth.toValue as? CGFloat == 10_000)
+        }
+        let exitBlur = try #require(Self.blurAnimation(of: pageGrid.gridLayer))
+        #expect(abs(try #require(exitBlur.fromValue as? CGFloat) - midEntrance.blurRadius) <= 0.3)
+        // One blur, not one from each direction.
+        #expect((pageGrid.gridLayer.filters ?? []).count { ($0 as? NSObject)?.value(forKey: "name") as? String == "gaussianBlur" } == 1)
+        // The container fades out from where it had faded in to.
+        let containerFadeOut = try #require(interface.containerLayer.animation(forKey: "opacity") as? CABasicAnimation)
+        #expect(abs(Double(try #require(containerFadeOut.fromValue as? Float)) - Double(midEntrance.containerOpacity)) < 0.1)
+
+        // Opening again while still closing.
+        Self.commit(renderer)
+        Self.setClock(of: rootLayer, to: 100.16, committing: renderer)
+        let midExit = try ShownState(of: interface)
+        #expect(midExit.pageOpacity < 1 && midExit.pageOpacity > 0)
+        #expect(midExit.containerOpacity < 1)
+        interface.animateEntrance(duration: 0.25, reducesMotion: false)
+        for (index, itemLayer) in pageGrid.itemLayers.enumerated() {
+            let translation = try #require(Self.translationAnimation(of: itemLayer))
+            let fromTranslation = try #require(translation.fromValue as? NSValue).sizeValue
+            #expect(hypot(fromTranslation.width - midExit.translations[index].dx, fromTranslation.height - midExit.translations[index].dy) <= largestTranslation * 0.03 + 1)
+            #expect((translation.toValue as? NSValue)?.sizeValue == .zero)
+            #expect(translation.isRemovedOnCompletion)
+            let depth = try #require(Self.depthAnimation(of: itemLayer))
+            #expect(abs(try #require(depth.fromValue as? CGFloat) - midExit.depths[index]) <= 300)
+            #expect(depth.toValue as? CGFloat == 0)
+            #expect(depth.isRemovedOnCompletion)
+            #expect(CATransform3DIsIdentity(itemLayer.transform))
+            #expect(itemLayer.zPosition == 0)
+            #expect(Set(itemLayer.animationKeys() ?? []).isSubset(of: [SpringboardFlyIn.translationAnimationKey, SpringboardFlyIn.depthAnimationKey]))
+        }
+        let entranceBlur = try #require(Self.blurAnimation(of: pageGrid.gridLayer))
+        #expect(abs(try #require(entranceBlur.fromValue as? CGFloat) - midExit.blurRadius) <= 0.3)
+        #expect(entranceBlur.toValue as? CGFloat == 0)
+        #expect(entranceBlur.isRemovedOnCompletion)
+        // The page fades back in by the square of the spread, from where it had faded out to.
+        let pageFadeIn = try #require(Self.opacityAnimation(of: pageGrid.gridLayer))
+        let fadeValues = try #require(pageFadeIn.values as? [CGFloat])
+        #expect(abs(try #require(fadeValues.first) - CGFloat(midExit.pageOpacity)) <= 0.05)
+        #expect(fadeValues.last == 1)
+        #expect(pageFadeIn.isRemovedOnCompletion)
+        #expect(pageGrid.gridLayer.opacity == 1)
+        // The container does not drop to nothing first: it fades in from where it is.
+        let containerFadeIn = try #require(interface.containerLayer.animation(forKey: "opacity") as? CABasicAnimation)
+        #expect(abs(Double(try #require(containerFadeIn.fromValue as? Float)) - Double(midExit.containerOpacity)) < 0.1)
+        #expect(interface.containerLayer.opacity == 1)
+
+        // The exit turned round never finishes hiding.
+        #expect(scheduledFinishes.count == 1)
+        scheduledFinishes.forEach { $0() }
+        #expect(!exitFinished)
+    }
+
+    @Test("macOS 15's style keeps its exit and its pinch: the pages grow to 1.05 and scale with the visibility, and no icon flies")
+    func keepsLaunchpad15ExitAndPinchInDefaultStyle() throws {
+        let (rootLayer, renderer) = try Self.makeCommittedRootLayer()
+        let interface = Self.makeInterface(style: .launchpad15, rootLayer: rootLayer)
+        defer { interface.tearDown() }
+        Self.commit(renderer)
+
+        interface.setVisibility(0.5, reducesMotion: false)
+        #expect(interface.containerLayer.opacity == 0.5)
+        #expect(interface.springboardLayer.transform.m11 == SpringboardPinch.gridScale(forVisibility: 0.5))
+        let pageGrid = try #require(interface.mainPages.currentPageGrid)
+        #expect(pageGrid.itemLayers.allSatisfy { CATransform3DIsIdentity($0.transform) })
+        #expect(pageGrid.gridLayer.opacity == 1)
+        #expect(pageGrid.gridLayer.filters == nil)
+
+        interface.setVisibility(1, reducesMotion: false)
+        Self.commit(renderer)
+        interface.animateExit(duration: 0.25, reducesMotion: false) {}
+        #expect(abs(interface.springboardLayer.transform.m11 - 1.05) < 1e-9)
+        let fade = try #require(interface.containerLayer.animation(forKey: "opacity") as? CABasicAnimation)
+        #expect(fade.duration == 0.25)
+        #expect(interface.containerLayer.opacity == 0)
+        for grid in interface.mainPages.pageGrids {
+            #expect(grid.itemLayers.allSatisfy { !Self.hasFlyInAnimation($0) })
+            #expect(Self.opacityAnimation(of: grid.gridLayer) == nil)
+            #expect(grid.gridLayer.filters == nil)
+        }
+    }
+
+    @Test("with Reduce Motion on, the iOS style only fades out, as 15 does")
+    func fadesOutOnlyWhenReduceMotionIsOn() throws {
+        let (rootLayer, renderer) = try Self.makeCommittedRootLayer()
+        let interface = Self.makeInterface(rootLayer: rootLayer)
+        defer { interface.tearDown() }
+        Self.commit(renderer)
+
+        interface.animateExit(duration: 0.25, reducesMotion: true) {}
+
+        let pageGrid = try #require(interface.mainPages.currentPageGrid)
+        #expect(pageGrid.itemLayers.allSatisfy { !Self.hasFlyInAnimation($0) })
+        #expect(Self.opacityAnimation(of: pageGrid.gridLayer) == nil)
+        #expect(Self.blurAnimation(of: pageGrid.gridLayer) == nil)
+        #expect(CATransform3DIsIdentity(interface.springboardLayer.transform))
+        let fade = try #require(interface.containerLayer.animation(forKey: "opacity") as? CABasicAnimation)
+        #expect(fade.duration == 0.25)
+        #expect(interface.containerLayer.opacity == 0)
     }
 }

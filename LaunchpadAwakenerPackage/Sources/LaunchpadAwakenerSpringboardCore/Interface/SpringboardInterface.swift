@@ -74,6 +74,18 @@ final class SpringboardInterface {
     var screenTopLeft: ((CGRect) -> CGPoint)?
     /// Set once the springboard starts to go: no field is hosted again.
     private var isGoing = false
+    /// Whether the exit animation is playing: an entrance then starts from where it has got to.
+    private var isExiting = false
+    /// Bumped by every entrance and exit, so an exit turned round does not finish hiding.
+    private var showingGeneration = 0
+    /// Runs `finish` `delay` seconds after the iOS style's exit starts; tests replace it to run it themselves.
+    var scheduleExitFinish: (_ delay: CFTimeInterval, _ finish: @escaping @MainActor () -> Void) -> Void = { delay, finish in
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
+            MainActor.assumeIsolated {
+                finish()
+            }
+        }
+    }
 
     private(set) var folderPanel: SpringboardFolderPanel? {
         didSet { reportFolderOpenness() }
@@ -280,28 +292,51 @@ final class SpringboardInterface {
         folderPanel?.folderLayer ?? springboardLayer
     }
 
-    /// Sets how far shown the springboard is, without animation: the whole thing fades with it while the
-    /// pages shrink from 1.05 to their size (`-[LPSpringboard _animateToVisibility:]`, 15.5 `0x1000B209C`).
-    /// A pinch drives it frame by frame in both styles; the iOS style's own mapping of a pinch is still to
-    /// come, so it fades and scales as 15 does for now.
+    /// Sets how far shown the springboard is, without animation; a pinch drives it frame by frame. The
+    /// whole thing fades with it. In 15's style the pages shrink from 1.05 to their size as well
+    /// (`-[LPSpringboard _animateToVisibility:]`, 15.5 `0x1000B209C`). In the iOS style the visibility is
+    /// the spread instead: the icons of the page in front come in from 0.7 farther out and the page clears
+    /// from a blur of 10 and fades in by its square, as flying out has them, but with no depth (see
+    /// ``SpringboardFlyIn``); an open folder over them still shrinks from 1.05. With Reduce Motion both only
+    /// fade.
     func setVisibility(_ visibility: Double, reducesMotion: Bool = SpringboardPreferences.reducesMotion) {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         containerLayer.opacity = Float(min(max(visibility, 0), 1))
         if !reducesMotion {
             let gridScale = SpringboardPinch.gridScale(forVisibility: visibility)
-            scalingLayer.transform = CATransform3DMakeScale(gridScale, gridScale, 1)
+            switch style {
+            case .launchpad15:
+                scalingLayer.transform = CATransform3DMakeScale(gridScale, gridScale, 1)
+            case .ios:
+                folderPanel?.folderLayer.transform = CATransform3DMakeScale(gridScale, gridScale, 1)
+                if let pageGrid = mainPages.currentPageGrid, let iconAreaLayer = pageGrid.itemLayers.first?.superlayer {
+                    SpringboardFlyIn.setSpread(
+                        CGFloat(visibility),
+                        of: pageGrid.itemLayers,
+                        in: iconAreaLayer,
+                        page: pageGrid.gridLayer,
+                        screenSize: metrics.input.screenSize
+                    )
+                }
+            }
         }
         CATransaction.commit()
     }
 
-    /// Plays the entrance from hidden. 15's: fade in while the pages shrink from 1.05, ease-in
-    /// (`-[Springboard performEnterAnimation:]`, `0x10002E1C8`). The iOS style's fades in the same way, but
-    /// instead of shrinking the pages flies the icons of the page in front in from around the screen (see
-    /// ``SpringboardFlyIn``); a folder reopened over them still shrinks from 1.05 as in 15. With Reduce
-    /// Motion both only fade.
+    /// Plays the entrance from hidden, or from wherever an exit still playing has got to. 15's: fade in
+    /// while the pages shrink from 1.05, ease-in (`-[Springboard performEnterAnimation:]`, `0x10002E1C8`).
+    /// The iOS style's fades in the same way, but instead of shrinking the pages flies the icons of the page
+    /// in front in from around the screen (see ``SpringboardFlyIn``); a folder reopened over them still
+    /// shrinks from 1.05 as in 15. With Reduce Motion both only fade.
     func animateEntrance(duration: CFTimeInterval, reducesMotion: Bool = SpringboardPreferences.reducesMotion) {
-        setVisibility(0, reducesMotion: reducesMotion)
+        // Turning an exit round, everything goes back from where it shows now; from hidden, it starts hidden.
+        let turnsExitRound = isExiting
+        isExiting = false
+        showingGeneration += 1
+        if !turnsExitRound {
+            setVisibility(0, reducesMotion: reducesMotion)
+        }
         let fliesIn = style == .ios && !reducesMotion
         // The icons fly in place of the pages shrinking; an open folder over them still shrinks.
         let scaledLayer: CALayer? = fliesIn && folderPanel == nil ? nil : scalingLayer
@@ -320,31 +355,69 @@ final class SpringboardInterface {
         scaledLayer?.transform = CATransform3DIdentity
         CATransaction.commit()
         if fliesIn, let pageGrid = mainPages.currentPageGrid, let iconAreaLayer = pageGrid.itemLayers.first?.superlayer {
-            SpringboardFlyIn.animateEntrance(
+            SpringboardFlyIn.animate(
+                .entering,
                 of: pageGrid.itemLayers,
                 in: iconAreaLayer,
-                blurring: pageGrid.gridLayer,
-                screenSize: metrics.input.screenSize
+                page: pageGrid.gridLayer,
+                screenSize: metrics.input.screenSize,
+                fromCurrentState: turnsExitRound
             )
         }
     }
 
-    /// 15's exit: fade out while the pages grow to 1.05, ease-out (`-[Springboard performExitAnimation:]`,
-    /// `0x1000303C4`).
-    func animateExit(duration: CFTimeInterval, completion: @escaping @MainActor () -> Void) {
+    /// Plays the exit, then calls `completion` unless an entrance has turned it round meanwhile. 15's: fade
+    /// out while the pages grow to 1.05, ease-out (`-[Springboard performExitAnimation:]`, `0x1000303C4`).
+    /// The iOS style's fades out the same way, but instead of growing the pages flies the icons of the page
+    /// in front out from wherever they are, and finishes once its springs have settled, after 0.6 s at the
+    /// latest (see ``SpringboardFlyIn``); an open folder over them still grows to 1.05. With Reduce Motion
+    /// both only fade.
+    func animateExit(
+        duration: CFTimeInterval,
+        reducesMotion: Bool = SpringboardPreferences.reducesMotion,
+        completion: @escaping @MainActor () -> Void
+    ) {
+        isExiting = true
+        showingGeneration += 1
+        let exitGeneration = showingGeneration
+        let finish: @MainActor () -> Void = { [weak self] in
+            if let self, self.showingGeneration != exitGeneration { return }
+            completion()
+        }
+        let fliesOut = style == .ios && !reducesMotion
         CATransaction.begin()
         CATransaction.setAnimationDuration(duration)
         CATransaction.setAnimationTimingFunction(CAMediaTimingFunction(name: .easeOut))
-        CATransaction.setCompletionBlock {
-            MainActor.assumeIsolated {
-                completion()
+        if !fliesOut {
+            CATransaction.setCompletionBlock {
+                MainActor.assumeIsolated {
+                    finish()
+                }
             }
         }
-        if !SpringboardPreferences.reducesMotion {
-            scalingLayer.transform = CATransform3DMakeScale(1.05, 1.05, 1)
+        if !reducesMotion {
+            // The icons fly out in place of the pages growing; an open folder over them still grows.
+            let scaledLayer: CALayer? = fliesOut ? folderPanel?.folderLayer : scalingLayer
+            scaledLayer?.transform = CATransform3DMakeScale(1.05, 1.05, 1)
         }
         containerLayer.opacity = 0
         CATransaction.commit()
+        guard fliesOut else { return }
+
+        var longestSettlingDuration: CFTimeInterval = 0
+        if let pageGrid = mainPages.currentPageGrid, let iconAreaLayer = pageGrid.itemLayers.first?.superlayer {
+            longestSettlingDuration = SpringboardFlyIn.animate(
+                .exiting,
+                of: pageGrid.itemLayers,
+                in: iconAreaLayer,
+                page: pageGrid.gridLayer,
+                screenSize: metrics.input.screenSize,
+                fromCurrentState: true
+            )
+        }
+        // The background's fade is not cut short either.
+        let finishDelay = max(SpringboardFlyIn.exitFinishDelay(forLongestSettlingDuration: longestSettlingDuration), duration)
+        scheduleExitFinish(finishDelay, finish)
     }
 
     /// Ends whatever is in progress as the springboard starts to go: a drag is cancelled, a new name
