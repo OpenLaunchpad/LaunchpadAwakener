@@ -653,6 +653,126 @@ struct SpringboardFlyInTests {
         #expect(!exitFinished)
     }
 
+    // MARK: - Cleaning up after flying in
+
+    /// Draws frames and lets the main actor run the completion blocks Core Animation queues once a
+    /// transaction's animations have all finished or been replaced: for about 0.2 s, or until `isDone`
+    /// and for no more than about 2 s.
+    private static func deliverCompletions(drawingWith renderer: CARenderer, until isDone: (() -> Bool)? = nil) async throws {
+        for _ in 0 ..< (isDone == nil ? 20 : 200) where !(isDone?() ?? false) {
+            commit(renderer)
+            try await Task.sleep(for: .milliseconds(10))
+        }
+    }
+
+    /// Lets the clock of everything under `rootLayer`, stopped by ``setClock(of:to:committing:)``, run on from
+    /// where it stands, 50 times as fast as real time. A stopped clock never lets an animation finish, so
+    /// it is never removed and its transaction never completes.
+    private static func runClock(of rootLayer: CALayer, committing renderer: CARenderer) {
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        rootLayer.beginTime = CACurrentMediaTime()
+        rootLayer.speed = 50
+        CATransaction.commit()
+        commit(renderer)
+    }
+
+    /// Whether the page's icons are under the fly-in's perspective.
+    private static func hasPerspective(_ iconAreaLayer: CALayer) -> Bool {
+        iconAreaLayer.sublayerTransform.m34 == SpringboardFlyIn.perspective
+    }
+
+    @Test("once every entrance spring has settled, the page in front loses its perspective and its blur")
+    func takesPerspectiveAndBlurOffOnceSettled() async throws {
+        let (rootLayer, renderer) = try Self.makeCommittedRootLayer()
+        let interface = Self.makeInterface(rootLayer: rootLayer)
+        defer { interface.tearDown() }
+        Self.setClock(of: rootLayer, to: 100, committing: renderer)
+        interface.animateEntrance(duration: 0.25, reducesMotion: false)
+        Self.commit(renderer)
+        let pageGrid = try #require(interface.mainPages.currentPageGrid)
+        let iconAreaLayer = try #require(pageGrid.itemLayers.first?.superlayer)
+
+        // Still flying: both stay.
+        try await Self.deliverCompletions(drawingWith: renderer)
+        #expect(Self.hasPerspective(iconAreaLayer))
+        #expect(Self.blurRadius(of: pageGrid.gridLayer) != nil)
+
+        // Once the slowest spring has settled: both are gone, and so are the springs.
+        Self.runClock(of: rootLayer, committing: renderer)
+        try await Self.deliverCompletions(drawingWith: renderer) {
+            CATransform3DIsIdentity(iconAreaLayer.sublayerTransform) && pageGrid.gridLayer.filters == nil
+        }
+        #expect(pageGrid.itemLayers.allSatisfy { !Self.hasFlyInAnimation($0) })
+        #expect(Self.blurAnimation(of: pageGrid.gridLayer) == nil)
+        #expect(CATransform3DIsIdentity(iconAreaLayer.sublayerTransform))
+        #expect(Self.blurRadius(of: pageGrid.gridLayer) == nil)
+        #expect(pageGrid.gridLayer.filters == nil)
+    }
+
+    @Test("an entrance cut short by closing and opening again leaves the perspective and the blur to the new flight until that one settles")
+    func keepsPerspectiveAndBlurForReopening() async throws {
+        let (rootLayer, renderer) = try Self.makeCommittedRootLayer()
+        let interface = Self.makeInterface(rootLayer: rootLayer)
+        defer { interface.tearDown() }
+        interface.scheduleExitFinish = { _, _ in }
+        Self.setClock(of: rootLayer, to: 100, committing: renderer)
+        let pageGrid = try #require(interface.mainPages.currentPageGrid)
+        let iconAreaLayer = try #require(pageGrid.itemLayers.first?.superlayer)
+
+        // The first entrance's springs are all replaced by the exit's: its cleanup comes due now.
+        interface.animateEntrance(duration: 0.25, reducesMotion: false)
+        Self.commit(renderer)
+        Self.setClock(of: rootLayer, to: 100.08, committing: renderer)
+        interface.animateExit(duration: 0.25, reducesMotion: false) {}
+        Self.commit(renderer)
+        try await Self.deliverCompletions(drawingWith: renderer)
+        #expect(Self.hasPerspective(iconAreaLayer))
+        #expect(Self.blurRadius(of: pageGrid.gridLayer) != nil)
+
+        // Opened again: the exit's held springs are replaced in turn, and the new flight keeps both.
+        Self.setClock(of: rootLayer, to: 100.16, committing: renderer)
+        interface.animateEntrance(duration: 0.25, reducesMotion: false)
+        Self.commit(renderer)
+        try await Self.deliverCompletions(drawingWith: renderer)
+        #expect(Self.hasPerspective(iconAreaLayer))
+        #expect(Self.blurRadius(of: pageGrid.gridLayer) != nil)
+
+        // Once the new flight has settled, both come off.
+        Self.runClock(of: rootLayer, committing: renderer)
+        try await Self.deliverCompletions(drawingWith: renderer) {
+            CATransform3DIsIdentity(iconAreaLayer.sublayerTransform) && pageGrid.gridLayer.filters == nil
+        }
+        #expect(CATransform3DIsIdentity(iconAreaLayer.sublayerTransform))
+        #expect(Self.blurRadius(of: pageGrid.gridLayer) == nil)
+    }
+
+    @Test("an entrance a pinch takes over leaves the pinch its perspective and its blur when the last depth spring settles")
+    func keepsPerspectiveAndBlurForPinch() async throws {
+        let (rootLayer, renderer) = try Self.makeCommittedRootLayer()
+        let interface = Self.makeInterface(rootLayer: rootLayer)
+        defer { interface.tearDown() }
+        Self.setClock(of: rootLayer, to: 100, committing: renderer)
+        let pageGrid = try #require(interface.mainPages.currentPageGrid)
+        let iconAreaLayer = try #require(pageGrid.itemLayers.first?.superlayer)
+        interface.animateEntrance(duration: 0.25, reducesMotion: false)
+        Self.commit(renderer)
+        Self.setClock(of: rootLayer, to: 100.08, committing: renderer)
+        interface.setVisibility(0.5, reducesMotion: false)
+        Self.commit(renderer)
+
+        // The depth springs the pinch leaves running settle, and the entrance's cleanup comes due.
+        Self.runClock(of: rootLayer, committing: renderer)
+        try await Self.deliverCompletions(drawingWith: renderer) {
+            pageGrid.itemLayers.allSatisfy { !Self.hasFlyInAnimation($0) }
+        }
+        try await Self.deliverCompletions(drawingWith: renderer)
+        #expect(pageGrid.itemLayers.allSatisfy { !Self.hasFlyInAnimation($0) })
+        #expect(pageGrid.gridLayer.opacity == 0.25)
+        #expect(Self.hasPerspective(iconAreaLayer))
+        #expect(Self.blurRadius(of: pageGrid.gridLayer) == 5)
+    }
+
     @Test("macOS 15's style keeps its exit and its pinch: the pages grow to 1.05 and scale with the visibility, and no icon flies")
     func keepsLaunchpad15ExitAndPinchInDefaultStyle() throws {
         let (rootLayer, renderer) = try Self.makeCommittedRootLayer()

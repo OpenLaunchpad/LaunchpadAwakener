@@ -199,7 +199,7 @@ payload 注入 macOS 26.0 到 27.2 的 Dock，接管所有「打开 Apps」的�
 
 - **两段弹簧**：当前页每个图标挂一段叠加的 `transform.translation`，从 (P − C)·0.7 弹到 0（[散开值](../Glossary.md#spread散开值)的弹簧，阻尼比 1、response 0.36 秒）；再挂一段叠加的 `zPosition`，从 10000 弹到 0，阻尼比 0.82，response = 0.42 + (min(d/R, 1))³/1.4。P 是图标中心，C 是图标区中心往上 16 点，d 是两者的距离；R 在 iPad 13 寸（长边 1376 点）上是 666，这里按屏幕长边等比换算。外圈的纵深弹簧更慢，所以晚到。response 与阻尼比换成 `CASpringAnimation` 的 mass 1、stiffness (2π/response)²、damping 4π·阻尼比/response，`duration` 取 `settlingDuration`，否则默认的 0.25 秒会把弹簧截断。
 - **为什么是这两个属性**：注入版用 Dock 的 `ECGridLayer`，独立版用等价图层，都在关掉动画的事务里直接设每个图标的 position 与 bounds，动画 frame 会被下一次排版覆盖。图标自己的 `transform` 留给悬停放大、拖动与文件夹动画，抖动在 `jitterLayer` 上。两段都是叠加动画，模型值始终是单位变换与 0（只有捏合途中例外，见下），飞入的终值为 0、结束即移除，不留任何残余，之后的抖动、悬停与拖动照旧。图标的格位中心按 `position`、`anchorPoint` 与 bounds 算，不用 `frame`：捏合途中图标带着平移，`frame` 跟着它走。
-- **透视放在图标的直接父图层上**：普通 `CALayer` 会把子图层压平到 z = 0，透视只对直接子图层的 `zPosition` 起作用。提案写的是放在 `mainPages.scrollLayer` 上，但图标和它之间隔着网格的两层（网格本身、它的裁剪层与条目层），放在那里纵深就被压平了，所以改放在图标的 `superlayer`（Dock 的网格与等价图层都是条目层）的 `sublayerTransform` 上，m34 = −1/5082.2，消失点按那一层的锚点换算到它 bounds 的中心。起点 z = 10000 在视点之后，z 降到 5082 以下才出现，由大缩到正常，图标本身不缩放。
+- **透视放在图标的直接父图层上**：普通 `CALayer` 会把子图层压平到 z = 0，透视只对直接子图层的 `zPosition` 起作用。图标和 `mainPages.scrollLayer` 之间隔着网格的两层（网格本身、它的裁剪层与条目层），放在那么外面纵深就被压平了，所以透视放在当前页图标的 `superlayer`（Dock 的网格与等价图层都是条目层）的 `sublayerTransform` 上，m34 = −1/5082.2，消失点按那一层的锚点换算到它 bounds 的中心。起点 z = 10000 在视点之后，z 降到 5082 以下才出现，由大缩到正常，图标本身不缩放。
 - **模糊**：当前页的网格图层上临时加一个低质量的高斯模糊（`kCAFilterGaussianBlur`，`inputQuality` 为 `low`），半径经键路径 `filters.gaussianBlur.inputRadius` 跟散开值同一个弹簧从 6 降到 0。所有弹簧结束后撤掉透视与模糊；这时若已有别的动画挂上（飞出、再次飞入）或捏合正在用，就不撤。
 - **背景照 15 淡入**：`containerLayer` 的不透明度照旧 easeIn、`springboard-show-duration` 的时长从 0 到 1；页面不再从 1.05 缩小。
 - **只动当前页**：别的页看不见，不挂动画、不加透视与模糊。

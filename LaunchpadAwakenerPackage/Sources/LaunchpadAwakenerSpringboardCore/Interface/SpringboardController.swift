@@ -32,7 +32,7 @@ package final class SpringboardController {
 
     /// The springboard on screen and taking input; nil once it starts to hide.
     private var window: (any SpringboardWindow)?
-    private var interface: SpringboardInterface?
+    private(set) var interface: SpringboardInterface?
     /// A springboard fading out: no longer taking input, removed once its exit animation ends.
     private var hidingWindow: (any SpringboardWindow)?
     private var hidingInterface: SpringboardInterface?

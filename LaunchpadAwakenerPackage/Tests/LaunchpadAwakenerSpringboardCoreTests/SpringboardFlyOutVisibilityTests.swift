@@ -109,9 +109,8 @@ struct SpringboardFlyOutVisibilityTests {
             let iconShare = screen.draw(atTime: 100 + elapsed)
             let depths = pageGrid.itemLayers.map { ($0.presentation() ?? $0).zPosition }
             let iconsBehindEye = depths.count { $0 >= Self.eyeDistance }
-            print("Fly-out at \(elapsed) s: \(iconsBehindEye) of \(depths.count) icons behind the eye, icons on \(iconShare) of the screen")
-            #expect(iconsBehindEye == 0, "\(iconsBehindEye) of \(depths.count) icons have flown past the eye \(elapsed) s in")
-            #expect(iconShare > 0.01, "the icons cover only \(iconShare) of the screen \(elapsed) s in")
+            #expect(iconsBehindEye == 0, "\(iconsBehindEye) of \(depths.count) icons have flown past the eye \(elapsed) s in, with icons on \(iconShare) of the screen")
+            #expect(iconShare > 0.01, "the icons cover only \(iconShare) of the screen \(elapsed) s in, with \(iconsBehindEye) of \(depths.count) icons behind the eye")
         }
     }
 }

@@ -5,7 +5,8 @@ import LaunchpadAwakenerShared
 import QuartzCore
 import Testing
 
-/// The `springboard-style` key, read from a temporary preferences domain rather than the development
+/// The `springboard-style` key. Tests read it from a temporary preferences domain, or — when they drive the
+/// controller on the detached host — from this test process's own defaults; never from the development
 /// machine's own `com.apple.dock`.
 @Suite("Springboard preferences")
 @MainActor
@@ -59,26 +60,50 @@ struct SpringboardPreferencesTests {
         }
     }
 
-    /// The style a showing was opened with stays its own: switching it while the springboard shows
-    /// changes only the next showing.
-    @Test func readsStyleOncePerShow() throws {
-        try Self.withTemporaryPreferences { preferences in
-            preferences.set(LaunchpadStyleIdentity.iOSValue, forKey: LaunchpadStyleIdentity.key)
-            let interface = SpringboardInterface(
-                layout: .empty,
-                metrics: Self.metrics,
-                scale: 2,
-                rootLayer: CALayer(),
-                style: SpringboardPreferences.style(in: preferences),
-                applyEdit: { _ in }
-            )
-            defer { interface.tearDown() }
-            #expect(interface.style == .ios)
+    /// A window that is never on screen, for the controller to show the springboard in.
+    private final class StandInWindow: SpringboardWindow {
+        let displayBounds = CGRect(x: 0, y: 0, width: 1470, height: 956)
+        let backingScaleFactor: CGFloat = 2
+        let rootLayer = CALayer()
+        private(set) var isOrderedIn = false
 
+        func windowPoint(fromGlobalPoint globalPoint: CGPoint) -> CGPoint { globalPoint }
+        func orderIn() { isOrderedIn = true }
+        func releaseKeyFocus(returningToPreviousApplication: Bool) {}
+        func orderOut() { isOrderedIn = false }
+        func setPassesPointerEventsThrough(_ passesThrough: Bool) {}
+    }
+
+    /// The style a showing was opened with stays its own: switching it while the springboard shows
+    /// changes only the next showing. Driven through the controller, on the detached host, whose
+    /// preferences are this test process's own defaults — never the real `com.apple.dock`.
+    @Test func readsStyleOncePerShow() throws {
+        let host = SpringboardHostSystem.detachedHost
+        let preferences = SpringboardHostSystem.preferences
+        let controller = SpringboardController.shared
+        host.windowFactory = { _ in StandInWindow() }
+        defer {
+            controller.hide(reason: "test", animated: false)
+            host.windowFactory = nil
             preferences.removeObject(forKey: LaunchpadStyleIdentity.key)
-            #expect(interface.style == .ios)
-            #expect(SpringboardPreferences.style(in: preferences) == .launchpad15)
         }
+
+        preferences.set(LaunchpadStyleIdentity.iOSValue, forKey: LaunchpadStyleIdentity.key)
+        controller.show(reason: "test", animated: false)
+        let firstShowing = try #require(controller.interface)
+        #expect(firstShowing.style == .ios)
+
+        // Switched back while it shows: this showing keeps the iOS style.
+        preferences.removeObject(forKey: LaunchpadStyleIdentity.key)
+        #expect(controller.interface === firstShowing)
+        #expect(firstShowing.style == .ios)
+
+        // The next showing reads the preference afresh.
+        controller.hide(reason: "test", animated: false)
+        controller.show(reason: "test", animated: false)
+        let secondShowing = try #require(controller.interface)
+        #expect(secondShowing !== firstShowing)
+        #expect(secondShowing.style == .launchpad15)
     }
 
     @Test func buildsLaunchpad15InterfaceUnlessToldOtherwise() {

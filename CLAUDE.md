@@ -58,7 +58,7 @@ ssh JH@192.168.50.13 'open -n /Applications/Launchpad.app --args --self-check'
 | `LaunchpadAwakenerPackage/Sources/LaunchpadAwakenerUpdating` | 两个 App 的自动更新：包住 Sparkle 的 `ApplicationUpdater`、后台 App 的更新提醒、为完成更新重新打开的记录。只有两个 App 链接它，也就只有它们带 Sparkle（见[自动更新实现说明](Documentations/Internal/AutomaticUpdates.md)） |
 | `LaunchpadAwakenerPackage/Sources/LaunchpadAwakenerPayloadInterface` | payload 通道的请求与回报类型。App 与 payload 都链接它，只放请求类型 |
 | `LaunchpadAwakenerPackage/Sources/LaunchpadAwakenerDaemonCore` | 组装特权 XPC 服务端 |
-| `LaunchpadAwakenerPackage/Sources/LaunchpadAwakenerSpringboardCore` | Launchpad 本身：布局库与界面层。经宿主接口 `SpringboardHost` 拿窗口、图层类、壁纸这些，不认识 Dock，不链接 AppKit |
+| `LaunchpadAwakenerPackage/Sources/LaunchpadAwakenerSpringboardCore` | Launchpad 本身：布局库与界面层，界面层有 macOS 15 与 iOS 两种风格，由 `SpringboardStyle` 选定。经宿主接口 `SpringboardHost` 拿窗口、图层类、壁纸这些，不认识 Dock，不链接 AppKit |
 | `LaunchpadAwakenerPackage/Sources/LaunchpadAwakenerPayloadCore` | 跑在 Dock 里、围着 Launchpad 的代码：Dock 宿主、hook 声明、入口 |
 | `LaunchpadAwakenerPackage/Sources/LaunchpadAwakenerTextInputCore` | 文本输入辅助进程：经系统 Swift XPC 接口（`XPCListener`）的服务、托管的 `NSTextField`、删除确认的 `NSPopover`。只有它链接 AppKit 的私有部分 |
 | `LaunchpadAwakenerPackage/Sources/LaunchpadAwakenerStandaloneCore` | 独立版的宿主：盖住全屏的窗口与事件、壁纸、图标样式、看门狗、设置窗口。链接 AppKit |
