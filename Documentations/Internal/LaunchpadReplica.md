@@ -175,6 +175,16 @@ payload 注入 macOS 26.0 到 27.2 的 Dock，接管所有「打开 Apps」的�
 
 **样式开关每次打开读一次，这次的界面一直用它。** `springboard-style` 设为 `ios` 时是 [iOS 风格](../Glossary.md#ios-styleios-风格)，其他值（大小写不同的 `iOS`、非字符串）或没有这个键都是 15 的样子。键名与取值定义在不依赖任何东西的 `LaunchpadStyleIdentity`，两个 App 写、两个宿主读用的是同一份。`SpringboardController.show` 读一次 `SpringboardPreferences.style`，交给新建的 `SpringboardInterface` 存成 `style`；显示期间改开关不动已经开着的界面，下次打开才换，和其他 `springboard-*` 键一样。离屏自检也照当前的开关建界面。打开时的日志（`Shown (…) … in macOS 15's style` 或 `in the iOS style`）写出这次用的样式，在测试机上不打开界面也能确认开关读到了。界面层按 `style` 分支的地方随 iOS 风格的各项功能逐步加上，见提案《[iOS 风格开关、液态玻璃、搜索胶囊与飞入动画](../Evolutions/draft-ios-style-foundation.md)》。
 
+**玻璃是自己搭的，两个宿主共用一份。** iOS 风格的搜索胶囊与文件夹要一块能画成任意圆角形状、能跟着外层图层缩放淡出、能做形状动画、两个宿主都有的玻璃，所以 `SpringboardGlassLayer`（`SpringboardCore/System/`）照 `NSGlassEffectView` 在 26 与 27 上实际建出的图层，只用 QuartzCore 自己的类搭一份，术语叫[自搭玻璃](../Glossary.md#self-built-glass自搭玻璃)：
+
+- **图层**：一个普通 `CALayer`，下面是 `CABackdropLayer`（`filters` 只有一个 `glassBackground` 滤镜，`inputSourceSublayerName` 为 `@0`），它的子层是名为 `@0` 的 `CASDFLayer`（`effect` 为 `CASDFOutputEffect`），再下面一个连续圆角的 `CASDFElementLayer` 就是形状。滤镜按名字找到这个距离场，只在形状里画玻璃。这几个类声明在 `LaunchpadAwakenerPrivateInterfaces` 的头文件里、弱链接：系统没有它们时 payload 照样能加载，代码先用 `NSClassFromString` 确认再碰。
+- **背板的范围自己设**：27 的 `NSGlassEffectView` 靠 `sourceSublayerDefinesBounds` 让背板随形状定大小，26 的 `CABackdropLayer` 没有这个属性。所以背板的 frame 由我们设成形状外扩参数表里的 `marginWidth`（27 是 0.5，26 是 0），距离场铺满背板，元素在里面偏移同样的边距。26.6.2 的 `NSGlassEffectView` 本来就是背板等于形状。
+- **一起动画**：改 `shapeFrame`、`shapeCornerRadius` 时，背板、距离场与元素的 frame 和圆角在同一个事务里设，各自按当前 `CATransaction` 的时长与曲线做隐式动画；随尺寸变的滤镜输入经键路径 `filters.glassBackground.<输入名>` 设，也一起动（实测这类键路径会产生隐式动画）。要立刻到位就照界面层的惯例关掉 actions。离屏连续渲染核对过：动画半途的玻璃就在两个形状之间，没有被先跳到终点的背板裁掉。
+- **只采样窗口里的内容**：背板 `windowServerAware = NO`，折射的是同一窗口里它下层的 Launchpad 图层，不是别的 App 的窗口；同一种玻璃共用一个 `groupName`。祖先图层若成组绘制（`allowsGroupOpacity` 且不透明度小于 1），背板只看得到组里的内容；放进界面时要留意它下层要折射的东西在不在同一个组里。
+- **不画高光层**：系统的高光层只在窗口是 key 时显示，Launchpad 的窗口从来不是。
+- **画不出就退回 15 的模糊**：某个类不存在、`glassBackground` 滤镜不存在（未知类型的 `CAFilter` 照样建得出，只是 `inputKeys` 为空，所以按有没有 `inputSourceSublayerName` 判断）、或系统早于 26 没有参数表时，改用 `QuartzCorePrivate.blurAndSaturationFilters()` 的背板加同样的圆角，`isGlass` 为 false，进程里只记一条错误日志。
+- **参数是内置的表**：`SpringboardGlassParameters` 按系统大版本（26、27 及以后）、明暗与形状的短边给出 `NSGlassEffectView` regular 玻璃的全部滤镜输入，以及背板的 `scale`、`marginWidth` 与距离场的 `smoothness`、输出上限。新建的 `glassBackground` 滤镜所有输入都是 nil，所以表里是 AppKit 设的每一项，不只是变化的那些；每项只在当前系统的滤镜 `inputKeys` 里有时才设。取法与数值见下文「自搭玻璃：参数从哪来」。
+
 **捏合读原始 DockSwipe 事件，且默认不接管。** 27 的「拇指加三指捏合」由 Spotlight 进程识别，Dock 的手势系统里已经没有它，`sendLaunchAppsBrowsing` 也不在这条路上；但 WindowServer 仍把 DockSwipe 事件送到 Dock 的连接上。payload 在已有的事件 hook 里照 15 的状态机读这些事件，跟手设可见度，松手后跑 15 的 60 Hz 弹簧。Spotlight 也会响应同一组事件，所以只有 `com.apple.spotlight` 的 `trackpadAppBrowseEnabled` 为 NO 时才接管；不要用系统设置里的「更多手势」开关代替，它很可能让 HID 层不再产生捏合事件。
 
 **抖动模式抖的是图标里的一层，不是图标本身。** 15 的图标里有一层 `jitterLayer` 装着图片、标题、文件夹的方圆与缩略图，抖动只给它加两段永远循环、叠加（additive）的关键帧动画：绕中心转 ±0.0353 弧度（约 2°），以及在四个各坐标为 0 或 −1 点的位置之间游走，周期 0.25 秒，起始相位随机且是 0.05 秒的整数倍。复刻照搬这一层（`SpringboardItemLayer.jitterLayer`）：图标本身的 position 与 transform 留给排版、拖动、放大和文件夹动画用，要是把抖动加在图标上，这些隐式动画一跑就会盖掉它。两段动画都设了 Core Animation 的私有属性 `frameInterval = 0.05`，让抖动按每秒 20 下一跳一跳地走，这正是 15 那种生硬感的来源，27.2 的 QuartzCore 里它还在。抖动是「这几页」的状态（`SpringboardPagedGrids.isJiggling`），文件夹开着时归文件夹，与 15 的 `-[ECSBPager setDeleting:]` 一致；页面重建时新格子自动带上。被拖的、正被悬停的、长按中的图标用 `isHeldStill` 暂时不抖，与 15 相同。
@@ -206,6 +216,8 @@ LaunchpadAwakenerPackage/Sources/LaunchpadAwakenerSpringboardCore/
 │   └── SpringboardHost.swift           # 宿主接口：窗口、图层工厂、Dock 几何、图标样式、壁纸、玻璃、托管文本框、托管的删除确认、卸载器、拖到 Dock 时的放下目标；选定宿主的 SpringboardHostSystem
 ├── System/                             # 系统框架的私有接口，两个宿主都能用
 │   ├── QuartzCorePrivate.swift         # CA 私有滤镜与 CABackdropLayer
+│   ├── SpringboardGlassLayer.swift     # 自搭玻璃：背板、glassBackground 滤镜与距离场，画不出时退回 15 的模糊
+│   ├── SpringboardGlassParameters.swift # 自搭玻璃的参数表：26 与 27 的 NSGlassEffectView 按明暗与短边给的滤镜输入
 │   ├── IconServicesBridge.swift        # IconServices 取图
 │   ├── SkyLightBridge.swift            # 连接、窗口层级、键盘焦点、窗口服务器记的 Dock 矩形、让指针穿过的窗口标记
 │   ├── WallpaperSnapshot.swift         # 截壁纸窗口（27 归 WindowManager，26 归 Dock）
@@ -334,6 +346,7 @@ LaunchpadAwakenerPackage/Sources/LaunchpadAwakenerPayloadCore/
 - 悬停目标的动画（2026-11-22，开发机上）：用户在 MacBook 上对照 15 指出，拖到文件夹上时方块放大太生硬。反汇编核对两种目标的 `setHighlighted:` 与 drag state 后，在离屏 `CARenderer` 里提交图层再检查：文件夹成为目标时方块的 transform 与标题的 opacity 有动画、大小不做动画，离开时 transform 与标题有动画、方块回到外壳大小；App 成为目标时方块没有动画、标题有。改前这 3 个用例都失败。部署后用户又指出放大后的方块偏方，改为保持外壳的大小与圆角、只放大 transform，并加了「悬停期间重新排版，方块仍是外壳大小」的用例，改前这两条失败。再部署后用户指出只放大 1.1 倍比原版小，把倍数改成 1.1 × 图标宽 ÷ 外壳宽，用例改为检查放大后的方块与整个图标的 1.1 倍同大、同心，改前失败。`swift test` 合计 682 个测试通过，`RunScript.sh` 的完整构建与三个架构切片校验通过，部署到 MacBook 后注入正常。
 - 仍需用户亲自判断的部分：观感与手感、停住 1 秒弹开新文件夹、捏合；拖动时让位的手感是否与 15 一致、打开途中点外面收回的样子；第 6 批的三指轻扫（Dock 是否收得到）、删除确认在 27 上的样子；拖到 Dock（间隙是否跟手、松手后 App 是否进了 Dock 并在重启 Dock 后还在、废纸篓上的删除确认、Esc 与收起后 Dock 没有留下空位）；拖动 Dock 栏里的图标在 27 上的表现。
 
+- 自搭玻璃（2026-12-18，开发机 27.2.1、测试 MacBook 27.2.1 与 26.6.2 虚拟机，都不碰 Dock）：头文件新声明的 `CABackdropLayer` 的 `groupName`、`scale`、`marginWidth`、`windowServerAware`，`CASDFLayer` 的 `effect`、`smoothness`，`CASDFOutputEffect` 的 `minimum`、`maximum` 与 `CAFilter` 的 `inputKeys`，在 MacBook 与虚拟机上用 `osascript -l JavaScript` 读出的类型编码完全一致（26 只少了不用的 `sourceSublayerDefinesBounds`）。离屏程序在 26 虚拟机上照「背板等于形状、不用 `sourceSublayerDefinesBounds`」的搭法渲染：单个形状、两个形状共用一个背板、外层缩放 0.5、形状与背板一起动画的中间帧都画出了玻璃，形状外的像素不变；26 的玻璃比 27 的更像磨砂（模糊 8、没有内折射高度），与 26 的 `NSGlassEffectView` 一致。单元测试在离屏 `CARenderer` 里核对层级与滤镜输入、背板随形状、同一事务里的动画（含随尺寸变的滤镜输入）、按短边与明暗取的参数、三种退回，以及玻璃与退回的模糊都画在形状里。没有放进界面，也没有在屏幕上看过。
 - 全局扫描（2026-11-11，只在开发机上，不碰 Dock）：单元测试覆盖找到持有目标类实例的那个槽、类不匹配时不误报、堆块小于实例大小时被筛掉、不是堆块的值（小整数、没映射的地址、未对齐的地址）一个都不解引用、多个槽持有同一对象时都报出来且用那个对象、持有不同对象时一个也不用、先扫的段有命中就不看后面的段、区域起点不按指针对齐时仍能找到里面对齐位置上的对象、堆块够大而第一个字根本不是类时既不认错也不把那个野地址交给 ARC、按类名查来的 Objective-C 类也能匹配（Dock 的两个全局走的就是这条路）。另有一条遍历本进程全部已加载镜像的真实 `__DATA` 段、拿一个没有全局持有的类去扫：那些段装满了别处留下的值，跑完不崩就是「三道筛子没有解引用不该碰的内存」的证据。`swift test` 合计 538 个测试通过，`RunScript.sh` 的完整构建与三个架构切片校验通过。
 - **在真实的 Dock 里验证过了**（2026-11-11，用户亲自在一台 27.2（26B123）上运行）：`DockBar` 与 `DockGlobals` 都在 `__DATA,__common` 里，各只有一个槽持有它们——日志是 `Found DockBar in __DATA,__common, 1 slot(s)` 与 `Found DockCore.DockGlobals in __DATA,__common, 1 slot(s)`。控制面板开着时每三秒现场扫一次，近百次里每次都只找到那一个槽（那时每扫一次都写一行日志，这之后改成只有答案变化时才写）。
 - **macOS 26 上也验证过了**（2026-11-11，在 26.6.2 的虚拟机里非交互跑的）：注入后两个全局同样各在 `__DATA,__common` 的一个槽里被找到，26 上 `DockGlobals` 是 Objective-C 类，日志写的就是 `Found DockGlobals in __DATA,__common, 1 slot(s)`；同一次注入 23 个方法签名全部吻合、两个 hook 都装上，离屏自检的网格、缩略图、选中材质、壁纸与 97 个图标都与改前一致。玻璃退回模糊是 26 上本来就有的降级（见「已知降级」），与这次改动无关。
@@ -364,7 +377,101 @@ LaunchpadAwakenerPackage/Sources/LaunchpadAwakenerPayloadCore/
 - macOS 26 上没有玻璃背景：26 的 `DockGlassMaterialLayerController` 用的是 `configureUsingConfiguration:` 与 `rebuildLayersWithEnvironment:`，签名核对不过，`springboard-background` 设成 `glass` 也退回带 15 三个滤镜的模糊。
 - macOS 26 上透明与着色图标的混合没有与 26 的 Dock 对照过：26 没有 `kCAFilterClearIconBlendMode`，复刻按 27 的映射在透明与浅色着色样式下不加滤镜、深色着色用 Screen，而 26 的 `-[DOCKTileLayer init]` 默认给格子图片的是 Screen。
 - 2026-11-22 复核 15.5 反汇编时查出、没有照做的小差异（多为静态推断，没在 15 上实测，细节在逆向笔记 §1.5、§2.8、§3、§4.6）：改名时点面板空白处，15 不结束改名，复刻会提交；点隐藏搜索框所在的位置，15 不关文件夹而是激活那个看不见的搜索框；文件夹打开途中点标题，15 照样进入改名，复刻不理；主网格缩小后露出的屏幕最边缘一圈，15 按下就关文件夹，复刻也是松开才关；翻进满页后原地松手，15 落在指针下（左缘时是该行第 0 列），复刻落在最后一格。
+- 自搭玻璃的参数只在 26.6.2 与 27.2.1 上读过：26 的其他小版本按 26.6.2 的表，28 及以后按 27 的表，系统改了 `NSGlassEffectView` 的参数也不会跟着变，要照「自搭玻璃：参数从哪来」重新取。
 - 新一代芯片的 Mac 上，27 的 Dock 可能加载另一个切片 `arm64e.x1`（macOS 27 新增的 `CPU_SUBTYPE_ARM64E_X1`）。这不再影响找全局变量——扫描不比对 UUID、也不用按切片记的地址，2026-11-11 起两个切片一视同仁；但手边没有这类 Mac，payload 能否注入这种进程仍未验证过。
+
+## 自搭玻璃：参数从哪来
+
+`SpringboardGlassParameters` 的数值都是从 `NSGlassEffectView` 身上读的：在一扇从不上屏的窗口里放一个 regular 样式的玻璃视图，等它建好图层，再从图层树里读背板、滤镜与距离场。2026-12-18 在开发机 27.2.1（26B131）与 26 虚拟机 26.6.2（25G83）上各读了一遍，形状短边从 20 到 1000 点、浅色深色各一份。
+
+**结论**（代码注释里有每个系统三个尺寸的原始读数）：
+
+- 两个系统的变化都只看形状的短边，不看长边，也不看圆角。
+- 27：内折射 −min(短边/2, 60)、高 min(短边/4, 20)；模糊不透明度 0.4 + 夹在 0 到 0.4 之间的 (短边 − 64)/240；深色的最大亮度从短边 64 起以每点 1/160 从 0.6 降到 0.35；bleed 0.35×短边；背板 `scale` 浅色短边不到 145、深色不到 154 时为 0.5，否则 0.25。其余按明暗各取一个值。
+- 26：内折射 −min(0.8×短边, 60)，高恒为 0；阴影量 min(0.625×短边, 75)、高 0.4×短边；bleed 0.35×短边；短边超过 64 点时面的白点、黑点、填充色与浅色的阴影填充换一组值。背板 `scale` 恒为 0.25、`marginWidth` 0、`smoothness` 0、输出上限 1。26 的滤镜没有 `inputKeyFillHighlight*`、`inputBlurFill*`、`inputRingShadow*`、`inputAberration*` 与 `inputFaceColorMatrixMaxLuma*`，表里也就没有。
+- 提案原想按「小于 100、100–300、更大」三档取值，读出来的却是随短边连续变化（只有 26 的面在 64 点处跳一次），所以表照读到的规律写成按短边算，动画途中不会在档位之间跳变。
+- `NSGlassEffectView` 的内容支里还有一层白底、带 `vibrantColorMatrix` 滤镜的面，它的矩阵透明度一行全为 0，不画东西，是给内容做振动效果的，没有照搬。
+
+**系统升级后重新取一次**（玻璃明显不对时，或者想确认参数没变）：
+
+1. 在开发机上编下面这个程序。要在 26 上读，加 `-target arm64-apple-macos26.0` 编好，拷到 26 虚拟机里跑——虚拟机没装开发工具，不能在那里编。它不上屏，可以在开发机上直接跑。
+
+   ```bash
+   xcrun swiftc -O -target arm64-apple-macos26.0 GlassHarvest.swift -o GlassHarvest
+   ./GlassHarvest 70x70x18 250x30x15 560x640x38 64x64x12 65x65x12 144x144x20 160x160x20
+   ```
+
+   参数是「宽x高x圆角」。三个必看的尺寸之外，再加几个规律的拐点（64、65、144、145、153、154、160），读出来对不上表里的规律时，在附近加密采样找新的拐点。
+2. 每个尺寸、每种明暗打印 `backdrop`（`scale`、`marginWidth`）、`sdf`（`smoothness`、输出的上下限）与滤镜的每个输入。拿它和 `SpringboardGlassParameters` 对：常量直接比；随短边变的按上面的规律算。
+3. 在两台测试机上用 `osascript -l JavaScript` 读一遍头文件里声明的方法的类型编码（`class_getInstanceMethod` 加 `method_getTypeEncoding`），确认没变；`CAFilter.filterWithType('glassBackground').inputKeys` 能看出这个系统的滤镜多了或少了哪些输入。
+4. 改表、改代码注释里的系统版本与读数，跑 `SpringboardGlassLayerTests` 与 `SystemPrivateInterfaceTests`（前者有一条核对「表里的每个输入都是这台机器上的滤镜认得的」）。新的大版本（28）先沿用 27 的表，读出来不同时再加一张表。
+
+```swift
+import AppKit
+
+// Prints what NSGlassEffectView sets up for regular glass, for each "WIDTHxHEIGHTxRADIUS" argument, light
+// and dark: the backdrop, the signed distance field and every input of the glassBackground filter.
+func describe(_ value: Any?) -> String {
+    guard let value else { return "nil" }
+    let object = value as AnyObject
+    if CFGetTypeID(object) == CGColor.typeID {
+        let color = object as! CGColor
+        let extended = color.converted(to: CGColorSpace(name: CGColorSpace.extendedSRGB)!, intent: .defaultIntent, options: nil) ?? color
+        return "color(" + (extended.components ?? []).map { String(format: "%.4g", $0) }.joined(separator: ",") + ")"
+    }
+    if let number = object as? NSNumber {
+        return String(format: "%.9g", number.doubleValue) + "<" + String(cString: number.objCType) + ">"
+    }
+    if let size = object as? NSValue, String(cString: size.objCType) == "{CGSize=dd}" {
+        return "size(\(size.sizeValue.width),\(size.sizeValue.height))"
+    }
+    return "\(value)".replacingOccurrences(of: "\n", with: " ")
+}
+
+func harvest(size: NSSize, cornerRadius: CGFloat, isDark: Bool) {
+    let window = NSWindow(contentRect: NSRect(x: -9000, y: -9000, width: size.width + 200, height: size.height + 200), styleMask: [.borderless], backing: .buffered, defer: false)
+    window.appearance = NSAppearance(named: isDark ? .darkAqua : .aqua)
+    let contentView = NSView(frame: NSRect(origin: .zero, size: window.frame.size))
+    contentView.wantsLayer = true
+    window.contentView = contentView
+    let glassView = NSGlassEffectView(frame: NSRect(x: 100, y: 100, width: size.width, height: size.height))
+    glassView.cornerRadius = cornerRadius
+    contentView.addSubview(glassView)
+    for _ in 0..<5 {
+        contentView.layoutSubtreeIfNeeded(); window.displayIfNeeded(); CATransaction.flush()
+        RunLoop.current.run(until: Date().addingTimeInterval(0.2))
+    }
+    print("== size \(Int(size.width))x\(Int(size.height)) radius \(cornerRadius) \(isDark ? "dark" : "light")")
+    func walk(_ layer: CALayer) {
+        let className = NSStringFromClass(type(of: layer))
+        if className == "CABackdropLayer" {
+            print("backdrop frame=\(layer.convert(layer.bounds, to: glassView.layer!)) scale=\(describe(layer.value(forKey: "scale"))) marginWidth=\(describe(layer.value(forKey: "marginWidth")))")
+            for case let filter as NSObject in layer.filters ?? [] {
+                for inputName in filter.value(forKey: "inputKeys") as? [String] ?? [] {
+                    print("  \(inputName)=\(describe(filter.value(forKey: inputName)))")
+                }
+            }
+        }
+        if className == "CASDFLayer", let effect = layer.value(forKey: "effect") as? NSObject, NSStringFromClass(type(of: effect)) == "CASDFOutputEffect" {
+            print("sdf name=\(layer.name ?? "nil") smoothness=\(describe(layer.value(forKey: "smoothness"))) minimum=\(describe(effect.value(forKey: "minimum"))) maximum=\(describe(effect.value(forKey: "maximum")))")
+        }
+        for sublayer in layer.sublayers ?? [] { walk(sublayer) }
+    }
+    walk(contentView.layer!)
+}
+
+_ = NSApplication.shared
+NSApp.setActivationPolicy(.prohibited)
+print("macOS \(ProcessInfo.processInfo.operatingSystemVersionString)")
+for argument in CommandLine.arguments.dropFirst() {
+    let numbers = argument.split(separator: "x").map { CGFloat(Double($0)!) }
+    for isDark in [false, true] {
+        harvest(size: NSSize(width: numbers[0], height: numbers[1]), cornerRadius: numbers[2], isDark: isDark)
+    }
+}
+```
+
+几个读数上的坑：同一进程里连续建很多窗口偶尔会崩，按尺寸一个一个跑最稳；`inputShadowOffset` 是 `CGSize`（两个 double），按 float 读会读错；`inputColorMatrix` 一类是 `NSValue`，不是 `NSData`；数值按 float 存的会读成 0.959999979 这样，表里写 0.96。
 
 ## 新的 Dock 构建：什么都不用做
 

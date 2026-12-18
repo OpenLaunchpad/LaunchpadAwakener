@@ -110,6 +110,12 @@ Launchpad 的另一种样式，与默认的「15 的样子」相对：图标打�
 
 - **主要出现在**：`PayloadInjectionCoordinator.ResidentPayload`、[控制面板实现说明](Internal/ControlPanel.md)「关键设计决策」
 
+### Self-built glass（自搭玻璃）
+
+`SpringboardGlassLayer`：照 `NSGlassEffectView` 在 macOS 26 与 27 上实际建出的图层，只用 QuartzCore 自己的类（`CABackdropLayer` 加 `glassBackground` 滤镜、`CASDFLayer`、`CASDFElementLayer`）搭出的一块液态玻璃，注入版与独立版共用。它是图层树里普通的一层，能画成任意圆角形状、跟着外层缩放淡出、随事务做形状动画；只折射同一窗口里它下层的内容，不透出别的 App 的窗口。参数是从 `NSGlassEffectView` 身上读来的内置表（`SpringboardGlassParameters`），系统升级后要重新读一次。系统缺类或滤镜时退回 15 的模糊。与「玻璃背景」不同：那是 `springboard-background` 设为 `glass` 时借 Dock 自己的玻璃控制器画的整屏背景，只在注入版的 27 上有。
+
+- **主要出现在**：`LaunchpadAwakenerSpringboardCore/System/SpringboardGlassLayer.swift`、`SpringboardGlassParameters.swift`、[实现说明](Internal/LaunchpadReplica.md)「自搭玻璃：参数从哪来」
+
 ### Self-check（离屏自检）
 
 开发构建在 Dock 启动、布局第一次加载时，不上屏地建一次界面，把 Dock 图层类的产物（网格类名、图标与标题的位置、文件夹缩略图、壁纸截图尺寸）写进日志，并把等价图层与 Dock 的类逐项对照。用来在不打开界面的情况下核对接线。正式构建没有它。
