@@ -338,7 +338,7 @@ struct SpringboardFlyInTests {
         #expect(animation.fillMode == .forwards, sourceLocation: sourceLocation)
     }
 
-    @Test("flying out, each icon springs 0.7 of its distance farther out and from z 0 to 10 000, the page blurs up to 10 and fades by the square of the spread")
+    @Test("flying out, each icon springs 0.7 of its distance farther out and from z 0 to halfway to the eye, the page blurs up to 10 and fades by the square of the spread")
     func fliesItemsOutAndFadesBySquareOfSpread() throws {
         let (rootLayer, renderer) = try Self.makeCommittedRootLayer()
         let interface = Self.makeInterface(rootLayer: rootLayer)
@@ -361,7 +361,7 @@ struct SpringboardFlyInTests {
             let depth = try #require(Self.depthAnimation(of: itemLayer))
             #expect(depth.isAdditive)
             #expect(depth.fromValue as? CGFloat == 0)
-            #expect(depth.toValue as? CGFloat == 10_000)
+            #expect(abs(try #require(depth.toValue as? CGFloat) - 5082.2 / 2) < 1e-6)
             Self.expectSpring(depth, response: motion.zResponse, dampingRatio: 0.82)
             Self.expectHeld(depth)
             // The icon's own values stay at rest.
@@ -600,7 +600,7 @@ struct SpringboardFlyInTests {
             #expect((translation.toValue as? NSValue)?.sizeValue == CGSize(width: motions[index].startTranslation.dx, height: motions[index].startTranslation.dy))
             let depth = try #require(Self.depthAnimation(of: itemLayer))
             #expect(abs(try #require(depth.fromValue as? CGFloat) - midEntrance.depths[index]) <= 300)
-            #expect(depth.toValue as? CGFloat == 10_000)
+            #expect(abs(try #require(depth.toValue as? CGFloat) - 5082.2 / 2) < 1e-6)
         }
         let exitBlur = try #require(Self.blurAnimation(of: pageGrid.gridLayer))
         #expect(abs(try #require(exitBlur.fromValue as? CGFloat) - midEntrance.blurRadius) <= 0.3)

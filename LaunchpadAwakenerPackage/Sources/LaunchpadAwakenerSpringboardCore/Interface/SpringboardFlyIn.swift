@@ -17,9 +17,11 @@ import QuartzCore
 /// with the spread (`0x224D147A0`).
 ///
 /// Flying out is the same backwards: the spread springs from 1 to 0 with the same spring, each icon's depth
-/// from 0 to 10 000 with a response that shrinks with the distance instead, to no less than 0.12 s, so the
-/// outer icons leave first; the icon area blurs up to 10 points and fades by the square of the spread
-/// (`0x224D14798`). A pinch sets the spread itself, frame by frame, with the depth left at 0.
+/// from 0 towards the eye with a response that shrinks with the distance instead, to no less than 0.12 s, so
+/// the outer icons leave first; the icon area blurs up to 10 points and fades by the square of the spread
+/// (`0x224D14798`). Unlike SpringBoard's, the depth stops halfway to the eye (``exitZPosition``), so an
+/// icon grows to twice its size at most and never passes behind the eye. A pinch sets the spread itself,
+/// frame by frame, with the depth left at 0.
 ///
 /// The grid sets every icon's frame itself, with actions disabled, so the springs go on what it never
 /// sets: an additive translation of the icon's `transform` and an additive `zPosition`, the icon's own
@@ -41,6 +43,15 @@ package struct SpringboardFlyIn {
     package static let spreadDampingRatio: CGFloat = 1
     package static let perspective: CGFloat = -1 / 5082.2
     package static let startZPosition: CGFloat = 10_000
+    /// How far in front of the icons the perspective puts the eye: an icon at this depth would be
+    /// infinitely large, and beyond it is behind the eye and not drawn.
+    package static let eyeDistance: CGFloat = -1 / perspective
+    /// Where each icon's depth springs to flying out: halfway to the eye, where the perspective draws it at
+    /// twice its size. SpringBoard flies its icons out to 10 000 like they fly in, but on iOS that happens
+    /// under the Cover Sheet, which hides the icons as they sweep past the eye; Launchpad uncovers the
+    /// desktop instead, and icons flown past the eye would sweep across the whole screen and be gone within
+    /// a tenth of a second.
+    package static let exitZPosition: CGFloat = eyeDistance / 2
     /// How far above the icon area's centre the icons gather from.
     static let centerRaise: CGFloat = 16
     /// How much farther from `C` than its cell an icon starts.
@@ -331,7 +342,7 @@ extension SpringboardFlyIn {
 
             let depth = springAnimation(keyPath: "zPosition", response: motion.zResponse, dampingRatio: motion.zDampingRatio)
             depth.fromValue = startDepth
-            depth.toValue = isEntering ? 0 : startZPosition
+            depth.toValue = isEntering ? 0 : exitZPosition
             depth.isAdditive = true
 
             if !isEntering {
