@@ -22,4 +22,4 @@
 | draft | [在 macOS 27 的 Dock 中复刻 macOS 15 的 Launchpad](draft-launchpad-replica.md) | In Progress |
 | draft | [iOS 风格开关、液态玻璃、搜索胶囊与飞入动画](draft-ios-style-foundation.md) | In Progress |
 | draft | [补上 macOS 15 的 App 角标与日历、时钟的实时图标](draft-badges-and-live-icons.md) | In Progress |
-| draft | [iOS 式文件夹](draft-ios-style-folders.md) | Accepted |
+| draft | [iOS 式文件夹](draft-ios-style-folders.md) | In Progress |

@@ -1,6 +1,6 @@
 # Draft - iOS 式文件夹
 
-- **状态**: Accepted
+- **状态**: In Progress
 - **作者**: JH
 - **创建日期**: 2026-12-18
 - **最后更新**: 2026-12-18
@@ -45,7 +45,7 @@
 ### iOS 的文件夹（iOS 27.2 真机 cache，SpringBoardHome）
 
 - **弹簧**：`SBHFolderOpenSettings`（`0x1C4CCB218`）与 `SBHFolderCloseSettings`（`0x1C4CCB414`）相同：mass 1、stiffness 341.51、damping 36.96、曲线 linear，即阻尼比 1.0、response 约 0.34 秒。
-- **淡入淡出**：打开时外层 0.4 秒 easeIn，内层 0.3 秒、延迟 0.1、easeIn；关闭时外层 0.3 秒、延迟 0.15、easeIn，内层 0.2 秒 easeOut。本提案把「外层」解释为背后主页的模糊与浅白，「内层」解释为面板里的标题、图标标题与页码点（推测，见下）。
+- **淡入淡出**：打开时外层 0.4 秒 easeIn，内层 0.3 秒、延迟 0.1、easeIn；关闭时外层 0.3 秒、延迟 0.15、easeIn，内层 0.2 秒 easeOut。这两组数值的对象没查清；模拟器录屏表明不是主页的模糊（见下一节）。
 - **什么在缩放**：文件夹图标从自身大小放大到面板的 `scalingViewFrame`，每个轴各算，scale = 1 + f·(Z − 1)，不强制正方形（`0x1C4BF5678`、`0x1C4B52044`）；同时与真面板交叉淡化（`setFloatyFolderCrossfadeFraction:`）；里面的小图标由 `_SBInnerFolderIconZoomAnimator` 放大成完整图标。主屏不缩放（`maxHomeScreenZoomScale` 为 1）。
 - **面板与背景**：面板 `SBFolderBackgroundView` 是 `_UIViewGlass`（variant 1，identifier 5，`0x1C4B63424`）；背后的遮罩是 recipe `folderExpandedBackgroundHome`：模糊半径 9、backdropScale 0.25、浅白 0.157、α 0.25，打开时整体 α 0 → 1。降低透明度时改成黑 0.6 / 0.8。
 - **尺寸**（`configureFloatyFolderConfiguration:` `0x1C4CA1544`）：iPhone 3×3，宽 = (n + 1)·列间距 + n·图标宽，高 = n·(图标高 + 行间距) + 16（显示标签时）+ 36（页码区），圆角 38；iPad 4×4，487 见方、圆角 55；大 iPad 617 见方、圆角 79。
@@ -57,10 +57,13 @@
 
 逐帧看了打开与合上：点左下角的文件夹，面板从图标处一边放大一边移到屏幕中央，约 0.23 秒到位，背后主页同时模糊变暗；标题在面板上方、靠左；面板里 3×3，带标签，页码点在面板底部；在面板里左右翻页时内容被面板裁掉；合上时面板缩回图标位置，约 0.13 秒，背景的模糊随后退去。
 
-### 推测，待验证
+### 模拟器里录到的时序
 
-- 「外层 / 内层」的对应关系是按名字推断的，第 3 步对照模拟器的录屏确认（模拟器里没有现成的文件夹，要先拖出一个，测完拖回去）。
-- 遮罩的模糊半径 9 配 backdropScale 0.25，在 Mac 上照搬成 `gaussianBlur` 半径 9 是否观感一致：第 3 步对照录屏，不一致时记进决策日志再改。
+iPhone 18 Pro 模拟器（iOS 27.2），打开、合上第 2 页的「Utilities」文件夹，30 fps 录屏逐帧看：
+
+- **打开**：面板从图标处约 0.3 秒长到位；背后主页的模糊在头 70 ms 内就已经很明显、约 0.1 秒到位，不是 0.4 秒 easeIn 慢慢起；标题约 0.1 秒后开始淡入，约 0.3 秒全显；整段画面在约 0.53 秒后不再变化。
+- **合上**：面板约 0.13–0.17 秒缩回图标，模糊同时退去，没有延迟；标题在头一两帧就淡没了。
+- 所以 SpringBoard 里「外层 / 内层」的淡入淡出不是主页的模糊。模糊跟着开合本身走。
 
 ## 提议方案
 
@@ -70,7 +73,7 @@
 - **照 iPhone 的公式换算**：设主网格的格宽 w、格高 h、图标边长 i，列间距 s = w − i。面板宽 = 3·w + s，高 = 3·h + 16 + 36。圆角 = 面板宽 × 55/487（iPad 的比例），面板在主页区域里水平、竖直居中。
 - **标题**：system 34 pt Bold，白色，左对齐，左边与面板左边对齐再内缩 15，底边在面板顶上 8 pt；放不下时缩小到最小 20 pt。
 - **页码点**：在面板底部 36 pt 高的区域里居中，只有一页时不显示。
-- **关着的文件夹图标**：小格按图标边长等比换算 76 pt 的那一档（格边长 = i × 11/76，间距 = i × 3/76），底板是玻璃（见下）。
+- **关着的文件夹图标**：小格按底板边长等比换算 76 pt 的那一档（格边长 = b × 11/76，间距 = b × 3/76，b 是底板边长：iOS 的文件夹底板就是整个图标，Mac 上底板比图标小一圈），底板是玻璃（见下）。
 
 ### 显示时分页，库不变
 
@@ -84,11 +87,12 @@
   - 文件夹图标所在的格子留空，面板从图标的底板矩形开始，按每个轴各自的比例放大到最终的面板矩形，同时圆角从图标的圆角变到面板的圆角。
   - 用 mass 1、stiffness 341.51、damping 36.96 的 `CASpringAnimation`，曲线 linear。
   - 面板里第一页的 9 个图标从文件夹图标上各自的小格位置放大到各自的格位：复用 15 的「缩小到缩略图格」那套几何，换成 iOS 的小格尺寸。
-  - 背后的主页加高斯模糊（半径 0 → 9）并盖一层浅白（白 0.157，α 0 → 0.25），0.4 秒 easeIn；主页不缩放、不消失。
-  - 标题、图标标题与页码点 0.3 秒 easeIn 淡入，延迟 0.1 秒。
+  - 背后的主页加高斯模糊（半径 0 → 9）并盖一层浅白（白 0.157，α 0 → 0.25），约 0.1 秒到位（easeOut）；主页不缩放、不消失。
+  - 标题、图标标题与页码点延迟 0.1 秒、用 0.25 秒 easeIn 淡入（录屏里约 0.3 秒全显）。
 - **合上**：
   - 同一个弹簧反过来，面板缩回文件夹图标的底板矩形，图标缩回小格。
-  - 标题、图标标题与页码点 0.2 秒 easeOut 淡出；背后的模糊与浅白 0.3 秒 easeIn 退去，延迟 0.15 秒。
+  - 标题、图标标题与页码点 0.1 秒内淡出；背后的模糊与浅白随面板一起退去，约 0.15 秒，没有延迟。
+  - 面板约 0.15 秒缩回图标：合上用同一个弹簧，但在弹簧走完之前把面板与图标交叉淡化，让画面在约 0.15 秒时与关着的图标一致（具体做法第 3 步按录屏定）。
   - 弹簧到达稳定时长后文件夹图标恢复显示，主页的空位照旧补上。
 - **中途反转**：合上时打开还没结束，从当前的呈现值开始反向，与 15 的处理相同。
 - **恢复与减少动态效果**：`restore` 重新打开文件夹时直接显示打开状态；打开「减少动态效果」时面板与背景只淡入淡出。
@@ -169,9 +173,9 @@ click folder icon
                   page-1 icons at their mini-grid cells
        spring     panel shape → panel rect, radius → width × 55/487      (m 1, k 341.51, c 36.96)
                   icons → their cells
-       0 – 0.4 s  springboard blur 0 → 9, white tint α 0 → 0.25           (easeIn)
+       0 – 0.1 s  springboard blur 0 → 9, white tint α 0 → 0.25           (easeOut)
        0.1 – 0.4  title, icon labels, page dots α 0 → 1                   (easeIn)
-close: labels out 0.2 s easeOut · spring back to icon · blur / tint out 0.3 s after 0.15 s
+close: labels out < 0.1 s · panel back to icon ≈ 0.15 s · blur / tint out alongside
 ```
 
 拖动放下的换算：
@@ -291,11 +295,11 @@ iOS 风格下文件夹的开合、面板、标题、翻页与关着的图标都�
 
 ## 落地步骤
 
-1. **iOS 文件夹的几何** —— 改动地图 `SpringboardIOSFolderMetrics`、`SpringboardIOSFolderMetricsTests`
+1. **iOS 文件夹的几何**（已完成） —— 改动地图 `SpringboardIOSFolderMetrics`、`SpringboardIOSFolderMetricsTests`
    - 依赖：提案《iOS 风格开关、液态玻璃、搜索胶囊与飞入动画》第 1 步
    - 行为：`sizesPanelFromMainGridCells`；`centersPanelInSpringboard`；`scalesCornerRadiusWithPanelWidth`；`placesTitleLeftAlignedAbovePanel`；`placesPageDotsInBottomBand`；`scalesThumbnailCellsFromIconSide`
    - 验收：`queued-build swift test --filter SpringboardIOSFolderMetricsTests` → 退出码 0（只有单元测试）
-   - 证据：
+   - 证据：`queued-build swift test --filter SpringboardIOSFolderMetricsTests` 退出码 0，8 个测试通过（先红：类型不存在）；全量 `swift test` 退出码 0
 2. **显示时分页与编辑换算** —— `SpringboardFolderDisplayPages`、`SpringboardFolderDisplayPagesTests`、术语表
    - 依赖：无
    - 行为：`flattensStoredPagesInOrder`；`splitsIntoPagesOfNine`；`mapsDisplaySlotToStoredPosition`；`putsBoundaryDropAtEndOfEarlierPage`；`putsBoundaryDropOnLaterPageWhenEarlierIsFull`；`addsEmptyDisplayPageWhileDraggingIntoFullFolder`
@@ -304,7 +308,7 @@ iOS 风格下文件夹的开合、面板、标题、翻页与关着的图标都�
 3. **iOS 面板的开与合** —— `SpringboardOpenFolder`、`SpringboardFolderPanel`（遵循）、`SpringboardIOSFolderPanel`、`SpringboardInterface`、`SpringboardIOSFolderAnimationTests`
    - 依赖：步骤 1、2
    - 行为：`growsPanelFromFolderIconPlateOnEachAxis`；`growsFirstPageIconsFromMiniGridCells`；`usesSpringBoardFolderSpring`；`blursAndTintsSpringboardWithoutScalingIt`；`fadesLabelsAfterDelay`；`reversesOpeningWhenClosedMidway`；`showsOpenWithoutAnimationOnRestore`；`onlyFadesWhenReduceMotionIsOn`；`keepsLaunchpad15PanelInDefaultStyle`
-   - 验收：单元测试退出码 0；在模拟器里拖出一个文件夹录下开合（测完拖回去），与测试 MacBook 上的录屏逐帧对照「外层 / 内层」时序；要你看：两段录屏
+   - 验收：单元测试退出码 0；测试 MacBook 上录下开合，与模拟器的录屏（`/tmp/claude/folder-reference/`）逐帧对照：打开约 0.3 秒、模糊约 0.1 秒到位，合上约 0.15 秒；要你看：两段录屏
    - 证据：
 4. **玻璃面板与关着的文件夹底板** —— `SpringboardIOSFolderPanel`（玻璃）、`SpringboardItemLayer`、`SpringboardIOSFolderAnimationTests`
    - 依赖：步骤 3，以及提案《iOS 风格开关、液态玻璃、搜索胶囊与飞入动画》第 3 步
@@ -330,6 +334,10 @@ C1. **检查点：iOS 式文件夹在两版、两个系统上都对** —— 依
 
 实现后填写。
 
+## 后续项
+
+- **主网格只设 2 行或 2 列时面板超出屏幕**：面板按 3 格的公式算，不夹到主页区域以内；只有改过偏好的人会遇到，先不处理。
+
 ## 决策日志
 
 | 日期 | 变更 | 说明 |
@@ -341,3 +349,8 @@ C1. **检查点：iOS 式文件夹在两版、两个系统上都对** —— 依
 | 2026-12-18 | 可选工序：用了带验收、做小实验，没用独立方案对比 | 用户选择；本提案没有需要单独实验的技术未知，玻璃的实验在地基提案里 |
 | 2026-12-18 | 用户批准，开始实现 | 三份提案一起批准，按地基、角标与实时图标、文件夹的顺序实现 |
 | 2026-12-18 | 实现方式：每步交给 subagent；验收中的界面操作、开 26 虚拟机与 iOS 模拟器获授权 | 用户选择 |
+| 2026-12-18 | 开始实现，功能分支叠在 `feature/badges-and-live-icons` 上 | 文件夹的角标要用那条分支的角标；两条前置分支已在本地合进 main |
+| 2026-12-18 | 开合时序按模拟器录屏改：打开时模糊约 0.1 秒到位，合上约 0.15 秒、模糊同时退去 | 录屏推翻了按名字推断的「外层 / 内层」对应关系；录屏在 `/tmp/claude/folder-reference/`，不入库 |
+| 2026-12-18 | 第 1 步：面板按主网格的页水平居中、在扣掉刘海的主页区域里竖直居中；坐标用 springboard 图层的（原点左下）；标题左右各内缩 15 | 实现者定，Dock 在侧边时面板仍对着页 |
+| 2026-12-18 | 关着的文件夹的小格按底板边长换算，不按图标边长 | Mac 的底板（104 的图标配 84 的底板）比图标小，iOS 的比例是对着整块底板量的 |
+| 2026-12-18 | 主网格只设 2 行或 2 列时面板会超出屏幕，记进后续项 | 非默认设置 |

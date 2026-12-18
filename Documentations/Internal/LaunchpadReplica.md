@@ -212,6 +212,17 @@ payload 注入 macOS 26.0 到 27.2 的 Dock，接管所有「打开 Apps」的�
 - **中途掉头**：每段弹簧都从图层此刻显示的值（`presentation()`）出发，所以飞入途中收起、飞出途中再打开，都从当时的位置、纵深、模糊与不透明度掉头，同一个键的动画直接替换掉另一方向的，不留残余；网格上的模糊滤镜按它的专用名字复用，不会叠出第二个。界面记着 `isExiting`：飞出途中再调 `animateEntrance` 就不先把一切归零，容器的淡入也从此刻的不透明度开始；每次进出都递增一个代号，掉过头的飞出到点后不再调完成回调。只有刚建好的界面才从散开的起点（平移 (P − C)·0.7、z 10000、模糊 6）飞入。目前控制器在收起途中再打开时会拆掉旧界面、另建一个，所以「飞出途中再打开」只在界面层成立，日常走得到的是「飞入途中收起」与捏合接着飞出。
 - **捏合**：手指逐帧调 `setVisibility(v)`，松手后 15 的 60 Hz 弹簧接着逐帧调，这时不挂弹簧，散开值直接取 v（截在 0 到 1）：图标的模型 `transform` 直接设成平移 (P − C)·0.7·(1 − v)，网格的模糊半径设成 10·(1 − v)、不透明度设成 v²，与飞出的规则一致，只是 `zPosition` 不动、保持 0；容器的不透明度照 15 设成 v，页面不缩放，开着的文件夹照 15 缩放。飞入途中开始捏合时，平移、模糊与不透明度的弹簧让位给手指，纵深的弹簧自己落回 0。v 到 1 时一切回到静止的值并撤掉模糊（纵深弹簧也已结束时连透视一起撤）。捏合到一半松手又放弃、转而飞出时，飞出从捏合设下的值出发。飞入结束后撤透视与模糊之前，先确认网格的不透明度是 1，免得撤掉捏合正在用的模糊。
 
+**iOS 风格的文件夹面板：iPhone 的 3×3 公式，格子用主网格的。** `SpringboardIOSFolderMetrics`（`SpringboardCore/Interface/`，纯计算）照 iOS 27.2 的 `configureFloatyFolderConfiguration:`（`0x1C4CA1544`）算面板，只是每格换成主网格的格子，面板里的图标与主页上的一样大。设主网格格宽 w、格高 h、图标边长 i，列间距 s = w − i：
+
+- **面板**：宽 3w + s，高 3h + 16 + 36（16 是 iOS 给图标标题留的，这里格子本身带着标题，就留在第一行上方；36 是页码区）。圆角 = 宽 × 55/487，即 iPad 487 点的文件夹配 55 点圆角的比例。左右按主网格的页居中（Dock 在侧边时页的左右边距不同，面板仍对着页而不是整块屏幕），上下照 15 的文件夹在 springboard 里扣掉刘海后居中，原点取整。默认 7×5、1470×956 的屏幕上格子 167×151、图标 104，面板 564×505，圆角约 63.7。
+- **页**：每页 3w × 3h，坐在页码区上面，左边内缩 s/2（取整），页与页相隔一个面板宽，翻页时被面板的边裁掉。
+- **标题**：34 点 Bold 一行，左右各内缩 15，底边在面板顶上 8 点；放不下时缩小到 20 点（缩小由界面做）。
+- **页码点**：15 的那条 15 点高的页码条，和面板一样宽，在底部 36 点里上下居中（偏移取整为 10）。
+- **关着的文件夹图标的小格**：照 iOS 76 点图标那一档（格 11、间距 3）按边长等比换算，`thumbnailCell(forIconSide:)`。
+- **坐标**：面板、标题、页码条的矩形在 springboard 图层里（原点在左下，y 朝上，与 `SpringboardMetrics.searchFieldFrame` 相同）；`pageFrame(at:)` 在面板里。
+
+主网格行数设成 2、或列数设成 2 时，三格高或三格宽的面板会超出 springboard，这种设置下没有另作处理。
+
 **捏合读原始 DockSwipe 事件，且默认不接管。** 27 的「拇指加三指捏合」由 Spotlight 进程识别，Dock 的手势系统里已经没有它，`sendLaunchAppsBrowsing` 也不在这条路上；但 WindowServer 仍把 DockSwipe 事件送到 Dock 的连接上。payload 在已有的事件 hook 里照 15 的状态机读这些事件，跟手设可见度，松手后跑 15 的 60 Hz 弹簧。Spotlight 也会响应同一组事件，所以只有 `com.apple.spotlight` 的 `trackpadAppBrowseEnabled` 为 NO 时才接管；不要用系统设置里的「更多手势」开关代替，它很可能让 HID 层不再产生捏合事件。
 
 **抖动模式抖的是图标里的一层，不是图标本身。** 15 的图标里有一层 `jitterLayer` 装着图片、标题、文件夹的方圆与缩略图，抖动只给它加两段永远循环、叠加（additive）的关键帧动画：绕中心转 ±0.0353 弧度（约 2°），以及在四个各坐标为 0 或 −1 点的位置之间游走，周期 0.25 秒，起始相位随机且是 0.05 秒的整数倍。复刻照搬这一层（`SpringboardItemLayer.jitterLayer`）：图标本身的 position 与 transform 留给排版、拖动、放大和文件夹动画用，要是把抖动加在图标上，这些隐式动画一跑就会盖掉它。两段动画都设了 Core Animation 的私有属性 `frameInterval = 0.05`，让抖动按每秒 20 下一跳一跳地走，这正是 15 那种生硬感的来源，27.2 的 QuartzCore 里它还在。抖动是「这几页」的状态（`SpringboardPagedGrids.isJiggling`），文件夹开着时归文件夹，与 15 的 `-[ECSBPager setDeleting:]` 一致；页面重建时新格子自动带上。被拖的、正被悬停的、长按中的图标用 `isHeldStill` 暂时不抖，与 15 相同。
@@ -360,6 +371,7 @@ LaunchpadAwakenerPackage/Sources/LaunchpadAwakenerSpringboardCore/
     ├── SpringboardControlLayers.swift  # 页码、搜索框与 iOS 风格的搜索胶囊、无结果
     ├── SpringboardMetrics.swift        # 15.5 的主界面几何（纯计算）
     ├── SpringboardFolderMetrics.swift  # 15.5 的文件夹几何（纯计算）
+    ├── SpringboardIOSFolderMetrics.swift # iOS 风格的 3×3 文件夹面板几何（纯计算）
     ├── SpringboardSearch.swift         # 15.5 的搜索规则（纯计算）
     ├── SpringboardPaging.swift         # 15.5 的翻页、方向键与拖动命中规则（纯计算）
     ├── SpringboardPinch.swift          # 15.5 的捏合映射与弹簧（纯计算）

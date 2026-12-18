@@ -8,6 +8,8 @@ enum SpringboardTypography {
     static let mediumWeight: CGFloat = 0.23
     /// `.SFNS-Light`, UI font type 103.
     static let lightWeight: CGFloat = -0.4
+    /// `NSFontWeightBold`.
+    static let boldWeight: CGFloat = 0.4
 
     // Core Text fonts are immutable and safe to share between threads; CoreText just does not say
     // so to Swift.
@@ -23,6 +25,8 @@ enum SpringboardTypography {
     nonisolated(unsafe) static let noResultsFont = systemFont(size: 40, weight: lightWeight)
     /// An open folder's title: Light 28 (`-[ECSBGroupLayer initWithGroup:groupPager:layoutRTL:]`).
     nonisolated(unsafe) static let folderTitleFont = systemFont(size: 28, weight: lightWeight)
+    /// The iOS style's open folder title: Bold 34, as iOS's `SBFolderTitleTextField` sets it.
+    nonisolated(unsafe) static let iOSFolderTitleFont = systemFont(size: SpringboardIOSFolderMetrics.titleFontSize, weight: boldWeight)
 
     static func systemFont(size: CGFloat, weight: CGFloat, hasMonospacedDigits: Bool = false) -> CTFont {
         let baseFont = CTFontCreateUIFontForLanguage(.system, size, nil) ?? CTFontCreateWithName("Helvetica" as CFString, size, nil)
