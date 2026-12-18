@@ -32,6 +32,18 @@ NS_ASSUME_NONNULL_BEGIN
 /// Checked in the 26.6 and 27.2.1 dyld shared caches (`^{CGColor=}16@0:8`).
 @property (readonly, nullable) CGColorRef cgColor;
 
+/// White, which the Clock's plug-in fills its hands with in the dark and tinted appearances. Checked on 26.6.2
+/// and 27.2.1 (`@16@0:8`).
+@property (class, readonly) IFColor *white;
+
+@end
+
+/// A bitmap IconServices composes a layered icon from. Checked on 26.6.2 and 27.2.1
+/// (`@32@0:8^{CGImage=}16d24`).
+@interface IFImage : NSObject
+
+- (instancetype)initWithCGImage:(CGImageRef)image scale:(double)scale NS_SWIFT_NAME(init(cgImage:scale:));
+
 @end
 
 // MARK: - IconServices
@@ -69,6 +81,84 @@ NS_ASSUME_NONNULL_BEGIN
 
 @end
 
+// The layered icon the Clock's Dock tile plug-in composes (`-[ClockDockTile getLayerGroupOfHand:withAngle:]`,
+// `-[ClockDockImageView drawRect:]`): each hand an image in a layer element, each element in a layer group of
+// its own, the groups over the clock face's type. Every method below was checked on 26.6.2 and 27.2.1.
+
+/// One image of a layered icon, and how it is drawn in each appearance.
+@interface ISIconLayerElement : NSObject
+
+/// `@24@0:8@16`.
+- (instancetype)initWithImages:(NSArray<IFImage *> *)images NS_SWIFT_NAME(init(images:));
+
+/// `v24@0:8d16`.
+- (void)setOpacity:(double)opacity;
+/// `v32@0:8d16q24`; the appearance as `ISImageDescriptor.appearance` counts it.
+- (void)setOpacity:(double)opacity forAppearance:(NSInteger)appearance NS_SWIFT_NAME(setOpacity(_:forAppearance:));
+/// `v32@0:8@16q24`.
+- (void)setFillColor:(IFColor *)fillColor forAppearance:(NSInteger)appearance NS_SWIFT_NAME(setFillColor(_:forAppearance:));
+/// `v20@0:8B16`.
+- (void)setHasEffects:(BOOL)hasEffects;
+
+@end
+
+/// A group of layer elements, drawn with one shadow and one specular highlight.
+@interface ISIconLayerGroup : NSObject
+
+/// `v24@0:8d16`.
+- (void)setOpacity:(double)opacity;
+/// `v20@0:8B16`.
+- (void)setHasOverlappingChildSpecularsCombined:(BOOL)combined;
+/// `v20@0:8B16`.
+- (void)setHasSpecular:(BOOL)hasSpecular;
+/// `v24@0:8d16`.
+- (void)setShadow:(double)shadow;
+/// `v24@0:8q16`.
+- (void)setShadowStyle:(NSInteger)shadowStyle;
+/// `v24@0:8@16`.
+- (void)setLayers:(NSArray<ISIconLayerElement *> *)layers;
+
+@end
+
+@interface ISIcon (LayeredIcon)
+
+/// The icon of `typeIdentifier` with `layerGroups` drawn over it, an `ISLayeredIcon`. On `ISIconFactory`,
+/// which `+alloc` hands out (`@32@0:8@16@24`).
+- (nullable instancetype)initWithTypeIdentifier:(NSString *)typeIdentifier
+                                    layerGroups:(NSArray<ISIconLayerGroup *> *)layerGroups
+    NS_SWIFT_NAME(init(typeIdentifier:layerGroups:));
+
+@end
+
+// MARK: - CoreUI
+
+/// An image out of an asset catalog. Only ever handed out by `CUICatalog`, never made here.
+@interface CUINamedImage : NSObject
+
+/// `^{CGImage=}16@0:8`, checked on 26.6.2 and 27.2.1.
+@property (readonly, nullable) CGImageRef image;
+
+@end
+
+/// Reads a compiled asset catalog (`Assets.car`) without AppKit: the Clock's plug-in keeps its hands in one.
+@interface CUICatalog : NSObject
+
+/// `@32@0:8@16^@24`, checked on 26.6.2 and 27.2.1.
+- (nullable instancetype)initWithURL:(NSURL *)url error:(NSError **)error NS_SWIFT_NAME(init(url:));
+
+/// The image named `name` closest to `scaleFactor`; nil when the catalog has none of that name.
+/// `@32@0:8@16d24`, checked on 26.6.2 and 27.2.1.
+- (nullable CUINamedImage *)imageWithName:(NSString *)name scaleFactor:(double)scaleFactor
+    NS_SWIFT_NAME(image(withName:scaleFactor:));
+
+/// The rendition of the image named `name` for the appearance named `appearanceName` (`NSAppearanceNameAqua`,
+/// `NSAppearanceNameDarkAqua`), closest to `scaleFactor`; nil when the catalog has no rendition of that name for
+/// that appearance — an image with a single rendition included. `@40@0:8@16d24@32`, checked on 26.6.2 and 27.2.1.
+- (nullable CUINamedImage *)imageWithName:(NSString *)name scaleFactor:(double)scaleFactor appearanceName:(NSString *)appearanceName
+    NS_SWIFT_NAME(image(withName:scaleFactor:appearanceName:));
+
+@end
+
 // MARK: - CalendarUIKit
 
 /// The Calendar's icon for a day, which CalendarUIKit adds to `ISIcon`; Calendar's Dock tile plug-in
@@ -100,6 +190,17 @@ NS_ASSUME_NONNULL_BEGIN
 @property (readonly, nullable) CGColorRef otherIconTintColor;
 
 @end
+
+/// The notification centre on which SkyLight tells this process of changes the window server coordinates across
+/// processes — among them the icon appearance, which AppKit passes on as
+/// `NSWorkspaceIconAppearanceConfigurationDidChangeNotification`. SkyLight posts to it from the notification
+/// handler every window server connection registers (`_CGSConnectionInitialize`), so only a process with a
+/// connection hears anything. Exported on 26.6.2 and 27.2.1.
+NSNotificationCenter *SLSCoordinatedLocalNotificationCenter(void);
+
+/// Posted on `SLSCoordinatedLocalNotificationCenter()` once `-[SLSIconAppearanceConfiguration save]` has stored a
+/// new icon appearance. Exported on 26.6.2 and 27.2.1.
+extern NSNotificationName const kSLSCoordinatedIconAppearanceConfigurationChangeNotificationName;
 
 // MARK: - QuartzCore
 

@@ -202,8 +202,11 @@ let package = Package(
                 .product(name: "OSToolbox", package: "FrameworkToolbox"),
             ],
             // CoreServices for LaunchServices' C functions, which reach the running applications' badges;
-            // CalendarUIKit for the Calendar's icon of the day, a category it adds to `ISIcon`.
-            linkerSettings: linkingPrivateFrameworks(["IconServices", "CalendarUIKit"]) + [.linkedFramework("CoreServices")]
+            // CalendarUIKit for the Calendar's icon of the day, a category it adds to `ISIcon`; IconFoundation
+            // and CoreUI for the Clock's, its hands read out of the Clock's asset catalog; SkyLight for the
+            // notification that the icon appearance has changed.
+            linkerSettings: linkingPrivateFrameworks(["IconServices", "IconFoundation", "CalendarUIKit", "CoreUI", "SkyLight"])
+                + [.linkedFramework("CoreServices")]
         ),
 
         // Payload side: what runs inside the host process, around the springboard — the Dock's side of

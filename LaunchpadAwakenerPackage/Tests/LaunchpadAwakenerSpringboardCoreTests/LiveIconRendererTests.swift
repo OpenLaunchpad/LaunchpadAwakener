@@ -1,6 +1,7 @@
 import CoreGraphics
 import Darwin
 import Foundation
+import LaunchpadAwakenerPrivateInterfaces
 @testable import LaunchpadAwakenerSpringboardCore
 import QuartzCore
 import Synchronization
@@ -105,6 +106,31 @@ struct LiveIconRendererTests {
         return arrival.bundleURL
     }
 
+    /// A showing of `layout` off screen, with its icons from `iconProvider`.
+    private static func makeInterface(showing layout: LaunchpadLayout, iconProvider: SpringboardIconProvider) -> SpringboardInterface {
+        let rootLayer = CALayer()
+        rootLayer.frame = CGRect(origin: .zero, size: CGSize(width: 1470, height: 956))
+        return SpringboardInterface(
+            layout: layout,
+            metrics: SpringboardMetrics(
+                SpringboardMetrics.Input(
+                    screenSize: rootLayer.frame.size,
+                    dockOrientation: .bottom,
+                    dockThickness: 79,
+                    notchHeight: 0,
+                    rowCount: 5,
+                    columnCount: 7,
+                    zoomStyle: 0,
+                    labelLineHeight: 16
+                )
+            ),
+            scale: 2,
+            rootLayer: rootLayer,
+            iconProvider: iconProvider,
+            applyEdit: { _ in }
+        )
+    }
+
     // MARK: - CalendarUIKit
 
     @Test(
@@ -158,10 +184,12 @@ struct LiveIconRendererTests {
         #expect(content != LiveIconRenderer.calendarContent(for: morning, calendar: frenchCalendar))
     }
 
-    @Test("only the Calendar has a live icon so far, whatever the case of its bundle identifier")
+    @Test("the Calendar and the Clock have live icons, whatever the case of their bundle identifiers")
     func recognizesCalendarBundleIdentifier() {
         #expect(LiveIconRenderer.kind(forBundleIdentifier: "com.apple.iCal") == .calendar)
         #expect(LiveIconRenderer.kind(forBundleIdentifier: "com.apple.ical") == .calendar)
+        #expect(LiveIconRenderer.kind(forBundleIdentifier: "com.apple.clock") == .clock)
+        #expect(LiveIconRenderer.kind(forBundleIdentifier: "com.apple.Clock") == .clock)
         #expect(LiveIconRenderer.kind(forBundleIdentifier: "com.apple.calculator") == nil)
     }
 
@@ -177,7 +205,8 @@ struct LiveIconRendererTests {
                 makeCalendarImage: { _, _, _ in
                     calendarRequestCount.withLock { $0 += 1 }
                     return nil
-                }
+                },
+                makeClockImage: { _, _, _, _ in nil }
             ),
             now: { Self.noon(year: 2001, month: 2, day: 3) },
             currentCalendar: { Self.testCalendar }
@@ -209,7 +238,8 @@ struct LiveIconRendererTests {
                 makeCalendarImage: { date, _, _ in
                     renderedDates.withLock { $0.append(date) }
                     return imagesByDate.value[date]
-                }
+                },
+                makeClockImage: { _, _, _, _ in nil }
             ),
             now: { currentDate.withLock { $0 } },
             currentCalendar: { Self.testCalendar }
@@ -217,27 +247,7 @@ struct LiveIconRendererTests {
         let layout = LaunchpadLayout(pages: [
             LaunchpadPage(identifier: LaunchpadItemIdentifier(rowIdentifier: 1), items: [.application(Self.calendarApplication)]),
         ])
-        let rootLayer = CALayer()
-        rootLayer.frame = CGRect(origin: .zero, size: CGSize(width: 1470, height: 956))
-        let interface = SpringboardInterface(
-            layout: layout,
-            metrics: SpringboardMetrics(
-                SpringboardMetrics.Input(
-                    screenSize: rootLayer.frame.size,
-                    dockOrientation: .bottom,
-                    dockThickness: 79,
-                    notchHeight: 0,
-                    rowCount: 5,
-                    columnCount: 7,
-                    zoomStyle: 0,
-                    labelLineHeight: 16
-                )
-            ),
-            scale: 2,
-            rootLayer: rootLayer,
-            iconProvider: provider,
-            applyEdit: { _ in }
-        )
+        let interface = Self.makeInterface(showing: layout, iconProvider: provider)
         let notificationCenter = NotificationCenter()
         let itemLayer = try #require(interface.mainPages.itemLayers.first)
         func shownImage() -> CGImage? {
@@ -273,5 +283,346 @@ struct LiveIconRendererTests {
 
         let lateEvening = Self.testCalendar.date(from: DateComponents(year: 2001, month: 2, day: 3, hour: 23, minute: 59, second: 30))!
         #expect(SpringboardLiveIcons.delayUntilNextDay(after: lateEvening, in: Self.testCalendar) == 31)
+    }
+
+    // MARK: - The Clock
+
+    private static let clockBundleURL = URL(filePath: "/System/Applications/Clock.app")
+
+    private static let clockApplication = LaunchpadApplication(
+        identifier: LaunchpadItemIdentifier(rowIdentifier: 11),
+        title: "Clock",
+        bundleIdentifier: LiveIconRenderer.clockBundleIdentifier,
+        bookmarkData: nil,
+        legacyIconPNGData: nil,
+        bundleURL: clockBundleURL
+    )
+
+    /// How many pixels are visibly darker in `image` than in `otherImage`, in the left and the right half: where a
+    /// hand lies in one image and not in the other.
+    private static func darkerPixelCounts(in image: CGImage, than otherImage: CGImage) -> (left: Int, right: Int) {
+        let imagePixels = pixels(of: image)
+        let otherPixels = pixels(of: otherImage)
+        var counts = (left: 0, right: 0)
+        for row in 0..<image.height {
+            for column in 0..<image.width {
+                let offset = (row * image.width + column) * 4
+                let brightness = Int(imagePixels[offset]) + Int(imagePixels[offset + 1]) + Int(imagePixels[offset + 2])
+                let otherBrightness = Int(otherPixels[offset]) + Int(otherPixels[offset + 1]) + Int(otherPixels[offset + 2])
+                guard otherBrightness - brightness > 150 else { continue }
+                if column < image.width / 2 {
+                    counts.left += 1
+                } else {
+                    counts.right += 1
+                }
+            }
+        }
+        return counts
+    }
+
+    @Test(
+        "the Clock's hands, turned clockwise to the time, are composed over its face",
+        .enabled(if: !isContinuousIntegration, "Not seen on GitHub's runners; see isContinuousIntegration")
+    )
+    func composesHourAndMinuteHandsIntoClockFace() throws {
+        let descriptor = try #require(IconServicesBridge.makeDescriptor(copying: nil, pointSize: 128, scale: 2))
+        let handImages = LiveIconRenderer.ClockHandImages.plugIn
+        let hourHandImage = try #require(handImages.hour)
+        #expect(hourHandImage.width == 1024)
+        #expect(handImages.minute != nil)
+        #expect(handImages.second != nil)
+
+        let tenPastTen = try #require(LiveIconRenderer.makeClockImage(hour: 10, minute: 8, second: nil, descriptor: descriptor))
+        let tenPastTenAgain = try #require(LiveIconRenderer.makeClockImage(hour: 10, minute: 8, second: nil, descriptor: descriptor))
+        let faceIcon = try #require(ISIcon(typeIdentifier: LiveIconRenderer.clockFaceTypeIdentifier(for: Locale(identifier: "en_US")), layerGroups: []))
+        let imageDescriptor = try #require(descriptor as? ISImageDescriptor)
+        faceIcon.prepareImages(forImageDescriptors: [imageDescriptor])
+        let face = try #require(faceIcon.image(forImageDescriptor: imageDescriptor)?.cgImage)
+
+        #expect(tenPastTen.width >= 256)
+        #expect(Self.visiblyDifferentByteCount(tenPastTen, tenPastTenAgain) == 0)
+        #expect(Self.visiblyDifferentByteCount(tenPastTen, face) > 1000)
+
+        // Turned clockwise: at three the hour hand lies right of the centre, at nine left of it; a quarter past,
+        // the minute hand lies right, a quarter to, left.
+        let three = try #require(LiveIconRenderer.makeClockImage(hour: 15, minute: 0, second: nil, descriptor: descriptor))
+        let nine = try #require(LiveIconRenderer.makeClockImage(hour: 9, minute: 0, second: nil, descriptor: descriptor))
+        let threeOnly = Self.darkerPixelCounts(in: three, than: nine)
+        #expect(threeOnly.right > 10 * max(threeOnly.left, 1))
+        let quarterPast = try #require(LiveIconRenderer.makeClockImage(hour: 0, minute: 15, second: nil, descriptor: descriptor))
+        let quarterTo = try #require(LiveIconRenderer.makeClockImage(hour: 0, minute: 45, second: nil, descriptor: descriptor))
+        let quarterPastOnly = Self.darkerPixelCounts(in: quarterPast, than: quarterTo)
+        #expect(quarterPastOnly.right > 10 * max(quarterPastOnly.left, 1))
+    }
+
+    @Test(
+        "two minutes draw two different Clock icons, and the second hand adds to one",
+        .enabled(if: !isContinuousIntegration, "Not seen on GitHub's runners; see isContinuousIntegration")
+    )
+    func rendersDifferentImagesForDifferentMinutes() throws {
+        let descriptor = try #require(IconServicesBridge.makeDescriptor(copying: nil, pointSize: 64, scale: 2))
+
+        let tenPastTen = try #require(LiveIconRenderer.makeClockImage(hour: 10, minute: 8, second: nil, descriptor: descriptor))
+        let twentyToEleven = try #require(LiveIconRenderer.makeClockImage(hour: 10, minute: 38, second: nil, descriptor: descriptor))
+        let tenPastTenWithSeconds = try #require(LiveIconRenderer.makeClockImage(hour: 10, minute: 8, second: 37, descriptor: descriptor))
+
+        #expect(Self.visiblyDifferentByteCount(tenPastTen, twentyToEleven) > 1000)
+        #expect(Self.visiblyDifferentByteCount(tenPastTen, tenPastTenWithSeconds) > 200)
+    }
+
+    @Test("without the plug-in's hands there is no Clock icon to draw; the provider then shows the static icon")
+    func fallsBackToStaticClockIconWithoutHands() async throws {
+        let descriptor = try #require(IconServicesBridge.makeDescriptor(copying: nil, pointSize: 64, scale: 2))
+        let noHands = LiveIconRenderer.ClockHandImages(hour: nil, minute: nil, second: nil)
+        #expect(LiveIconRenderer.makeClockImage(hour: 10, minute: 8, second: nil, descriptor: descriptor, handImages: noHands) == nil)
+
+        let staticImage = UncheckedSendableBox(value: Self.solidImage(gray: 0.5))
+        let provider = SpringboardIconProvider(
+            rendering: SpringboardIconRendering(
+                makeIconImage: { _, _ in staticImage.value },
+                makeCalendarImage: { _, _, _ in nil },
+                makeClockImage: { _, _, _, _ in nil }
+            ),
+            now: { Self.noon(year: 2001, month: 2, day: 3) },
+            currentCalendar: { Self.testCalendar }
+        )
+
+        #expect(provider.icon(forApplicationAt: Self.clockBundleURL, bundleIdentifier: LiveIconRenderer.clockBundleIdentifier, pointSide: 64, scale: 2) == nil)
+        try #require(await Self.nextIcon(from: provider) != nil)
+
+        #expect(provider.icon(forApplicationAt: Self.clockBundleURL, bundleIdentifier: LiveIconRenderer.clockBundleIdentifier, pointSide: 64, scale: 2) === staticImage.value)
+    }
+
+    @Test("the Clock's hands stay drawable once the catalog they came from is gone, on several threads at once")
+    func turnsHandsAfterCatalogIsReleased() throws {
+        for _ in 0..<20 {
+            // Whatever the catalog left to the autorelease pool is released before the hands are drawn, as it is
+            // when the main thread reads them and the render queue draws them.
+            let handImages = autoreleasepool {
+                LiveIconRenderer.ClockHandImages.load(fromAssetCatalogAt: LiveIconRenderer.clockPlugInAssetCatalogURL)
+            }
+            let hands = UncheckedSendableBox(value: [handImages.hour, handImages.minute, handImages.second].compactMap { $0 })
+            try #require(hands.value.count == 3)
+            let turnedCount = Mutex(0)
+            DispatchQueue.concurrentPerform(iterations: 12) { iteration in
+                let hand = hands.value[iteration % hands.value.count]
+                if LiveIconRenderer.turned(hand, clockwiseAngle: CGFloat(iteration) / 2) != nil {
+                    turnedCount.withLock { $0 += 1 }
+                }
+            }
+            #expect(turnedCount.withLock { $0 } == 12)
+        }
+    }
+
+    @Test("the Clock's face follows the language's numbering system where the system has one for it")
+    func picksClockFaceForNumberingSystem() {
+        let base = "com.apple.application-icon.clock.base"
+        #expect(LiveIconRenderer.clockFaceTypeIdentifier(for: Locale(identifier: "en_US")) == base)
+        #expect(LiveIconRenderer.clockFaceTypeIdentifier(for: Locale(identifier: "ar_EG")) == base + ".arab")
+        #expect(LiveIconRenderer.clockFaceTypeIdentifier(for: Locale(identifier: "hi_IN@numbers=deva")) == base + ".deva")
+        // Persian counts in extended Arabic-Indic digits, which no clock face is declared for.
+        #expect(LiveIconRenderer.clockFaceTypeIdentifier(for: Locale(identifier: "fa_IR")) == base)
+    }
+
+    @Test("the Clock's content is its hour and minute, the second when it is shown, and its face")
+    func describesClockContentByMinute() {
+        let english = Locale(identifier: "en_US")
+        let content = LiveIconRenderer.clockContent(hour: 10, minute: 8, second: nil, locale: english)
+
+        #expect(content == LiveIconRenderer.clockContent(hour: 10, minute: 8, second: nil, locale: english))
+        #expect(content != LiveIconRenderer.clockContent(hour: 10, minute: 9, second: nil, locale: english))
+        #expect(content != LiveIconRenderer.clockContent(hour: 22, minute: 8, second: nil, locale: english))
+        #expect(content != LiveIconRenderer.clockContent(hour: 10, minute: 8, second: 37, locale: english))
+        #expect(content != LiveIconRenderer.clockContent(hour: 10, minute: 8, second: nil, locale: Locale(identifier: "ar_EG")))
+    }
+
+    @Test("the clock's timer wakes just after the next minute, or the next second while the second hand shows")
+    func schedulesNextRenderOnMinuteBoundary() async throws {
+        let minuteBoundary = (Date.now.timeIntervalSinceReferenceDate / 60).rounded(.down) * 60
+        let margin = SpringboardLiveIcons.clockTickMargin
+        let elevenSecondsPast = Date(timeIntervalSinceReferenceDate: minuteBoundary + 37.25)
+
+        #expect(abs(SpringboardLiveIcons.delayUntilNextTick(after: elevenSecondsPast, interval: 60) - (22.75 + margin)) < 0.000_1)
+        #expect(abs(SpringboardLiveIcons.delayUntilNextTick(after: elevenSecondsPast, interval: 1) - (0.75 + margin)) < 0.000_1)
+        #expect(abs(SpringboardLiveIcons.delayUntilNextTick(after: Date(timeIntervalSinceReferenceDate: minuteBoundary), interval: 60) - (60 + margin)) < 0.000_1)
+
+        let showsSecondHand = Mutex(false)
+        let minuteLiveIcons = SpringboardLiveIcons(
+            notificationCenter: NotificationCenter(),
+            iconAppearanceNotificationCenter: NotificationCenter(),
+            now: { elevenSecondsPast },
+            showsSecondHand: { showsSecondHand.withLock { $0 } },
+            iconsMayHaveChanged: { _ in }
+        )
+        minuteLiveIcons.start()
+        #expect(abs((minuteLiveIcons.nextClockTickDelay ?? 0) - (22.75 + margin)) < 0.000_1)
+        minuteLiveIcons.stop()
+        showsSecondHand.withLock { $0 = true }
+        minuteLiveIcons.start()
+        #expect(abs((minuteLiveIcons.nextClockTickDelay ?? 0) - (0.75 + margin)) < 0.000_1)
+        minuteLiveIcons.stop()
+
+        // A minute boundary a hundredth of a second away: the timer wakes and tells of it.
+        final class Changes {
+            var changes: [SpringboardLiveIcons.Change] = []
+        }
+        let reported = Changes()
+        let almostAMinute = Date(timeIntervalSinceReferenceDate: minuteBoundary - 0.01)
+        let tickingLiveIcons = SpringboardLiveIcons(
+            notificationCenter: NotificationCenter(),
+            iconAppearanceNotificationCenter: NotificationCenter(),
+            now: { almostAMinute },
+            showsSecondHand: { false },
+            iconsMayHaveChanged: { reported.changes.append($0) }
+        )
+        tickingLiveIcons.start()
+        let deadline = ContinuousClock.now + .seconds(3)
+        while reported.changes.isEmpty, ContinuousClock.now < deadline {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        tickingLiveIcons.stop()
+
+        #expect(reported.changes.first == .time)
+    }
+
+    /// A showing with the Clock on its first page, its icons from a provider that draws each minute in its own
+    /// grey and records what it was asked for.
+    @MainActor
+    private final class ClockShowing {
+        let interface: SpringboardInterface
+        let provider: SpringboardIconProvider
+        let times: TimeSource
+        let notificationCenter = NotificationCenter()
+        let iconAppearanceNotificationCenter = NotificationCenter()
+
+        init(interface: SpringboardInterface, provider: SpringboardIconProvider, times: TimeSource) {
+            self.interface = interface
+            self.provider = provider
+            self.times = times
+        }
+
+        var shownImage: CGImage? {
+            interface.mainPages.itemLayers.first?.imageLayer.contents.map { $0 as! CGImage }
+        }
+    }
+
+    private static func makeClockShowing(at date: Date) async throws -> ClockShowing {
+        let times = TimeSource(date: date)
+        let imagesByMinute = UncheckedSendableBox(value: (0..<60).map { solidImage(gray: CGFloat($0) / 60) })
+        let provider = SpringboardIconProvider(
+            rendering: SpringboardIconRendering(
+                makeIconImage: { _, _ in nil },
+                makeCalendarImage: { _, _, _ in nil },
+                makeClockImage: { hour, minute, second, _ in
+                    times.renderedTimes.withLock { $0.append(second.map { "\(hour):\(minute):\($0)" } ?? "\(hour):\(minute)") }
+                    return imagesByMinute.value[minute]
+                }
+            ),
+            now: { times.currentDate.withLock { $0 } },
+            currentCalendar: { testCalendar }
+        )
+        let layout = LaunchpadLayout(pages: [
+            LaunchpadPage(identifier: LaunchpadItemIdentifier(rowIdentifier: 1), items: [.application(clockApplication)]),
+        ])
+        let interface = makeInterface(showing: layout, iconProvider: provider)
+        try #require(await nextIcon(from: provider, handingOnTo: interface) != nil)
+        return ClockShowing(interface: interface, provider: provider, times: times)
+    }
+
+    /// The time a clock showing's provider reads, and what it has drawn.
+    private final class TimeSource: Sendable {
+        let currentDate: Mutex<Date>
+        let renderedTimes = Mutex<[String]>([])
+
+        init(date: Date) {
+            currentDate = Mutex(date)
+        }
+    }
+
+    private static func time(hour: Int, minute: Int, second: Int = 0) -> Date {
+        testCalendar.date(from: DateComponents(year: 2001, month: 2, day: 3, hour: hour, minute: minute, second: second))!
+    }
+
+    @Test("while the springboard shows, a clock set, a time zone or language changed, or a new icon appearance redraws the Clock")
+    func rerendersOnClockTimeZoneLocaleAndAppearanceChange() async throws {
+        let showing = try await Self.makeClockShowing(at: Self.time(hour: 10, minute: 8))
+        let disabledPreferences = try #require(UserDefaults(suiteName: "com.MxIris.LaunchpadAwakener.tests.\(UUID())"))
+        showing.interface.startLiveIcons(
+            notificationCenter: showing.notificationCenter,
+            iconAppearanceNotificationCenter: showing.iconAppearanceNotificationCenter,
+            clockPreferences: disabledPreferences
+        )
+        #expect(showing.times.renderedTimes.withLock { $0 } == ["10:8"])
+
+        for (minute, notificationName) in [
+            (9, Notification.Name.NSSystemClockDidChange),
+            (10, .NSSystemTimeZoneDidChange),
+            (11, NSLocale.currentLocaleDidChangeNotification),
+        ] {
+            showing.times.currentDate.withLock { $0 = Self.time(hour: 10, minute: minute) }
+            let imageBefore = showing.shownImage
+            showing.notificationCenter.post(name: notificationName, object: nil)
+            // The minute before stands in until the new one is ready.
+            #expect(showing.shownImage === imageBefore)
+            try #require(await Self.nextIcon(from: showing.provider, handingOnTo: showing.interface) != nil)
+            #expect(showing.shownImage !== imageBefore)
+        }
+
+        // A new icon appearance redraws the same minute: the icon looks different, not the time.
+        showing.iconAppearanceNotificationCenter.post(name: SpringboardLiveIcons.iconAppearanceChangeNotificationName, object: nil)
+        try #require(await Self.nextIcon(from: showing.provider, handingOnTo: showing.interface) != nil)
+
+        #expect(showing.times.renderedTimes.withLock { $0 } == ["10:8", "10:9", "10:10", "10:11", "10:11"])
+        showing.interface.tearDown()
+    }
+
+    @Test("tearing the showing down stops the live icons' timers and notifications")
+    func stopsTimersOnTearDown() async throws {
+        let showing = try await Self.makeClockShowing(at: Self.time(hour: 10, minute: 8))
+        let disabledPreferences = try #require(UserDefaults(suiteName: "com.MxIris.LaunchpadAwakener.tests.\(UUID())"))
+        showing.interface.startLiveIcons(
+            notificationCenter: showing.notificationCenter,
+            iconAppearanceNotificationCenter: showing.iconAppearanceNotificationCenter,
+            clockPreferences: disabledPreferences
+        )
+        let liveIcons = try #require(showing.interface.liveIcons)
+        #expect(liveIcons.isRunning)
+        #expect(liveIcons.nextClockTickDelay != nil)
+
+        showing.interface.tearDown()
+        showing.times.currentDate.withLock { $0 = Self.time(hour: 10, minute: 9) }
+        showing.notificationCenter.post(name: .NSSystemClockDidChange, object: nil)
+        showing.iconAppearanceNotificationCenter.post(name: SpringboardLiveIcons.iconAppearanceChangeNotificationName, object: nil)
+        try await Task.sleep(for: .milliseconds(200))
+
+        #expect(showing.interface.liveIcons == nil)
+        #expect(!liveIcons.isRunning)
+        #expect(liveIcons.nextClockTickDelay == nil)
+        #expect(showing.times.renderedTimes.withLock { $0 } == ["10:8"])
+    }
+
+    @Test("in macOS 15's style the Clock's plug-in preference turns on the second hand, redrawn each second; never in the iOS style")
+    func readsShowSecondHandPreferenceInDefaultStyle() async throws {
+        let suiteName = "com.MxIris.LaunchpadAwakener.tests.\(UUID())"
+        let preferences = try #require(UserDefaults(suiteName: suiteName))
+        defer { preferences.removePersistentDomain(forName: suiteName) }
+
+        #expect(SpringboardPreferences.clockPreferencesDomain == "com.apple.dock.extra")
+        #expect(!SpringboardPreferences.showsClockSecondHand(style: .launchpad15, in: preferences))
+        preferences.set(true, forKey: "com.apple.clock.docktile.showSecondHand")
+        #expect(SpringboardPreferences.showsClockSecondHand(style: .launchpad15, in: preferences))
+        #expect(!SpringboardPreferences.showsClockSecondHand(style: .ios, in: preferences))
+
+        let showing = try await Self.makeClockShowing(at: Self.time(hour: 10, minute: 8, second: 37))
+        showing.interface.startLiveIcons(
+            notificationCenter: showing.notificationCenter,
+            iconAppearanceNotificationCenter: showing.iconAppearanceNotificationCenter,
+            clockPreferences: preferences
+        )
+        try #require(await Self.nextIcon(from: showing.provider, handingOnTo: showing.interface) != nil)
+
+        #expect(showing.times.renderedTimes.withLock { $0 } == ["10:8", "10:8:37"])
+        #expect((showing.interface.liveIcons?.nextClockTickDelay ?? 60) <= 1 + SpringboardLiveIcons.clockTickMargin)
+        showing.interface.tearDown()
     }
 }

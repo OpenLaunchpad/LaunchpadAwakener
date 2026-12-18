@@ -6,7 +6,7 @@ import LaunchpadAwakenerPrivateInterfaces
 import QuartzCore
 import Testing
 
-/// The private classes of IconServices and QuartzCore the springboard calls directly, as
+/// The private classes of IconServices, CoreUI, SkyLight and QuartzCore the springboard calls directly, as
 /// `LaunchpadAwakenerPrivateInterfaces` declares them. Nothing checks those declarations at run time, so these
 /// call them on the machine the tests run on: one that no longer matches the system fails here, or
 /// crashes the test process, instead of the Dock.
@@ -36,6 +36,64 @@ struct SystemPrivateInterfaceTests {
         let icon = try #require(ISIcon(date: Date(timeIntervalSinceReferenceDate: 34_000_000), calendar: Calendar(identifier: .gregorian), format: 0))
 
         #expect(NSStringFromClass(type(of: icon)) == "CUIKIcon")
+    }
+
+    /// CoreUI's asset catalog reader, which the Clock's hands come out of: the Clock's Dock tile plug-in keeps
+    /// them in its `Assets.car`, 1024 pixels square.
+    @Test func readsAnImageOutOfAnAssetCatalog() throws {
+        let catalog = try CUICatalog(url: LiveIconRenderer.clockPlugInAssetCatalogURL)
+        let namedImage = try #require(catalog.image(withName: "HourHand", scaleFactor: 1))
+        let image = try #require(namedImage.image)
+
+        #expect(image.width == 1024)
+        #expect(image.height == 1024)
+        #expect(catalog.image(withName: "NoSuchImageInTheCatalog", scaleFactor: 1) == nil)
+        // The second hand has a light and a dark rendition; the hour hand only one, for no appearance in particular.
+        let lightSecondHand = try #require(catalog.image(withName: "Secondhand", scaleFactor: 1, appearanceName: "NSAppearanceNameAqua")?.image)
+        #expect(lightSecondHand.width == 1024)
+        #expect(catalog.image(withName: "HourHand", scaleFactor: 1, appearanceName: "NSAppearanceNameAqua") == nil)
+    }
+
+    /// The layered icon the Clock's plug-in composes: an image in a layer element, set up as the plug-in sets its
+    /// hands, in a layer group over the clock face's type. ``LiveIconRendererTests`` looks at what it draws.
+    @Test func composesALayeredIcon() throws {
+        let context = try #require(CGContext(
+            data: nil,
+            width: 8,
+            height: 8,
+            bitsPerComponent: 8,
+            bytesPerRow: 0,
+            space: CGColorSpace(name: CGColorSpace.sRGB)!,
+            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+        ))
+        let cgImage = try #require(context.makeImage())
+        let image = IFImage(cgImage: cgImage, scale: 2)
+        let element = ISIconLayerElement(images: [image])
+        element.setOpacity(0.95)
+        element.setOpacity(1, forAppearance: 1)
+        element.setFillColor(IFColor.white, forAppearance: 1)
+        element.setHasEffects(true)
+        let group = ISIconLayerGroup()
+        group.setOpacity(1)
+        group.setHasOverlappingChildSpecularsCombined(false)
+        group.setHasSpecular(false)
+        group.setShadow(0.125)
+        group.setShadowStyle(1)
+        group.setLayers([element])
+
+        let icon = try #require(ISIcon(typeIdentifier: "com.apple.application-icon.clock.base", layerGroups: [group]))
+
+        #expect(NSStringFromClass(type(of: icon)) == "ISLayeredIcon")
+    }
+
+    /// SkyLight's own notification centre, where it tells every process with a window server connection that the
+    /// icon appearance has changed — the notification AppKit turns into
+    /// `NSWorkspaceIconAppearanceConfigurationDidChangeNotification`.
+    @Test func reachesSkyLightsCoordinatedNotificationCenter() {
+        let center = SLSCoordinatedLocalNotificationCenter()
+
+        #expect(center === SLSCoordinatedLocalNotificationCenter())
+        #expect(Notification.Name.slsCoordinatedIconAppearanceConfigurationChangeNotificationName.rawValue == "kSLSCoordinatedIconAppearanceConfigurationChangeNotificationName")
     }
 
     @Test func makesTheDesktopFilters() throws {

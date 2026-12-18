@@ -269,9 +269,23 @@ hook 装好后，payload 在主队列上对 Dock 现有的实例调一次 `_send
 
 `SpringboardIconProvider` 认出日历的 bundle ID（`com.apple.iCal`，不分大小写）时，缓存键里多一项「显示的内容」：日期在当前日历里的年月日，加上日历种类、时区与语言（`LiveIconRenderer.calendarContent(for:calendar:)`）。同一天里的请求都命中缓存；换了天、时区或语言，键变了就重画。重画期间先拿前一天的图顶着，不退回 15 缓存的旧图，新图出来后经 `iconDidBecomeAvailable` 换上，旧的那张从缓存里删掉。CalendarUIKit 画不出时退回 App 自己的静态图标，并留一条 `No live icon for … the static icon stands in`；这一天之内不再重试，换天后再试。
 
-刷新由 `SpringboardLiveIcons`（`SpringboardCore/Interface/`）负责，归界面所有：`SpringboardController.show` 建好界面后调 `startLiveIcons()`，`tearDown()` 里停掉，界面不显示时什么也不跑。它听 Foundation 在默认通知中心上发的四种变化——`NSCalendarDayChanged`、`NSSystemClockDidChange`、`NSSystemTimeZoneDidChange` 与 `NSLocale.currentLocaleDidChangeNotification`——另外按墙上时钟在下一个午夜后 1 秒醒一次（`DispatchSourceTimer` 的 `wallDeadline`，睡眠期间也算时间），醒来或收到通知都重排下一次。每次都只是让界面把显示日历的图标（以及第一页缩略图里有日历的文件夹）重放一遍；内容没变时直接命中缓存，不会多画。SpringboardCore 不链接 AppKit，所以不用 `NSWorkspace` 的通知。时钟（第 7 步）会用同一个渲染器与同一个 `SpringboardLiveIcons`，往里加整分的定时器。
+**时钟的实时图标：照时钟的 Dock 图标插件拼出带指针的图，缓存按「几点几分」分，每个整分重画。** 26 与 27 的时钟插件（`Clock.app/Contents/PlugIns/ClockDockTile.docktileplugin`）不画位图，而是拼一个分层图标：从插件自己的 `Assets.car` 取 `HourHand`、`MinuteHand`（1024 像素见方、黑色、指向 12 点、以图片中心为轴）与 `Secondhand`，把整张图顺时针转到时刻的角度，用 `IFImage`（倍率 2）包进 `ISIconLayerElement`（不透明度 0.95；外观 1、2 下不透明度 1、填白），每根指针一个 `ISIconLayerGroup`（阴影 0.125、样式 1、不要高光），按时、分、秒的顺序交给 `-[ISIcon initWithTypeIdentifier:layerGroups:]`，类型是表盘 `com.apple.application-icon.clock.base`，当前语言用阿拉伯–印度数字或天城文数字时换成 `….arab`、`….deva`（插件经 `IntlUtility` 取数字系统、再看这个类型有没有声明；复刻经 `Locale.numberingSystem` 取，同样只在 `UTType` 有声明时才换）。复刻照这个做法在本进程拼（`LiveIconRenderer.makeClockImage(hour:minute:second:descriptor:)`），描述符与其他图标同一个，所以六种图标样式都跟着变，透明与着色样式出来的同样是给合成滤镜用的底图。角度：时针 (时 mod 12)·π/6 + 分·π/360，分针 分·π/30 + 秒·π/1800（不显示秒针时秒取 0），秒针 秒·π/30。
 
-开发构建的离屏自检在后台按当前样式画一次今天的日历，写一行 `Self-check: calendar icon for 2026-12-18, 256×256 pixels in N ms`；画不出时是 `Self-check: no calendar icon for …`。
+SpringboardCore 不链接 AppKit，指针图不经 `NSBundle imageForResource:`，而是用 CoreUI 的 `CUICatalog` 直接读插件的 `Assets.car`：时针与分针只有一份，用 `imageWithName:scaleFactor:` 取；秒针分浅色、深色两份，不指定外观时拿到的是一张灰色的，所以用 `imageWithName:scaleFactor:appearanceName:` 取浅色（橙色）那份，深色与着色外观下 IconServices 本来就把指针填成白色。**CoreUI 给的图在第一次画时才解码，靠的是目录里的 rendition；目录一释放再画就抛 `unknown pixel format 0 rendition '(null)'`**——27.2.1 的独立版里第一次自检就因此崩过，开发机 27.2 上的单元测试怎么也复现不出来。所以读出来后趁目录还在立刻画进自己的位图，之后只用这份拷贝（`ClockHandImages.load(fromAssetCatalogAt:)`，整个进程只读一次）。插件的 `Assets.car` 在 26.6.2 上也是这几个名字。取不到时针或分针就画不出，退回 App 的静态图标（同样留一条 `No live icon for …`），下一分钟再试；只缺秒针时不画秒针。
+
+插件有两处毛病，复刻没有照抄：一是秒针那一支取的是分针的图与角度（`-[ClockDockTile rotateClockHands]` 里 `showSecondHand` 打开时加进去的第三组是分针），复刻用秒针的图与秒针的角度；二是图标外观变了它只在下一分钟才重画，复刻立刻重画（见下）。
+
+这些私有接口（`ISIconLayerElement` 的 `initWithImages:` 与四个 setter、`ISIconLayerGroup` 的六个 setter、`ISIcon` 的 `initWithTypeIdentifier:layerGroups:`（实际在类簇的 `ISIconFactory` 上）、`IFImage initWithCGImage:scale:`、`+[IFColor white]`、`CUICatalog` 的 `initWithURL:error:` 与两个取图方法、`CUINamedImage image`）都声明在私有接口头文件里，编码在 26.6.2 虚拟机与 27.2.1 MacBook 上用 `osascript -l JavaScript` 读出、与开发机一致，`SystemPrivateInterfaceTests` 各实际调了一次。SpringboardCore 因此还链接了 IconFoundation、CoreUI 与 SkyLight。
+
+`SpringboardIconProvider` 认出时钟的 bundle ID（`com.apple.clock`，不分大小写）时，缓存键的「显示的内容」是时、分（显示秒针时加上秒）与表盘的类型（`LiveIconRenderer.clockContent(hour:minute:second:locale:)`），时刻取自当前日历与时区。和日历一样，新的一分钟先拿上一分钟的图顶着，新图出来再换上、旧图删掉。整张重画在开发机上 128 点 @2x 约 35 毫秒（首次 110 毫秒），MacBook 上 120 点 @2x 约 31 毫秒，都在渲染队列上。
+
+**秒针只在 15 样式、且插件的偏好打开时画。** 插件每次重画前用 `+[NSUserDefaults standardUserDefaults]` 读 `com.apple.clock.docktile.showSecondHand`，打开时每秒重画、多画一根秒针，默认没有这个键。26 与 27 的 Dock 把苹果自己的插件放进 `Dock.app` 里的 XPC 服务 `com.apple.dock.extra` 加载（第三方插件进 `com.apple.dock.external.extra.*`），这个服务没有另设偏好域，标准偏好就是 `com.apple.dock.extra` 域（加全局域）；15 则把插件加载进 Dock 本身，读的是 `com.apple.dock`。这是读二进制得出的，没有实际改这个键看插件的反应。复刻照 26、27 读 `com.apple.dock.extra`（`SpringboardPreferences.showsClockSecondHand(style:in:)`），用 `defaults write com.apple.dock.extra com.apple.clock.docktile.showSecondHand -bool YES` 打开。iOS 风格不读它、不往图标里画秒针：那里的秒针要连续扫动，每秒整张重画撑不起来。
+
+刷新由 `SpringboardLiveIcons`（`SpringboardCore/Interface/`）负责，归界面所有：`SpringboardController.show` 建好界面后调 `startLiveIcons()`，`tearDown()` 里停掉，界面不显示时什么也不跑。它听 Foundation 在默认通知中心上发的四种变化——`NSCalendarDayChanged`、`NSSystemClockDidChange`、`NSSystemTimeZoneDidChange` 与 `NSLocale.currentLocaleDidChangeNotification`（时区变化时先照插件调一次 `NSTimeZone.resetSystemTimeZone()`）——另外按墙上时钟设两个定时器：下一个午夜后 1 秒醒一次，下一个整分（显示秒针时是下一个整秒）后 0.05 秒醒一次（`DispatchSourceTimer` 的 `wallDeadline`，睡眠期间也算时间；整分按参考日期 2001-01-01 起算，现今各时区的偏移都是整分）。醒来或收到通知都重排下一次，秒针开关每次重排时重读。每次都只是让界面把显示实时图标的图标（以及第一页缩略图里有它们的文件夹）重放一遍；内容没变时直接命中缓存，不会多画。
+
+**图标外观变化：听 SkyLight 自己的通知中心，变了就按新样式把所有图标重放一遍。** 插件听的是 AppKit 的 `NSWorkspaceIconAppearanceConfigurationDidChangeNotification`，SpringboardCore 不链接 AppKit。这条通知的源头在 SkyLight：`-[SLSIconAppearanceConfiguration save]` 把外观写进全局偏好后发一条跨进程协调的通知，每个连着窗口服务器的进程在 `_CGSConnectionInitialize` 里登记的处理函数收到后，往 `SLSCoordinatedLocalNotificationCenter()` 这个进程内的通知中心发 `kSLSCoordinatedIconAppearanceConfigurationChangeNotificationName`，AppKit 再从这里转成上面那条。复刻直接听这里（两个宿主都连着窗口服务器；函数与常量在 26.6.2 与 27.2.1 上都导出），收到后等这一轮 run loop 跑完（宿主自己的图标样式可能也是听同一条通知更新的），再让图标提供者重读样式、给实时图标的缓存键加一代（换着色色时样式编号不变，也要重画），然后重放所有图标。没在测试机上实际换过图标外观，这条通路只读二进制和单元测试验证过。
+
+开发构建的离屏自检在后台按当前样式画一次今天的日历和此刻的时钟，写两行 `Self-check: calendar icon for 2026-12-18, 256×256 pixels in N ms` 与 `Self-check: clock icon showing 17:50 over com.apple.application-icon.clock.base, second hand off, 256×256 pixels in N ms`；画不出时是 `Self-check: no calendar icon for …`、`Self-check: no clock icon for … (n of 3 hands in the plug-in)`。
 
 **自动注入的两道保护。** 同一个 Dock 进程的注入与 payload 的暂存都只进行一次（App 启动时的注入与进程监视的注入会同时开始）；从交出 payload 起 Dock 连续 3 次在 15 秒内退出（注入途中就崩的也算），就自动关掉自动注入并说明原因，免得一个加载即崩溃的 payload 让 Dock 循环崩溃。
 
@@ -293,7 +307,7 @@ LaunchpadAwakenerPackage/Sources/LaunchpadAwakenerSpringboardCore/
 │   ├── SystemPasteboard.swift          # HIServices 的 Pasteboard Manager
 │   ├── ApplicationLauncher.swift       # LaunchServices 启动 App
 │   ├── RunningApplicationStatusLabels.swift # 运行中 App 的角标：读 LaunchServices 的 StatusLabel，显示期间每秒重读
-│   └── LiveIconRenderer.swift          # 实时图标：用 CalendarUIKit 画日历当天的图，缓存键里的「显示内容」
+│   └── LiveIconRenderer.swift          # 实时图标：用 CalendarUIKit 画日历当天的图，照时钟插件拼带指针的图，缓存键里的「显示内容」
 ├── Data/                               # 布局库
 │   ├── LaunchpadStore*.swift           # 自己的库：读、追加、编辑、整理
 │   ├── LegacyLaunchpadImporter.swift   # 只读导入 15 的库
@@ -322,8 +336,8 @@ LaunchpadAwakenerPackage/Sources/LaunchpadAwakenerSpringboardCore/
     ├── SpringboardTextEditing.swift    # 改名的文字与选区、按键的读法、字间位置（纯计算）
     ├── SpringboardPageGrid.swift       # 每页一个网格（Dock 里是 ECGridLayer）及其数据源
     ├── SpringboardItemLayer.swift      # 图标、文件夹图标、标题与角标（ECSBItemLayer、ECSBGroupItemLayer、ECSBLabelLayer、statusLayer）
-    ├── SpringboardIconProvider.swift   # 图标：在渲染队列上按当前样式取图并缓存；日历按天缓存，画不出时退回静态图
-    ├── SpringboardLiveIcons.swift      # 界面显示期间在换天、改时间、时区与语言变化时让实时图标重放
+    ├── SpringboardIconProvider.swift   # 图标：在渲染队列上按当前样式取图并缓存；日历按天、时钟按分缓存，画不出时退回静态图
+    ├── SpringboardLiveIcons.swift      # 界面显示期间每个整分（秒）、换天、改时间、时区、语言与图标外观变化时让实时图标重放
     ├── SpringboardControlLayers.swift  # 页码、搜索框与 iOS 风格的搜索胶囊、无结果
     ├── SpringboardMetrics.swift        # 15.5 的主界面几何（纯计算）
     ├── SpringboardFolderMetrics.swift  # 15.5 的文件夹几何（纯计算）
@@ -432,6 +446,7 @@ LaunchpadAwakenerPackage/Sources/LaunchpadAwakenerPayloadCore/
 
 - 15 样式的角标（2026-12-18，只在开发机上，不碰 Dock）：先在 15.5 与 27.2 的 Dock 里读了 `ECSBItemLayer` 放角标、`ECSBGroupLayer` 开合时藏角标、`ECStatusLabelLayer` 定大小、位置与颜色的那几个函数（地址见上文「15 样式的角标」），4 个方法的编码从 26.0 到 27.2 的 17 个 Dock 二进制的 Objective-C 元数据里逐个读出、完全相同。单元测试（`StatusLabelLayerTests`）：64 点图标上一位数的角标落在 (48, 58, 27, 27)，图标上的角标按 `iconFrame` 放、伸出右缘与上缘不超过 1% 与 2%（`placesBadgeAsLaunchpad15Did`）；角标随文字变宽、过长时截断，图片按倍率出图；六种样式与两项辅助功能的胶囊与文字颜色，以及离屏 `CARenderer` 画出的红色胶囊与白字（`replicaMatchesDockColorsForEachIconStyle`）；文件夹显示所有页的纯数字之和，降到 0 时角标移除（`showsFolderSumOnFolderIcon`）；文件夹开合时第一页的角标藏起、打开完成后回来、合上时立刻藏起（`hidesBadgeDuringFolderThumbnailAnimation`）；角标在 `jitterLayer` 上、图片组之上之外，抖动时还在（`keepsBadgeOutOfImageGroupBlending`）；经控制器显示时启动来源、收起时停掉，更新只到点名的 App 与装着它们的文件夹，被新界面接管的来源不被旧界面停掉。`DockSignatureTests` 记下 4 个方法的编码，并核对它们不在启动前的整批清单里。没有在 Dock 里跑过，信息的「250」与 Dock 栏的角标是否同色同字要在测试 MacBook 上看。
 - 日历的实时图标（2026-12-18，只在开发机上，不碰 Dock）：`initWithDate:calendar:format:` 的编码在 MacBook 27.2.1、26.6.2 虚拟机与开发机上都是 `@40@0:8@16@24q32`。单元测试（`LiveIconRendererTests`）：同一天画两次只差渲染噪声（几十个字节差 2 以内），与 App 自己的静态图标、与第二天的图都差上万个字节（`rendersCalendarForGivenDate`、`rendersDifferentImagesForDifferentDays`，这两条在 GitHub Actions 上跳过）；显示期间发 `NSCalendarDayChanged` 后图标先由前一天的图顶着、再换成新一天的，`tearDown()` 之后再发不再画（`rerendersAfterDayChangeWhileShown`）；CalendarUIKit 画不出时显示静态图标（`fallsBackToStaticIconWhenRenderingFails`）。`SystemPrivateInterfaceTests` 实际建了一个 `CUIKIcon`。CalendarUIKit 给出的图最小 256 像素见方，64 点 @2x 的请求也是这个尺寸，与静态图标相同。
+- 时钟的实时图标（2026-12-18，开发机加测试 MacBook 上的独立版离屏自检，不碰 Dock）：新加的私有接口在 MacBook 27.2.1、26.6.2 虚拟机与开发机上编码一致，26.6.2 的时钟插件里也是 `HourHand`、`MinuteHand`、`Secondhand`。单元测试（`LiveIconRendererTests`）：10:08 画两次一样、与没有指针的表盘差上万个字节，3 点的时针与一刻的分针落在右半边（`composesHourAndMinuteHandsIntoClockFace`），10:08 与 10:38、有无秒针都画得不同（`rendersDifferentImagesForDifferentMinutes`，这两条在 GitHub Actions 上跳过）；没有指针图时画不出、提供者退回静态图标；整分与整秒的延迟、一个 0.01 秒后到来的整分真的叫醒定时器（`schedulesNextRenderOnMinuteBoundary`）；显示期间改时间、时区、语言各重画一次新的一分钟，外观变化重画同一分钟（`rerendersOnClockTimeZoneLocaleAndAppearanceChange`）；`tearDown()` 后定时器与通知都停（`stopsTimersOnTearDown`）；15 样式下偏好打开时按秒出图、定时器 1 秒内醒，iOS 风格下不读（`readsShowSecondHandPreferenceInDefaultStyle`）。六种样式里四种的预览图与小实验拼出的对照一致。MacBook 上独立版自检第一次在画指针时崩溃（见上文 CoreUI 那段），改为读出即拷贝后两次自检都是 `clock icon showing 17:50 … 256×256 pixels in 31 ms`，预取 209 个图标 0 个失败。没在 Dock 里跑过，换图标外观的通知与秒针偏好也没在测试机上实际触发过。
 
 ## 已知降级
 

@@ -174,8 +174,9 @@ final class SpringboardInterface {
     private(set) var badgeLabels = BadgeLabelStore()
     /// Where the icons come from: the shared provider, replaced in tests.
     let iconProvider: SpringboardIconProvider
-    /// Keeps the live icons up to date while this showing is on screen; see ``startLiveIcons(notificationCenter:)``.
-    private var liveIcons: SpringboardLiveIcons?
+    /// Keeps the live icons up to date while this showing is on screen; see
+    /// ``startLiveIcons(notificationCenter:iconAppearanceNotificationCenter:clockPreferences:)``.
+    private(set) var liveIcons: SpringboardLiveIcons?
 
     /// The pages in front: the open folder's, or the main ones. Jiggle mode is theirs, as 15's
     /// `-[ECSBPager setDeleting:]` gave it to the shown folder rather than the main pages.
@@ -540,20 +541,44 @@ final class SpringboardInterface {
 
     // MARK: - Live icons
 
-    /// Keeps the live icons — the Calendar's day — up to date while this showing is on screen: whenever the day,
-    /// the clock, the time zone or the language changes, they are asked for again, and whatever has changed is
-    /// rendered anew. ``tearDown()`` stops it.
-    func startLiveIcons(notificationCenter: NotificationCenter = .default) {
+    /// Keeps the live icons — the Calendar's day, the Clock's time — up to date while this showing is on screen:
+    /// each minute (each second while the Clock's second hand shows), and whenever the day, the clock, the time
+    /// zone or the language changes, they are asked for again, and whatever has changed is rendered anew. A new icon
+    /// appearance redraws every icon in it. ``tearDown()`` stops it.
+    ///
+    /// - Parameter clockPreferences: Where the Clock's second-hand preference is read, in macOS 15's style only.
+    func startLiveIcons(
+        notificationCenter: NotificationCenter = .default,
+        iconAppearanceNotificationCenter: NotificationCenter = SpringboardLiveIcons.systemIconAppearanceNotificationCenter,
+        clockPreferences: UserDefaults? = SpringboardPreferences.clockPreferences
+    ) {
         liveIcons?.stop()
-        let newLiveIcons = SpringboardLiveIcons(notificationCenter: notificationCenter) { [weak self] in
-            self?.refreshLiveIcons()
+        let style = style
+        let showsSecondHand = {
+            clockPreferences.map { SpringboardPreferences.showsClockSecondHand(style: style, in: $0) } ?? false
+        }
+        let newLiveIcons = SpringboardLiveIcons(
+            notificationCenter: notificationCenter,
+            iconAppearanceNotificationCenter: iconAppearanceNotificationCenter,
+            showsSecondHand: showsSecondHand
+        ) { [weak self] change in
+            self?.refreshLiveIcons(after: change, showsSecondHand: showsSecondHand())
         }
         liveIcons = newLiveIcons
         newLiveIcons.start()
+        // The icons put so far may not show the second hand the preference asks for.
+        refreshLiveIcons(after: .time, showsSecondHand: showsSecondHand())
     }
 
-    private func refreshLiveIcons() {
-        putIcons(inItemsShowing: { LiveIconRenderer.kind(forBundleIdentifier: $0.bundleIdentifier) != nil })
+    private func refreshLiveIcons(after change: SpringboardLiveIcons.Change, showsSecondHand: Bool) {
+        iconProvider.clockShowsSecondHand = showsSecondHand
+        switch change {
+        case .time:
+            putIcons(inItemsShowing: { LiveIconRenderer.kind(forBundleIdentifier: $0.bundleIdentifier) != nil })
+        case .iconAppearance:
+            iconProvider.iconAppearanceDidChange()
+            putIcons(inItemsShowing: { _ in true })
+        }
     }
 
     /// Takes the layout as stored after an edit or a reconciliation. Waits while something is moving; while

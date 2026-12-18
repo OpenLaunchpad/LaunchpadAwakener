@@ -18,6 +18,8 @@ struct SpringboardIconRendering: Sendable {
     var makeIconImage: @Sendable (URL, NSObject) -> CGImage?
     /// The Calendar's icon for the day a date falls on in a calendar, for a descriptor.
     var makeCalendarImage: @Sendable (Date, Calendar, NSObject) -> CGImage?
+    /// The Clock's icon at an hour and minute, with the second hand when a second is given, for a descriptor.
+    var makeClockImage: @Sendable (_ hour: Int, _ minute: Int, _ second: Int?, NSObject) -> CGImage?
 
     static let system = SpringboardIconRendering(
         makeIconImage: { bundleURL, descriptor in
@@ -25,6 +27,9 @@ struct SpringboardIconRendering: Sendable {
         },
         makeCalendarImage: { date, calendar, descriptor in
             LiveIconRenderer.makeCalendarImage(for: date, calendar: calendar, descriptor: descriptor)
+        },
+        makeClockImage: { hour, minute, second, descriptor in
+            LiveIconRenderer.makeClockImage(hour: hour, minute: minute, second: second, descriptor: descriptor)
         }
     )
 }
@@ -36,7 +41,8 @@ struct SpringboardIconRendering: Sendable {
 /// cached stands in for it.
 ///
 /// Live icons (``LiveIconRenderer``) are cached by what they show as well: asked again once the day has
-/// changed, the Calendar's is rendered anew, and the one for the day before stands in until it is ready.
+/// changed, the Calendar's is rendered anew, and the one for the day before stands in until it is ready; the
+/// Clock's likewise each minute, or each second while its second hand shows.
 @Loggable(subsystem: "com.MxIris.LaunchpadAwakener", category: "SpringboardIconProvider")
 @MainActor
 final class SpringboardIconProvider {
@@ -46,7 +52,8 @@ final class SpringboardIconProvider {
         let bundlePath: String
         let pixelSide: Int
         let style: UInt8
-        /// What a live icon shows, such as the Calendar's day; nil for every other icon.
+        /// What a live icon shows, such as the Calendar's day or the Clock's minute, and the icon appearance it was
+        /// drawn in; nil for every other icon.
         let liveContent: String?
 
         /// Whether `other` is the same icon at the same size and style, perhaps showing something else.
@@ -58,6 +65,7 @@ final class SpringboardIconProvider {
     /// What a live icon is rendered for.
     private enum LiveRequest: Sendable {
         case calendar(date: Date, calendar: Calendar)
+        case clock(hour: Int, minute: Int, second: Int?)
     }
 
     private let renderQueue = DispatchQueue(label: "com.MxIris.LaunchpadAwakener.IconRendering", qos: .userInitiated)
@@ -73,6 +81,13 @@ final class SpringboardIconProvider {
     private var currentStyle: UInt8 = 0
     /// The Dock's descriptor for the current style, copied for every icon.
     private var iconDescriptorTemplate: NSObject?
+    /// How many times the icon appearance has changed; live icons are cached by it, so a change redraws them even
+    /// when the style number stays the same, as it does for a new tint.
+    private var iconAppearanceGeneration = 0
+
+    /// Whether the Clock's icon shows the second hand, and so changes each second rather than each minute. Set by
+    /// the showing, which knows its style and reads the preference (``SpringboardPreferences/showsClockSecondHand(style:in:)``).
+    var clockShowsSecondHand = false
 
     /// Called when an icon that was missing becomes available, with the bundle it belongs to.
     var iconDidBecomeAvailable: ((URL) -> Void)?
@@ -104,6 +119,13 @@ final class SpringboardIconProvider {
         badgeAppearance = .current(iconStyle: iconStyle)
     }
 
+    /// The icon appearance has changed while icons show: reads the new style and redraws the live icons the next
+    /// time they are asked for. Other icons are redrawn only when their style number changes.
+    func iconAppearanceDidChange() {
+        iconAppearanceGeneration += 1
+        refreshIconStyle()
+    }
+
     /// The icon, if it is ready; otherwise starts rendering it and returns nil. A live icon showing something
     /// else meanwhile, such as the Calendar's for the day before, is returned until the new one is ready.
     func icon(forApplicationAt bundleURL: URL, bundleIdentifier: String, pointSide: CGFloat, scale: CGFloat) -> CGImage? {
@@ -112,7 +134,7 @@ final class SpringboardIconProvider {
             bundlePath: bundleURL.path,
             pixelSide: Int((pointSide * scale).rounded()),
             style: currentStyle,
-            liveContent: liveRequest.map(Self.content(of:))
+            liveContent: liveRequest.map(content(of:))
         )
         if let image = images[cacheKey] {
             return image
@@ -143,17 +165,23 @@ final class SpringboardIconProvider {
     private func liveRequest(forBundleIdentifier bundleIdentifier: String) -> LiveRequest? {
         switch LiveIconRenderer.kind(forBundleIdentifier: bundleIdentifier) {
         case .calendar:
-            .calendar(date: now(), calendar: currentCalendar())
+            return .calendar(date: now(), calendar: currentCalendar())
+        case .clock:
+            let time = currentCalendar().dateComponents([.hour, .minute, .second], from: now())
+            return .clock(hour: time.hour ?? 0, minute: time.minute ?? 0, second: clockShowsSecondHand ? time.second ?? 0 : nil)
         case nil:
-            nil
+            return nil
         }
     }
 
-    private static func content(of liveRequest: LiveRequest) -> String {
-        switch liveRequest {
+    private func content(of liveRequest: LiveRequest) -> String {
+        let shownContent = switch liveRequest {
         case .calendar(let date, let calendar):
             LiveIconRenderer.calendarContent(for: date, calendar: calendar)
+        case .clock(let hour, let minute, let second):
+            LiveIconRenderer.clockContent(hour: hour, minute: minute, second: second, locale: .current)
         }
+        return "\(shownContent) appearance \(iconAppearanceGeneration)"
     }
 
     private func render(_ cacheKey: CacheKey, bundleURL: URL, liveRequest: LiveRequest?, pointSide: CGFloat, scale: CGFloat) {
@@ -170,6 +198,9 @@ final class SpringboardIconProvider {
             switch liveRequest {
             case .calendar(let date, let calendar):
                 image = rendering.makeCalendarImage(date, calendar, descriptorBox.value)
+                liveIconFailed = image == nil
+            case .clock(let hour, let minute, let second):
+                image = rendering.makeClockImage(hour, minute, second, descriptorBox.value)
                 liveIconFailed = image == nil
             case nil:
                 break
@@ -189,7 +220,7 @@ final class SpringboardIconProvider {
     private func finishRendering(_ cacheKey: CacheKey, bundleURL: URL, image: CGImage?, liveIconFailed: Bool) {
         pendingKeys.remove(cacheKey)
         if liveIconFailed {
-            // The static icon stands in for the rest of the day; the next day tries again.
+            // The static icon stands in until what the icon shows changes: the next day, the next minute.
             #log(.error, "No live icon for \(bundleURL.path, privacy: .public) showing \(cacheKey.liveContent ?? "", privacy: .public); the static icon stands in")
         }
         if let image {

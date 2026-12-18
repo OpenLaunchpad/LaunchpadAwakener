@@ -70,6 +70,7 @@ enum SpringboardSelfCheck {
         }
 
         logCalendarIcon(pointSide: metrics.iconSide, scale: scale)
+        logClockIcon(pointSide: metrics.iconSide, scale: scale, style: interface.style)
 
         // Only the size is logged; the image stays in the Dock.
         let captureStartDate = Date()
@@ -124,6 +125,40 @@ enum SpringboardSelfCheck {
                         #log(.info, "Self-check: calendar icon for \(dayDescription, privacy: .public), \(pixelSize, privacy: .public) pixels in \(renderMilliseconds, privacy: .public) ms")
                     } else {
                         #log(.error, "Self-check: no calendar icon for \(dayDescription, privacy: .public) after \(renderMilliseconds, privacy: .public) ms; the static icon stands in")
+                    }
+                }
+            }
+        }
+    }
+
+    /// Renders the Clock's icon for now in the current icon style, off the main thread, and logs the time it shows,
+    /// its face, whether the second hand shows, its size and how long it took.
+    private static func logClockIcon(pointSide: CGFloat, scale: CGFloat, style: SpringboardStyle) {
+        guard let descriptor = SpringboardIconProvider.shared.makeIconDescriptor(pointSide: pointSide, scale: scale) else {
+            #log(.error, "Self-check: no icon descriptor; no clock icon")
+            return
+        }
+        let descriptorBox = UncheckedSendableBox(value: descriptor)
+        let showsSecondHand = SpringboardPreferences.clockPreferences.map { SpringboardPreferences.showsClockSecondHand(style: style, in: $0) } ?? false
+        let time = Calendar.current.dateComponents([.hour, .minute, .second], from: Date())
+        let hour = time.hour ?? 0
+        let minute = time.minute ?? 0
+        let second = showsSecondHand ? time.second ?? 0 : nil
+        let timeDescription = [hour, minute, second].compactMap { $0 }.map { String(format: "%02d", $0) }.joined(separator: ":")
+        let faceTypeIdentifier = LiveIconRenderer.clockFaceTypeIdentifier(for: .current)
+        let handImages = LiveIconRenderer.ClockHandImages.plugIn
+        let foundHands = [handImages.hour, handImages.minute, handImages.second].count { $0 != nil }
+        DispatchQueue.global(qos: .utility).async {
+            let renderStart = ContinuousClock.now
+            let image = LiveIconRenderer.makeClockImage(hour: hour, minute: minute, second: second, descriptor: descriptorBox.value)
+            let renderMilliseconds = Int((ContinuousClock.now - renderStart) / .milliseconds(1))
+            let pixelSize = image.map { "\($0.width)×\($0.height)" }
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated {
+                    if let pixelSize {
+                        #log(.info, "Self-check: clock icon showing \(timeDescription, privacy: .public) over \(faceTypeIdentifier, privacy: .public), second hand \(showsSecondHand ? "on" : "off", privacy: .public), \(pixelSize, privacy: .public) pixels in \(renderMilliseconds, privacy: .public) ms")
+                    } else {
+                        #log(.error, "Self-check: no clock icon for \(timeDescription, privacy: .public) after \(renderMilliseconds, privacy: .public) ms (\(foundHands, privacy: .public) of 3 hands in the plug-in); the static icon stands in")
                     }
                 }
             }
