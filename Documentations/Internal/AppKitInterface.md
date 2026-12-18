@@ -18,6 +18,7 @@ LaunchpadAwakenerPackage/Sources/
 │   ├── ContentSizedWindowPlacement.swift           # 按内容定高，屏幕可见区域封顶
 │   ├── ApplicationMainMenu.swift                   # SwiftUI 版那套主菜单
 │   ├── ApplicationLaunch.swift                     # 这次是不是登录时启动
+│   ├── LaunchpadStyleSetting.swift                 # 两个 App 设置里的 iOS 风格开关，读写 Dock 的偏好
 │   └── AppKitPlusTraitCheck.swift                  # UIFoundation 丢了 AppKitPlus trait 就编不过
 ├── LaunchpadAwakenerAppUI/                         # 注入版的界面，App target 只链接这一个产物
 │   ├── Application/ApplicationDelegate.swift       # 控制器、两个窗口、菜单栏图标、启动流程
@@ -73,7 +74,7 @@ LaunchpadAwakenerPackage/Sources/
 
 ## 验证
 
-- 单元测试：AppCore 的 `ReadinessPresentationTests`、`StatusLineTests`、`LaunchpadOrganizerViewModelTests`；SharedUI 的 `FormViewTests`（行高、节高、隐藏行与分隔线）、`ContentSizedWindowPlacementTests`、`ApplicationMainMenuTests`、`ApplicationLaunchTests`（用构造的 Apple 事件）；AppUI 的 `OrganizerSidebarDropTests`（在不上屏的窗口里按指针位置驱动侧栏的拖放）与 `OrganizerStatusBarTests`。
+- 单元测试：AppCore 的 `ReadinessPresentationTests`、`StatusLineTests`、`LaunchpadOrganizerViewModelTests`；SharedUI 的 `FormViewTests`（行高、节高、隐藏行与分隔线）、`ContentSizedWindowPlacementTests`、`ApplicationMainMenuTests`、`ApplicationLaunchTests`（用构造的 Apple 事件）、`LaunchpadStyleSettingTests`（用临时的偏好域）；AppUI 的 `OrganizerSidebarDropTests`（在不上屏的窗口里按指针位置驱动侧栏的拖放）与 `OrganizerStatusBarTests`。
 - 构建：`RunScript.sh` 两个 scheme 都编过，daemon 与 payload 仍是 `x86_64 arm64 arm64e`，App 是 `x86_64 arm64`；旧 package 构建器下 UIFoundation 的编译参数带 `-DAppKitPlus`。
 - 测试 MacBook（27.2）上与改写前的截图逐张对照：控制面板、菜单栏菜单、五个主菜单、整理窗口（侧栏、列表、搜索结果、选中文件夹、Arrange 与 Move To 菜单、改名 sheet、解散确认、按分类归类 sheet）、独立版设置窗口与它的 App 菜单。
 - 测试 MacBook 上的交互：开机启动开着时用 `open` 手动打开 App，控制面板弹出（日志「Launched by the user」）；退回开关开、关与横幅的「Turn Back On」；自动再注入开、关；「Restart Dock」后换了 Dock 进程并自动再注入；关掉窗口后 App 变回 UIElement、没有 Dock 图标，再打开时回到前台并弹出控制面板；从菜单栏菜单打开整理窗口；列表改用可重排数据源后的四种拖放（同一文件夹里重排，录屏里看得到行在滑动；拖到文件夹行上放进去；拖到侧栏的页上；从搜索结果拖到侧栏的文件夹上），测前备份布局库，测后还原并在整理窗口里核对过。

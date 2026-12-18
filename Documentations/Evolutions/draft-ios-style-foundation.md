@@ -333,11 +333,11 @@ package struct SpringboardFlyIn {
    - 行为：`readsLaunchpad15StyleWhenKeyIsMissing`；`readsIOSStyleWhenKeyIsIOS`；`treatsUnknownValueAsLaunchpad15`；`readsStyleOncePerShow`
    - 验收：`queued-build swift test --filter SpringboardPreferencesTests` → 退出码 0（只有单元测试；测试用临时的偏好域，不碰开发机的 `com.apple.dock`）
    - 证据：`queued-build swift test --filter SpringboardPreferencesTests` → 退出码 0，`Test run with 7 tests in 1 suite passed`；不带过滤的全量 `swift test` 退出码 0（SpringboardCore 372 个、其余 192 个）
-2. **两个 App 的开关** —— `LaunchpadStyleSetting`、`ControlPanelViewController`、`StandaloneSettings`
+2. **两个 App 的开关**（已完成） —— `LaunchpadStyleSetting`、`ControlPanelViewController`、`StandaloneSettings`
    - 依赖：步骤 1
    - 行为：`writesIOSValueWhenSwitchedOn`；`removesKeyWhenSwitchedOff`；`readsBackValueChangedInTerminal`
    - 验收：单元测试退出码 0；测试 MacBook 上在两个 App 里各切一次，`defaults read com.apple.dock springboard-style` 随之出现与消失；要你看：两行开关的位置与文字
-   - 证据：
+   - 证据：`queued-build swift test --filter LaunchpadStyleSettingTests` → 退出码 0（6 个）；两个 scheme 的 `RunScript.sh --no-launch` 退出码 0，切片校验通过；测试机上的切换与 `defaults read` 并入 C1
 3. **两个宿主共用的玻璃** —— 私有接口头文件、`SpringboardGlassLayer`、`SpringboardGlassLayerTests`、`SystemPrivateInterfaceTests`、`CLAUDE.md`
    - 依赖：无
    - 行为：`buildsBackdropWithGlassFilterAndSignedDistanceFieldShape`；`keepsBackdropAroundShapeWhenShapeMoves`；`animatesShapeAndBackdropInOneTransaction`；`picksParametersByShapeSize`；`picksLightOrDarkParameters`；`fallsBackToBlurWhenGlassCannotBeBuilt`；`rendersUnderScaleTransform`
@@ -387,3 +387,5 @@ C1. **检查点：iOS 风格的地基在两版、两个系统上都能用** —�
 | 2026-12-18 | 测试经 `SpringboardPreferences.style(in:)` 传入临时偏好域，对外的 `style` 照常读宿主的偏好 | 单元测试的宿主读测试进程自己的 `.standard`，不能碰开发机真的 `com.apple.dock` |
 | 2026-12-18 | `springboard-style` 严格等于小写 `ios` 才算 iOS 风格，不是字符串也按 15 | 与「其他或没有时是 15」一致，避免大小写变体被误认 |
 | 2026-12-18 | 「Shown」日志与离屏自检写出这次的样式 | 测试机上不打开界面也能确认开关读到了，第 2、4 步的验收靠它 |
+| 2026-12-18 | 第 2 步验收里测试机上的部分（两个 App 各切一次、`defaults read`）并入检查点 C1 | 一次部署看完所有界面验收，不每步部署一次 |
+| 2026-12-18 | SIP 开着时控制面板多出一节「Launchpad」，只有「iOS style」一行；独立版那一行没有副标题，「下次打开生效」写在悬停提示里 | 提案要求这一行在 SIP 开着时同样显示；独立版的表单其他行都没有副标题 |

@@ -41,6 +41,9 @@ final class ControlPanelViewController: XiblessViewController<XiblessView> {
     /// the update rows.
     private let isInjectionBlockedBySystemIntegrityProtection: Bool
     private let showOrganizer: () -> Void
+    /// Only a preference in the Dock's domain, read by the springboard when it next opens; nothing else in
+    /// the app needs it, so the panel owns it.
+    private let launchpadStyleSetting = LaunchpadStyleSetting()
 
     private let bannerView = ReadinessBannerView()
     private let bannerContainer = XiblessView()
@@ -83,6 +86,8 @@ final class ControlPanelViewController: XiblessViewController<XiblessView> {
     private lazy var killSwitchRow = FormRowView(title: "Open the system's Apps instead", subtitle: "Switches itself off when the Mac restarts.", accessoryView: killSwitchSwitch)
     private let dockAppsIconSwitch = NSSwitch()
     private lazy var dockAppsIconRow = FormRowView(title: "Use the Launchpad icon for Apps", subtitle: "", accessoryView: dockAppsIconSwitch)
+    private let launchpadStyleSwitch = NSSwitch()
+    private lazy var launchpadStyleRow = FormRowView(title: "iOS style", subtitle: "Glass folders and search, iOS animations. Takes effect the next time Launchpad opens.", accessoryView: launchpadStyleSwitch)
     private let dockBuildStatusView = StatusIndicatorView()
     private lazy var dockBuildRow = FormRowView(title: "Dock build", accessoryView: dockBuildStatusView)
     private let organizeButton = ControlPanelViewController.makeButton(title: "Organize…", controlSize: .regular)
@@ -200,6 +205,8 @@ final class ControlPanelViewController: XiblessViewController<XiblessView> {
         launchAtLoginController.refreshStatus()
         textInputAgentController.refreshStatus()
         killSwitchController.refreshStatus()
+        // Also written by `defaults write com.apple.dock springboard-style`.
+        launchpadStyleSetting.refresh()
         if isInjectionBlockedBySystemIntegrityProtection {
             standaloneLaunchpadController.refreshStatus()
         }
@@ -216,19 +223,24 @@ final class ControlPanelViewController: XiblessViewController<XiblessView> {
         restartTextInputButton.toolTip = "Ends the helper. launchd starts this app's copy the next time Launchpad opens."
         killSwitchRow.toolTip = "Every way of opening Apps goes to the system's Apps while this is on. Takes effect at once."
         dockAppsIconRow.toolTip = "The Apps tile in the Dock shows Launchpad's icon while this is on, since that is what opening Apps now shows. This app's own icon carries a gear, so the two stay easy to tell apart. Takes effect at once; the Dock gets its own icon back when this goes off."
+        launchpadStyleRow.toolTip = "Launchpad opens with icons flying in from the edges and a glass search field, as on iPhone and iPad. Applies to this app's Launchpad and to the standalone Launchpad app alike. Off is macOS 15's Launchpad."
         layoutRow.toolTip = "Opens a window listing Launchpad's pages and folders. Changes go to the Dock right away and show the next time Launchpad opens."
         restartDockButton.toolTip = "Only needed after installing a new build: the payload already in the Dock cannot be replaced while it runs. The new Dock is injected right away."
         errorSection.headerTintColor = .systemRed
         errorSection.isHidden = true
 
         // Every other row is about injecting into the Dock, which SIP rules out. Launch at login stays, so
-        // that an app left starting at login from before SIP was turned on can be stopped from here.
+        // that an app left starting at login from before SIP was turned on can be stopped from here; the
+        // iOS style stays because the standalone Launchpad reads the same switch.
         guard !isInjectionBlockedBySystemIntegrityProtection else {
             formView.sections = [
                 FormSectionView(title: "General", symbolName: "gearshape.fill", rows: [
                     launchAtLoginRow,
                     launchAtLoginWarningRow,
                 ] + updateRows),
+                FormSectionView(title: "Launchpad", symbolName: "square.grid.3x3.fill", rows: [
+                    launchpadStyleRow,
+                ]),
                 errorSection,
             ]
             return
@@ -246,6 +258,7 @@ final class ControlPanelViewController: XiblessViewController<XiblessView> {
             FormSectionView(title: "Launchpad", symbolName: "square.grid.3x3.fill", rows: [
                 killSwitchRow,
                 dockAppsIconRow,
+                launchpadStyleRow,
                 dockBuildRow,
                 layoutRow,
             ]),
@@ -307,6 +320,9 @@ final class ControlPanelViewController: XiblessViewController<XiblessView> {
             guard let dockAppsIconController = self?.dockAppsIconController else { return }
             let shouldEnable = toggle?.state == .on
             Task { await dockAppsIconController.setEnabled(shouldEnable) }
+        }
+        launchpadStyleSwitch.box.setAction { [weak self] toggle in
+            self?.launchpadStyleSetting.setIOSStyle(toggle?.state == .on)
         }
         organizeButton.box.setAction { [weak self] _ in
             self?.showOrganizer()
@@ -416,6 +432,10 @@ final class ControlPanelViewController: XiblessViewController<XiblessView> {
             // Only a build whose bundle lost the icon, which is worth seeing rather than hiding the row.
             dockAppsIconSwitch.isEnabled = dockAppsIconController.isAvailable
             dockAppsIconRow.isEnabled = dockAppsIconController.isAvailable
+        }
+
+        observe { [unowned self] in
+            launchpadStyleSwitch.state = launchpadStyleSetting.isIOSStyle ? .on : .off
         }
 
         observe { [weak self] in
