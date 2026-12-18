@@ -3,11 +3,13 @@ import LaunchpadAwakenerPrivateInterfaces
 import LaunchpadAwakenerSpringboardCore
 import OSToolbox
 
-/// The icon style the Dock would draw its tiles in, worked out without the Dock: SkyLight's icon
-/// appearance configuration, turned into an `ISImageDescriptor` by the Dock's own table
-/// (`/Volumes/RE/Dock/27.2/Notes/ECLayerReuse.md` 3.2, 3.3 "way B" and 5.5). SkyLight, IconServices and
-/// IconFoundation export the classes used, so they are declared in `LaunchpadAwakenerPrivateInterfaces`
-/// and called directly.
+/// The icon style the Dock would draw in, worked out without the Dock: SkyLight's icon appearance
+/// configuration, turned into an `ISImageDescriptor` by the Dock's own table
+/// (`/Volumes/RE/Dock/27.2/Notes/ECLayerReuse.md` 3.2, 3.3 "way B" and 5.5). The descriptor is the one
+/// the Dock draws icons with where there is no glass beneath them, its stacks and folder tiles
+/// (`mitigatedIconDescription`, `/Volumes/RE/Dock/27.2/Notes/ClearIconStyle.md`): Launchpad draws no glass
+/// beneath its icons either. SkyLight, IconServices and IconFoundation export the classes used, so they are
+/// declared in `LaunchpadAwakenerPrivateInterfaces` and called directly.
 @Loggable(subsystem: "com.MxIris.LaunchpadAwakener", category: "StandaloneIconStyle")
 @MainActor
 enum StandaloneIconStyle {
@@ -22,12 +24,13 @@ enum StandaloneIconStyle {
         var otherIconTintColor: CGColor?
     }
 
-    /// How a style sets up the descriptor: `appearance`, `appearanceVariant`, and whether it draws a background.
+    /// How a style sets up the descriptor: `appearance` and `appearanceVariant`. It never asks for a
+    /// background: with one, IconServices draws an image that only looks right blended over the glass of a
+    /// Dock tile.
     struct DescriptorSettings: Equatable {
         let style: UInt8
         let appearance: Int
         let appearanceVariant: Int
-        let drawsBackground: Bool
         var isTinted: Bool {
             style == 4 || style == 5
         }
@@ -42,7 +45,9 @@ enum StandaloneIconStyle {
     }
 
     /// `IconAppearanceTheme_ToIconStyle` (27.2 `0x100169F48`) and the descriptor tables at `0x100262A88` and
-    /// `0x100262AB0`: the automatic themes pick light or dark from the appearance.
+    /// `0x100262AB0`, as `IconAppearance_UpdateIconDescriptors_impl` (`0x10016A9AC`) applies them to the
+    /// mitigated descriptor: the automatic themes pick light or dark from the appearance; the clear styles
+    /// draw in variant 3, the tinted ones in variant 2.
     nonisolated static func descriptorSettings(for configuration: Configuration) -> DescriptorSettings {
         let isDark = configuration.appearanceTheme != 0
         let style: UInt8 = switch configuration.iconAppearanceTheme {
@@ -58,12 +63,12 @@ enum StandaloneIconStyle {
         default: 0
         }
         return switch style {
-        case 1: DescriptorSettings(style: 1, appearance: 1, appearanceVariant: 0, drawsBackground: false)
-        case 2: DescriptorSettings(style: 2, appearance: 0, appearanceVariant: 3, drawsBackground: true)
-        case 3: DescriptorSettings(style: 3, appearance: 1, appearanceVariant: 3, drawsBackground: true)
-        case 4: DescriptorSettings(style: 4, appearance: 0, appearanceVariant: 3, drawsBackground: true)
-        case 5: DescriptorSettings(style: 5, appearance: 1, appearanceVariant: 2, drawsBackground: true)
-        default: DescriptorSettings(style: 0, appearance: 0, appearanceVariant: 0, drawsBackground: false)
+        case 1: DescriptorSettings(style: 1, appearance: 1, appearanceVariant: 0)
+        case 2: DescriptorSettings(style: 2, appearance: 0, appearanceVariant: 3)
+        case 3: DescriptorSettings(style: 3, appearance: 1, appearanceVariant: 3)
+        case 4: DescriptorSettings(style: 4, appearance: 0, appearanceVariant: 2)
+        case 5: DescriptorSettings(style: 5, appearance: 1, appearanceVariant: 2)
+        default: DescriptorSettings(style: 0, appearance: 0, appearanceVariant: 0)
         }
     }
 
@@ -108,13 +113,10 @@ enum StandaloneIconStyle {
 
     // MARK: - IconServices
 
-    private static func makeDescriptor(settings: DescriptorSettings, configuration: Configuration) -> NSObject? {
+    static func makeDescriptor(settings: DescriptorSettings, configuration: Configuration) -> NSObject? {
         let descriptor = ISImageDescriptor()
         descriptor.appearance = settings.appearance
         descriptor.appearanceVariant = settings.appearanceVariant
-        if settings.drawsBackground {
-            descriptor.background = 1
-        }
         if settings.isTinted {
             descriptor.tintColor = makeTintColor(configuration: configuration, isDark: settings.appearance == 1)
         }

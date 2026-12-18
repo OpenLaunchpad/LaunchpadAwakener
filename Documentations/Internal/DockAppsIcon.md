@@ -88,7 +88,7 @@ Apps 格子是从 `-[DockBar tiles]` 里按身份筛出来的 —— `DockBarRef
 
 ## 外观跟着 Dock 走，渲染不在 Dock 的线程上
 
-descriptor 直接复制 Dock 自己的（`DockEnvironment.iconAppearance.iconDescriptor`，取自 `DockBar.environment.iconAppearanceMonitor.appearance`），只改尺寸。于是浅色、深色、透明、着色以及用户挑的着色颜色全部跟随，这段代码不需要知道任何一项是什么意思——复刻的 Launchpad 里每个 App 图标也是这么画的（`SpringboardIconProvider`）。
+descriptor 直接复制 Dock 给自己格子用的那个（`DockEnvironment.iconAppearance.tileIconDescriptor`，即 `DockBar.environment.iconAppearanceMonitor.appearance.iconDescription`），只改尺寸。于是浅色、深色、透明、着色以及用户挑的着色颜色全部跟随，这段代码不需要知道任何一项是什么意思。Apps 格子是普通的 Dock 格子，透明与着色样式下 Dock 照样在图下面画玻璃底、给图加混合滤镜，所以要的正是这份「叠在玻璃上」的图。复刻的 Launchpad 里没有玻璃底，用的是另一份 `mitigatedIconDescription`（见[复刻实现说明](LaunchpadReplica.md)「图标与 Dock 栏同一套样式」），两者不能混用。
 
 **IconServices 渲染期间阻塞，而这个 setter 是 Dock 正在绘制时调的。** 所以 hook 里只读缓存：
 

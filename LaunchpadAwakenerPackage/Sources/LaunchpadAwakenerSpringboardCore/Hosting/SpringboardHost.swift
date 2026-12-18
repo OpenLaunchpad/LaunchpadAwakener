@@ -214,9 +214,11 @@ package enum SpringboardDockVisibility: Sendable, Equatable {
     }
 }
 
-/// The icon style the Dock draws its own tiles in (`IconAppearance`).
+/// The icon style the Dock draws in (`IconAppearance`).
 package struct SpringboardIconStyle {
-    /// An `ISImageDescriptor` set up for the style; copied, never changed, for every icon.
+    /// An `ISImageDescriptor` set up for the style, as the Dock's `mitigatedIconDescription` for icons with no
+    /// glass beneath them — never asking for a background; copied, never changed, for every icon. Its images
+    /// are drawn whole, with no compositing filter.
     package let iconDescriptor: NSObject
     /// `IconStyle`: 0 and 1 default, 2 and 3 clear, 4 and 5 tinted — light and dark each.
     package let style: UInt8
@@ -228,16 +230,6 @@ package struct SpringboardIconStyle {
         self.iconDescriptor = iconDescriptor
         self.style = style
         self.tintColor = tintColor
-    }
-
-    /// The compositing filter the Dock gives its tile images in this style
-    /// (`IconStyle_GlassCompositingFilter`, 27.2 `0x10016AC54`).
-    package var glassCompositingFilterName: String? {
-        switch style {
-        case 2, 3, 4: QuartzCorePrivate.stringConstant(named: "kCAFilterClearIconBlendMode")
-        case 5: QuartzCorePrivate.stringConstant(named: "kCAFilterScreenBlendMode")
-        default: nil
-        }
     }
 }
 

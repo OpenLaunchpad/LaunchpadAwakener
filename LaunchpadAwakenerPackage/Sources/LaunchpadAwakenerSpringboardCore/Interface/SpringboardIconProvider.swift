@@ -1,6 +1,7 @@
 import CoreGraphics
 import Foundation
 import ImageIO
+import LaunchpadAwakenerPrivateInterfaces
 import OSToolbox
 
 /// Wraps a value that is only ever touched by one thread at a time but cannot say so to the compiler.
@@ -52,13 +53,15 @@ final class SpringboardIconProvider {
         let bundlePath: String
         let pixelSide: Int
         let style: UInt8
+        /// The tinted styles' tint, which those styles draw icons in; nil in the others.
+        let tint: String?
         /// What a live icon shows, such as the Calendar's day or the Clock's minute, and the icon appearance it was
         /// drawn in; nil for every other icon.
         let liveContent: String?
 
         /// Whether `other` is the same icon at the same size and style, perhaps showing something else.
         func isSameIcon(as other: CacheKey) -> Bool {
-            bundlePath == other.bundlePath && pixelSide == other.pixelSide && style == other.style
+            bundlePath == other.bundlePath && pixelSide == other.pixelSide && style == other.style && tint == other.tint
         }
     }
 
@@ -74,11 +77,17 @@ final class SpringboardIconProvider {
     private let now: () -> Date
     /// The calendar the Calendar's icon is told in; replaced in tests.
     private let currentCalendar: () -> Calendar
+    /// The host's icon style; replaced in tests.
+    private let currentIconStyle: () -> SpringboardIconStyle?
     private var images: [CacheKey: CGImage] = [:]
     private var pendingKeys: Set<CacheKey> = []
     private var prefetchStartDate: Date?
     private var renderFailureCount = 0
     private var currentStyle: UInt8 = 0
+    /// The current tint, as a cache key takes it.
+    private var currentTint: String?
+    /// Whether the host's icon style has been read yet; the first reading is logged whatever it is.
+    private var hasReadIconStyle = false
     /// The Dock's descriptor for the current style, copied for every icon.
     private var iconDescriptorTemplate: NSObject?
     /// How many times the icon appearance has changed; live icons are cached by it, so a change redraws them even
@@ -92,35 +101,41 @@ final class SpringboardIconProvider {
     /// Called when an icon that was missing becomes available, with the bundle it belongs to.
     var iconDidBecomeAvailable: ((URL) -> Void)?
 
-    /// The compositing filter the Dock gives icons in the current style; nil for the default style.
-    private(set) var glassCompositingFilterName: String?
     /// What colours a replica of the Dock's badge in the current style.
     private(set) var badgeAppearance = SpringboardBadgeAppearance.standard
 
     init(
         rendering: SpringboardIconRendering = .system,
         now: @escaping () -> Date = { Date() },
-        currentCalendar: @escaping () -> Calendar = { Calendar.current }
+        currentCalendar: @escaping () -> Calendar = { Calendar.current },
+        currentIconStyle: @escaping () -> SpringboardIconStyle? = { SpringboardHostSystem.host.iconStyle }
     ) {
         self.rendering = rendering
         self.now = now
         self.currentCalendar = currentCalendar
+        self.currentIconStyle = currentIconStyle
     }
 
     /// Reads the host's icon style; call before a batch of requests, such as on every show.
     func refreshIconStyle() {
-        let iconStyle = SpringboardHostSystem.host.iconStyle
-        if let iconStyle, iconStyle.style != currentStyle {
-            #log(.info, "Icon style is now \(iconStyle.style, privacy: .public)")
+        let iconStyle = currentIconStyle()
+        if let iconStyle, iconStyle.style != currentStyle || !hasReadIconStyle {
+            // The descriptor's variant and background say whether icons are drawn whole: a background asks for
+            // an image to blend over a Dock tile's glass, which the springboard does not draw.
+            let descriptor = iconStyle.iconDescriptor as? ISImageDescriptor
+            #log(.info, "Icon style is now \(iconStyle.style, privacy: .public): variant \(descriptor?.appearanceVariant ?? -1, privacy: .public), background \(descriptor.map { Int($0.background) } ?? -1, privacy: .public)\(iconStyle.tintColor == nil ? "" : ", tinted", privacy: .public)")
         }
+        hasReadIconStyle = true
         currentStyle = iconStyle?.style ?? 0
+        currentTint = iconStyle?.tintColor.map { tintColor in
+            "\(tintColor.colorSpace?.name.map { $0 as String } ?? "") \(tintColor.components ?? [])"
+        }
         iconDescriptorTemplate = iconStyle?.iconDescriptor
-        glassCompositingFilterName = iconStyle?.glassCompositingFilterName
         badgeAppearance = .current(iconStyle: iconStyle)
     }
 
     /// The icon appearance has changed while icons show: reads the new style and redraws the live icons the next
-    /// time they are asked for. Other icons are redrawn only when their style number changes.
+    /// time they are asked for. Other icons are redrawn only when their style number or tint changes.
     func iconAppearanceDidChange() {
         iconAppearanceGeneration += 1
         refreshIconStyle()
@@ -134,6 +149,7 @@ final class SpringboardIconProvider {
             bundlePath: bundleURL.path,
             pixelSide: Int((pointSide * scale).rounded()),
             style: currentStyle,
+            tint: currentTint,
             liveContent: liveRequest.map(content(of:))
         )
         if let image = images[cacheKey] {

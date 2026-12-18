@@ -162,21 +162,18 @@ struct CalendarIconCompositionTests {
     /// The six icon styles the Dock draws in: light, dark, clear light and dark, tinted light and dark
     /// (`StandaloneIconStyle.descriptorSettings(for:)`), at `pointSize` and `scale`.
     private static func styleDescriptors(pointSize: CGFloat, scale: CGFloat) throws -> [(name: String, descriptor: ISImageDescriptor)] {
-        let settings: [(name: String, appearance: Int, appearanceVariant: Int, drawsBackground: Bool, isTinted: Bool)] = [
-            ("light", 0, 0, false, false),
-            ("dark", 1, 0, false, false),
-            ("clear light", 0, 3, true, false),
-            ("clear dark", 1, 3, true, false),
-            ("tinted light", 0, 3, true, true),
-            ("tinted dark", 1, 2, true, true),
+        let settings: [(name: String, appearance: Int, appearanceVariant: Int, isTinted: Bool)] = [
+            ("light", 0, 0, false),
+            ("dark", 1, 0, false),
+            ("clear light", 0, 3, false),
+            ("clear dark", 1, 3, false),
+            ("tinted light", 0, 2, true),
+            ("tinted dark", 1, 2, true),
         ]
         return try settings.map { setting in
             let descriptor = try #require(IconServicesBridge.makeDescriptor(copying: nil, pointSize: pointSize, scale: scale) as? ISImageDescriptor)
             descriptor.appearance = setting.appearance
             descriptor.appearanceVariant = setting.appearanceVariant
-            if setting.drawsBackground {
-                descriptor.background = 1
-            }
             if setting.isTinted {
                 descriptor.tintColor = IFColor(systemColor: 7, appearance: setting.appearance, contrast: 0, vibrancy: 0)
             }

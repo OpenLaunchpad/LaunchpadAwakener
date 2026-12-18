@@ -140,7 +140,7 @@ enum DockAppsIconImage {
         // Boxed only to cross the isolation boundary: the descriptor is the Dock's, and the one thing
         // done with it — copying it — happens right here, on the same thread.
         return MainActor.assumeIsolated {
-            UncheckedSendableBox(value: DockEnvironment.iconAppearance?.iconDescriptor)
+            UncheckedSendableBox(value: DockEnvironment.iconAppearance?.tileIconDescriptor)
         }.value
     }
 

@@ -45,21 +45,21 @@ struct StandaloneHostTests {
     // MARK: - Icon style
 
     @Test(
-        "each icon appearance theme sets the descriptor as the Dock's table does",
+        "each icon appearance theme sets the descriptor as the Dock's table does for icons with no glass beneath them",
         arguments: [
-            // (theme, appearance theme, style, appearance, variant, background)
-            (UInt32(1), UInt32(0), UInt8(0), 0, 0, false),
-            (UInt32(0), UInt32(1), UInt8(1), 1, 0, false),
-            (UInt32(3), UInt32(0), UInt8(2), 0, 3, true),
-            (UInt32(5), UInt32(0), UInt8(3), 1, 3, true),
-            (UInt32(6), UInt32(0), UInt8(4), 0, 3, true),
-            (UInt32(8), UInt32(0), UInt8(5), 1, 2, true),
+            // (theme, appearance theme, style, appearance, variant)
+            (UInt32(1), UInt32(0), UInt8(0), 0, 0),
+            (UInt32(0), UInt32(1), UInt8(1), 1, 0),
+            (UInt32(3), UInt32(0), UInt8(2), 0, 3),
+            (UInt32(5), UInt32(0), UInt8(3), 1, 3),
+            (UInt32(6), UInt32(0), UInt8(4), 0, 2),
+            (UInt32(8), UInt32(0), UInt8(5), 1, 2),
         ]
     )
-    func iconStyleTable(theme: UInt32, appearanceTheme: UInt32, style: UInt8, appearance: Int, variant: Int, drawsBackground: Bool) {
+    func iconStyleTable(theme: UInt32, appearanceTheme: UInt32, style: UInt8, appearance: Int, variant: Int) {
         let configuration = StandaloneIconStyle.Configuration(iconAppearanceTheme: theme, appearanceTheme: appearanceTheme, iconTintColorName: 0, otherIconTintColor: nil)
         let settings = StandaloneIconStyle.descriptorSettings(for: configuration)
-        #expect(settings == StandaloneIconStyle.DescriptorSettings(style: style, appearance: appearance, appearanceVariant: variant, drawsBackground: drawsBackground))
+        #expect(settings == StandaloneIconStyle.DescriptorSettings(style: style, appearance: appearance, appearanceVariant: variant))
     }
 
     @Test("only the two tinted styles are tinted")

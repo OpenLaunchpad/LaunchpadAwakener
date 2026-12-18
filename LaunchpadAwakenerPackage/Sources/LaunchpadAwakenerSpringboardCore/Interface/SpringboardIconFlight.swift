@@ -29,7 +29,6 @@ enum SpringboardIconFlight {
         flyingLayer.contents = imageLayer.contents
         flyingLayer.contentsGravity = imageLayer.contentsGravity
         flyingLayer.contentsScale = imageLayer.contentsScale
-        flyingLayer.compositingFilter = imageLayer.compositingFilter
         flyingLayer.frame = frame
         CATransaction.commit()
         return flyingLayer

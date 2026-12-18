@@ -45,7 +45,17 @@ payload 注入 macOS 26.0 到 27.2 的 Dock，接管所有「打开 Apps」的�
 
 唯一的例外是「打开 Launchpad 或 Apps 的启动器」——27 的 `Apps.app` 与独立版 Launchpad（bundle ID 以 `com.MxIris.LaunchpadAwakener.Launchpad` 开头），它们装着也照样从布局里拿掉（`ApplicationExclusionList.isLaunchpadLauncher`）：独立版装进 `/Applications` 时曾被当作新 App 加进注入版的布局。排除名单的其余部分只挡新加入，不拿掉已在布局里的：15 的规则会把名字带 Uninstall 的 App 排除在外，可已经在布局里的（测试机上的 App Cleaner & Uninstaller）照样留着，与此前的行为一致。
 
-**图标与 Dock 栏同一套样式。** 描述符复制自 `DockBar.environment.iconAppearanceMonitor.appearance.iconDescription`，再经 IconServices 的 `-[ISIcon initWithURL:]` 取图（IconServices 导出这些类，在 `LaunchpadAwakenerPrivateInterfaces` 里声明后直接调用）；Dock 自己走的 `_LSBindingCreateWithURL` 是没有任何声明可依的 C 函数，所以没用。图标在后台队列渲染，布局一加载就全部预取（MacBook 上 149 个约 2 秒，之后命中 IconServices 的缓存只要几十毫秒）。
+**图标与 Dock 栏同一套样式。** 描述符复制自 `DockBar.environment.iconAppearanceMonitor.appearance.mitigatedIconDescription`，再经 IconServices 的 `-[ISIcon initWithURL:]` 取图（IconServices 导出这些类，在 `LaunchpadAwakenerPrivateInterfaces` 里声明后直接调用）；Dock 自己走的 `_LSBindingCreateWithURL` 是没有任何声明可依的 C 函数，所以没用。图标在后台队列渲染，布局一加载就全部预取（MacBook 上 149 个约 2 秒，之后命中 IconServices 的缓存只要几十毫秒）。
+
+`IconAppearance` 有两个描述符（`IconAppearance_UpdateIconDescriptors_impl`，27.2 `0x10016A9AC`，26.6.2 `0x1002664D8`），用错了透明样式就画坏，所以单独说一下：
+
+- Dock 栏的格子用 `iconDescription`。透明与着色样式（`IconStyle` 2–5）下它设了 `background = 1`，IconServices 因此给出一张只能叠在系统玻璃上的图，靠 `kCAFilterClearIconBlendMode`（27）或 Screen（26）和格子在图下面画的玻璃混合，单独画出来是黑底、红色图案、一圈蓝边。
+- 堆栈与文件夹格子这些图下面没有玻璃的地方，Dock 用 `mitigatedIconDescription`：从不设 `background`，`appearanceVariant` 按样式 0–5 取 0、0、3、3、2、2，图像层也不加任何滤镜（27.2 `-[DOCKFolderTile iconChanged]` `0x1000A4268`、`ECSizedIconImageCacheRenderObject` 经 `0x10003DFC8`）。IconServices 给出的是自成一体的图。
+- Launchpad 的图标下面同样没有玻璃，所以照后者：App 图标、文件夹缩略图、日历与时钟的实时图标都用 mitigated 描述符，图像层在任何样式下都不设 `compositingFilter`。独立版自己按同一张表建描述符（见[独立版实现说明](StandaloneLaunchpad.md)）。Dock 栏的 Apps 格子仍是 Dock 自己的格子，替换给它的图照旧用 `iconDescription`（见 [Dock 的 Apps 图标](DockAppsIcon.md)）。
+- 角标与秒针要的 tint 从 `iconDescription` 读：Dock 只在着色样式下给它设 tint，而 mitigated 描述符在别的样式下也带着 tint（强调色不是多色时）。
+- 缓存按样式与 tint 分：着色样式下 IconServices 按 tint 出图（variant 2），换了着色颜色要重画，不只是换了样式编号才重画。
+
+逆向细节在 `/Volumes/RE/Dock/27.2/Notes/ClearIconStyle.md`。`mitigatedIconDescription` 和 `iconDescription` 一样经 `@RuntimeObjectProxy` 按对象自己的类核对（编码 `@16@0:8`），对不上时整个图标样式退回默认，不会退回到会画坏的那一个。
 
 **给 Dock 留的高度照 15 从格子大小算，不量 27 的 Dock 栏。** 15 留 `ceilf(tileSize + distanceTop + distanceBottom)`：格子是设定的图标大小加两侧各一个内边距，上下留白按格子大小查一张表（15.5 `0x1000DBB44`），默认大小下是 68 + 1 + 10 = 79 点，与 15.5 虚拟机里量出的网格吻合。27.2 算格子的方法没变（`0x10001149C`），只是玻璃 Dock 换了一张表（`0x100078598`）：格子上方留 5 到 6 点（15 是 0 到 2），整条栏默认 94 点高。最初按栏高留位置，又误以为 15 只留约 59 点（逆向笔记把格子当成了 48 点），结果在 1487×936、1512×982 这类屏幕上图标比 15 小一档。现在经 `-[DockBar desiredTileSize]` 与 `tileSize` 读格子大小，套 15.5 的表算（`SpringboardMetrics.dockThickness(desiredTileSize:tileSize:)`）；Dock 放不下、格子被缩小时，留白按缩小后的格子查表，与 15 相同。代价是界面比 15 更贴近 Dock：27 的栏比 15 高出的约 15 点不再另外留出。
 
@@ -275,7 +285,7 @@ payload 注入 macOS 26.0 到 27.2 的 Dock，接管所有「打开 Apps」的�
 
 **抖动模式抖的是图标里的一层，不是图标本身。** 15 的图标里有一层 `jitterLayer` 装着图片、标题、文件夹的方圆与缩略图，抖动只给它加两段永远循环、叠加（additive）的关键帧动画：绕中心转 ±0.0353 弧度（约 2°），以及在四个各坐标为 0 或 −1 点的位置之间游走，周期 0.25 秒，起始相位随机且是 0.05 秒的整数倍。复刻照搬这一层（`SpringboardItemLayer.jitterLayer`）：图标本身的 position 与 transform 留给排版、拖动、放大和文件夹动画用，要是把抖动加在图标上，这些隐式动画一跑就会盖掉它。两段动画都设了 Core Animation 的私有属性 `frameInterval = 0.05`，让抖动按每秒 20 下一跳一跳地走，这正是 15 那种生硬感的来源，27.2 的 QuartzCore 里它还在。抖动是「这几页」的状态（`SpringboardPagedGrids.isJiggling`），文件夹开着时归文件夹，与 15 的 `-[ECSBPager setDeleting:]` 一致；页面重建时新格子自动带上。被拖的、正被悬停的、长按中的图标用 `isHeldStill` 暂时不抖，与 15 相同。
 
-**图标里的高亮穿过抖动层，和背后的壁纸混合。** 选中项的高亮是灰 232/255 配「变暗」混合（plus-darker，从背后减去 23/255），由 Dock 的 `-[CALayer setMaterialControl:3 appearance:1]` 设上，这个方法在 15.5 与 27.2 里逐字节相同；拖放目标背后的方圆上也有一层「取暗」混合的灰。它们都在抖动层里，效果全靠背后的壁纸。Core Animation 的图层默认成组混合（私有属性 `allowsGroupBlending`），直接子图层的混合只在这一层里面进行，所以 15 把抖动层设成不成组（`-[ECSBItemLayer initWithScaleFactor:layoutRTL:]`，15.5 `0x100060514`）。复刻起初漏了这一项：高亮背后什么也没有，灰色原样画了出来，搜索结果与方向键选中的图标顶着一块不透明的浅灰，白色标题几乎看不见；拖放目标的方圆也成了浅灰。图标图片另放在一个成组混合的容器里，这与 Dock 自己的图标格子一致（`-[DOCKTileLayer init]` 把图片放在单独的 content layer 里），透明与着色样式给图片的混合因此只作用在图片自己身上，不碰壁纸，和改动前一样。离屏的 `CARenderer` 对成组混合的处理与屏幕上相同，单元测试在那里画出图标比对像素。
+**图标里的高亮穿过抖动层，和背后的壁纸混合。** 选中项的高亮是灰 232/255 配「变暗」混合（plus-darker，从背后减去 23/255），由 Dock 的 `-[CALayer setMaterialControl:3 appearance:1]` 设上，这个方法在 15.5 与 27.2 里逐字节相同；拖放目标背后的方圆上也有一层「取暗」混合的灰。它们都在抖动层里，效果全靠背后的壁纸。Core Animation 的图层默认成组混合（私有属性 `allowsGroupBlending`），直接子图层的混合只在这一层里面进行，所以 15 把抖动层设成不成组（`-[ECSBItemLayer initWithScaleFactor:layoutRTL:]`，15.5 `0x100060514`）。复刻起初漏了这一项：高亮背后什么也没有，灰色原样画了出来，搜索结果与方向键选中的图标顶着一块不透明的浅灰，白色标题几乎看不见；拖放目标的方圆也成了浅灰。图标图片另放在一个成组混合的容器里（时钟的秒针也挂在这里）；图片本身不带混合滤镜，见「图标与 Dock 栏同一套样式」。离屏的 `CARenderer` 对成组混合的处理与屏幕上相同，单元测试在那里画出图层比对像素。
 
 **收起时先交还输入，再放退场动画。** 与 15 一样：退场一开始就归还键盘焦点、事件不再拦截，正在退场的窗口另存一份，动画结束后才移出屏幕；此时再打开会先立刻结束旧的那份。点图标启动的放大淡出放在窗口根图层上，不随界面一起淡出。
 
@@ -532,10 +542,11 @@ LaunchpadAwakenerPackage/Sources/LaunchpadAwakenerPayloadCore/
 - 日历图标改为自己拼、不再加载 CalendarUIKit（2026-12-18，只在开发机上）：见上文「日历的实时图标」最后一段的对照测试；之前那条记录里的 `CUIKIcon` 分类声明与 `OnDemandFramework` 已删掉。
 - 时钟的实时图标（2026-12-18，开发机加测试 MacBook 上的独立版离屏自检，不碰 Dock）：新加的私有接口在 MacBook 27.2.1、26.6.2 虚拟机与开发机上编码一致，26.6.2 的时钟插件里也是 `HourHand`、`MinuteHand`、`Secondhand`。单元测试（`LiveIconRendererTests`）：10:08 画两次一样、与没有指针的表盘差上万个字节，3 点的时针与一刻的分针落在右半边（`composesHourAndMinuteHandsIntoClockFace`），10:08 与 10:38、有无秒针都画得不同（`rendersDifferentImagesForDifferentMinutes`，这两条在 GitHub Actions 上跳过）；没有指针图时画不出、提供者退回静态图标；整分与整秒的延迟、一个 0.01 秒后到来的整分真的叫醒定时器（`schedulesNextRenderOnMinuteBoundary`）；显示期间改时间、时区、语言各重画一次新的一分钟，外观变化重画同一分钟（`rerendersOnClockTimeZoneLocaleAndAppearanceChange`）；`tearDown()` 后定时器与通知都停（`stopsTimersOnTearDown`）；15 样式下偏好打开时按秒出图、定时器 1 秒内醒，iOS 风格下不读（`readsShowSecondHandPreferenceInDefaultStyle`）。六种样式里四种的预览图与小实验拼出的对照一致。MacBook 上独立版自检第一次在画指针时崩溃（见上文 CoreUI 那段），改为读出即拷贝后两次自检都是 `clock icon showing 17:50 … 256×256 pixels in 31 ms`，预取 209 个图标 0 个失败。没在 Dock 里跑过，换图标外观的通知与秒针偏好也没在测试机上实际触发过。
 - iOS 风格的角标与秒针（2026-12-18，只在开发机上，不碰 Dock）：单元测试（`SpringboardBadgeLayerTests`）：64 点方块上一位数的角标是 26 × 26、右上各伸出 11 点，长文字加 12 点留白，单个字符用等宽数字；Mac 图标上量的是 824/1024 的圆角方块、尺寸按它与 64 点之比放大，文件夹量磨砂方块（`sizesBadgeAsSpringBoard`）；超过 65 点（随比例放大）从中间截断（`truncatesBadgeTextBeyond65Points`）；六种样式的底色与字色，离屏 `CARenderer` 画出红底白字与白底灰字（`colorsBadgeForEachIconStyle`）；来源报来时弹簧缩放进来、换数字时交叉淡化、清掉时先缩再移除，填格子时不带动画（`popsBadgeInAndOutWithSpring`）；秒针的旋转动画从当前秒起、60 秒一圈、无限重复、线性，指针尺寸照 SpringBoard，界面里只有时钟有，`tearDown()` 后停掉（`sweepsSecondHandContinuously`）；秒针六种样式的颜色与离屏画出的橙色指针（`colorsSecondHandForEachIconStyle`）；15 样式的界面仍是 Dock 的角标、文件夹的和不带分隔符、时钟没有秒针，iOS 样式换成自己的角标、带千分位、有秒针（`switchesAppearanceWhenStyleToggles`）。测试机上开关打开后的样子还没看。
+- 透明图标样式画成红黑色的修复（2026-12-19，开发机加两台测试机的非交互验证，没有切换测试机的图标样式）：原因是复刻拿了 Dock 格子用的 `iconDescription`，却没有画格子下面的玻璃，见上文「图标与 Dock 栏同一套样式」。单元测试：独立版按浅色透明样式建的描述符画计算器，不透明处的平均颜色改前是 (0.229, 0.008, 0.031)，即黑底红图，改后是 (0.617, 0.617, 0.617) 的灰（`clearIconIsDrawnWhole`，在 GitHub Actions 上跳过）；四种透明与着色样式的描述符都不设 `background`、variant 依次是 3、3、2、2（`clearAndTintedStylesDrawNoBackground`）；六种样式下 App 图标的图像层都没有合成滤镜（`applicationIconCarriesNoCompositingFilter`）；着色样式换了 tint 会重画（`newTintRedrawsIcons`）；注入版把 mitigated 描述符交给界面、tint 仍从格子的描述符读（`DockIconAppearanceTests`）；`DockSignatureTests` 记下 `mitigatedIconDescription` 的编码。测试机上：MacBook（27.2.1）注入后 23 个方法签名全部吻合、日志 `Icon style is now 1: variant 0, background 0`、预取 272 个图标 0 个失败、Apps 格子照常出图，独立版自检 209 个 0 个失败；26.6.2 虚拟机只换 payload，同样拿到描述符、99 个 0 个失败，测完换回了原来的 payload。
 
 ## 已知降级
 
-- 透明与着色图标样式下，Dock 在图标背后画的玻璃底没有复刻。透明样式因此显示错误，见下文「已知问题」。
+- 透明与着色图标样式下，图标照 Dock 画堆栈与文件夹格子的样子画，背后没有 Dock 栏格子那块透出背景的玻璃底，看上去和 Dock 栏上的同一个图标不完全一样。照搬格子的玻璃要给每个图标配一块背景采样层，一页几十个、翻页时都在动，没有做。
 - 文本输入辅助进程不可用时（在「登录项」里关掉了它，或它反复退出），搜索与改名没有输入法，退回本地编辑。
 - 文本输入辅助进程只在 27.2 上验证过，macOS 26 上没有试过。
 - 改名的选区色固定为 15 深色外观下的蓝色，不随系统强调色变化。
@@ -556,7 +567,7 @@ LaunchpadAwakenerPackage/Sources/LaunchpadAwakenerPayloadCore/
 - 图标缓存不清旧尺寸：在尺寸不同的几块屏之间来回换 Dock，Dock 进程里就多存几份图标。
 - 新装 App 的蓝点：从 Launchpad 以外启动后，要到下次打开 Launchpad 才消失，并且依赖 Spotlight 记下的使用时间；关掉 Spotlight 索引时只有从 Launchpad 启动才会清掉。测试版 App 的黄点与屏幕使用时间的沙漏标记没有做。
 - macOS 26 上没有玻璃背景：26 的 `DockGlassMaterialLayerController` 用的是 `configureUsingConfiguration:` 与 `rebuildLayersWithEnvironment:`，签名核对不过，`springboard-background` 设成 `glass` 也退回带 15 三个滤镜的模糊。
-- macOS 26 上透明与着色图标的混合没有与 26 的 Dock 对照过：26 没有 `kCAFilterClearIconBlendMode`，复刻按 27 的映射在透明与浅色着色样式下不加滤镜、深色着色用 Screen，而 26 的 `-[DOCKTileLayer init]` 默认给格子图片的是 Screen。
+- 透明与着色样式下的图标在 26 与 27 的测试机上都还没有亲眼看过：修好之后只在开发机上画出、量了颜色，测试机上的图标样式没有切过去。
 - 2026-11-22 复核 15.5 反汇编时查出、没有照做的小差异（多为静态推断，没在 15 上实测，细节在逆向笔记 §1.5、§2.8、§3、§4.6）：改名时点面板空白处，15 不结束改名，复刻会提交；点隐藏搜索框所在的位置，15 不关文件夹而是激活那个看不见的搜索框；文件夹打开途中点标题，15 照样进入改名，复刻不理；主网格缩小后露出的屏幕最边缘一圈，15 按下就关文件夹，复刻也是松开才关；翻进满页后原地松手，15 落在指针下（左缘时是该行第 0 列），复刻落在最后一格。
 - 自搭玻璃的参数只在 26.6.2 与 27.2.1 上读过：26 的其他小版本按 26.6.2 的表，28 及以后按 27 的表，系统改了 `NSGlassEffectView` 的参数也不会跟着变，要照「自搭玻璃：参数从哪来」重新取。
 - 新一代芯片的 Mac 上，27 的 Dock 可能加载另一个切片 `arm64e.x1`（macOS 27 新增的 `CPU_SUBTYPE_ARM64E_X1`）。这不再影响找全局变量——扫描不比对 UUID、也不用按切片记的地址，2026-11-11 起两个切片一视同仁；但手边没有这类 Mac，payload 能否注入这种进程仍未验证过。
@@ -564,10 +575,6 @@ LaunchpadAwakenerPackage/Sources/LaunchpadAwakenerPayloadCore/
 
 ## 已知问题
 
-- **透明图标样式下图标与文件夹缩略图显示成红黑色**（2026-12-18 用户报告，截图是 macOS 15 风格；定在 iOS 式文件夹做完后修）：系统设置里把图标样式改成「透明」后，Launchpad 里的 App 图标与文件夹缩略图都成了黑底红图、边缘一圈蓝色，像是给合成滤镜用的底图被原样画了出来；「着色」样式正常。
-  - 推测的原因：透明样式给图片的 `kCAFilterClearIconBlendMode` 要叠在 Dock 画在图标背后的玻璃底上才对，复刻没画这块底（见「已知降级」第一条）。图片放在成组混合的容器里，滤镜只和组里的内容混合，组里没有底，混合的对象就是空白。着色浅色用的是同一个滤镜却正常，说明它的底图不依赖背后的内容；这一点没有验证。
-  - 文件夹缩略图没有走图片的滤镜，是否同一原因没有查。
-  - 要修，先在测试 MacBook 上把图标样式切到透明复现，再照 Dock 的 `DOCKTileLayer` 看它在格子里画了什么底、给缩略图用什么滤镜。
 - **独立版的日历图标写英文星期**（2026-12-19 检查点里看到，没有修）：系统语言是中文时，注入版的日历写「周六」，独立版写「Sat」。推测是读 CalendarUIKit 字符串表时用的是进程自己的本地化（独立版只带英文），App 名字却用系统语言；要修就按系统首选语言挑字符串表。
 
 ## 自搭玻璃：参数从哪来
