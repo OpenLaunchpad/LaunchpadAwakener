@@ -17,7 +17,7 @@ import QuartzCore
 /// main grid sharp through the panel while it fades out behind it, only washed by the white. Its
 /// "frosting" is the blurred wallpaper behind it.
 @MainActor
-final class SpringboardFolderPanel {
+final class SpringboardFolderPanel: SpringboardOpenFolder {
     static let animationDuration: CFTimeInterval = 0.25
 
     private(set) var folder: LaunchpadFolder
@@ -34,6 +34,9 @@ final class SpringboardFolderPanel {
     private let scale: CGFloat
     /// Set once the panel starts to close, which may be while it is still opening.
     private(set) var isClosing = false
+    /// Set once the panel has been taken away at once; a close it cut short then leaves the folder icon
+    /// alone, which may be under a panel opened since.
+    private var isRemovedAtOnce = false
     /// Whether the folder was made moments before — opened by holding over an application, or by itself
     /// after a quick drop — as 15's `-[ECSBGroup isNewGroup]` was. A drag leaving such a folder one
     /// application dissolves it; any other folder stays until empty.
@@ -58,6 +61,7 @@ final class SpringboardFolderPanel {
         pages = SpringboardPagedGrids(
             metrics: metrics,
             scale: scale,
+            folderStyle: .launchpad15,
             pageStride: folderMetrics.folderFrame.width,
             pageFrame: { folderMetrics.pageFrame(at: $0) }
         )
@@ -140,6 +144,14 @@ final class SpringboardFolderPanel {
     /// `labelEditLayer` was.
     var titleEditingFrame: CGRect {
         titleLayer.frame.insetBy(dx: -SpringboardFolderMetrics.titleEditingOutset, dy: 0)
+    }
+
+    var panelFrame: CGRect {
+        folderMetrics.panelFrame
+    }
+
+    var rowCount: Int {
+        folderMetrics.rowCount
     }
 
     // MARK: - Hit testing, in the folder layer's superlayer
@@ -315,6 +327,11 @@ final class SpringboardFolderPanel {
         CATransaction.setAnimationDuration(Self.animationDuration)
         CATransaction.setCompletionBlock {
             MainActor.assumeIsolated {
+                // Taken away at once meanwhile: the folder icon may be under a panel opened since.
+                guard !self.isRemovedAtOnce else {
+                    completion()
+                    return
+                }
                 CATransaction.begin()
                 CATransaction.setDisableActions(true)
                 self.folderLayer.removeFromSuperlayer()
@@ -349,6 +366,17 @@ final class SpringboardFolderPanel {
         }
         titleLayer.opacity = 0
         pages.pagerControlLayer.opacity = 0
+        springboardLayer.opacity = 1
+        springboardLayer.transform = CATransform3DIdentity
+        CATransaction.commit()
+    }
+
+    /// Takes the panel away at once and brings the main pages back to full size and opacity.
+    func removeAtOnce(springboardLayer: CALayer) {
+        isRemovedAtOnce = true
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        folderLayer.removeFromSuperlayer()
         springboardLayer.opacity = 1
         springboardLayer.transform = CATransform3DIdentity
         CATransaction.commit()
@@ -476,31 +504,94 @@ final class SpringboardFolderPanel {
 /// undo. The text is centred while it fits and scrolls to keep the caret in view once it does not, as a
 /// text field's does, and what is typed shows at once. The selection, the caret and their height follow
 /// 15.5's field as a screenshot of it measures: an opaque blue selection, a 2-point white caret, both as
-/// tall as the font.
+/// tall as the font. The iOS style's editor (``Appearance/ios``) looks like its title instead: Bold 34
+/// from the left, on a translucent backing.
 final class SpringboardTitleEditorLayer: CALayer {
     /// The selection's colour in 15.5's rename field: the selected-text colour of its dark text fields.
     static let selectionColor = CGColor(srgbRed: 63 / 255, green: 99 / 255, blue: 139 / 255, alpha: 1)
     static let caretWidth: CGFloat = 2
 
+    /// How the editor looks, here and in the field the text input helper hosts in it.
+    struct Appearance {
+        let font: CTFont
+        /// From the text area's left edge; otherwise centred while the text fits.
+        let isLeftAligned: Bool
+        /// From the editor's sides to the text area.
+        let horizontalTextInset: CGFloat
+        /// The rounded backing behind the text, or nil for none.
+        let backingColor: CGColor?
+        let backingCornerRadius: CGFloat
+        /// The weight and alignment the hosted field is asked for; nil leaves the helper's field as 15's.
+        let hostedFontWeight: CGFloat?
+        let hostedAlignment: SpringboardHostedTextFieldConfiguration.Alignment?
+
+        /// 15's rename field: Light 28, centred, with nothing behind it; its text area 6 points in.
+        static var launchpad15: Appearance {
+            Appearance(
+                font: SpringboardTypography.folderTitleFont,
+                isLeftAligned: false,
+                horizontalTextInset: SpringboardLabelLayer.textInset + 4,
+                backingColor: nil,
+                backingCornerRadius: 0,
+                hostedFontWeight: nil,
+                hostedAlignment: nil
+            )
+        }
+
+        /// The iOS style's, as iOS's `SBFolderTitleTextField` shows its edit UI: the title's Bold 34 from
+        /// the left, 15 points into a backing as wide as the panel, a translucent white rounded by 14
+        /// (`_setRoundedRectBackgroundCornerRadius:` in `-[SBFolderTitleTextField initWithFrame:]`, iOS
+        /// 27.2 `0x1C4B4D280`; 15 is its iPad text inset). Unlike iOS's it does not shrink a long name; it
+        /// scrolls, as 15's does.
+        static var ios: Appearance {
+            Appearance(
+                font: SpringboardTypography.iOSFolderTitleFont,
+                isLeftAligned: true,
+                horizontalTextInset: SpringboardIOSFolderMetrics.titleLeadingInset,
+                backingColor: CGColor(gray: 1, alpha: 0.2),
+                backingCornerRadius: 14,
+                hostedFontWeight: SpringboardTypography.boldWeight,
+                hostedAlignment: .left
+            )
+        }
+    }
+
+    let appearance: Appearance
+    /// The rounded backing behind the text, when the appearance has one.
+    private(set) var backingLayer: CALayer?
     /// The area the text shows in, which clips it once it scrolls.
     private let clippingLayer = CALayer()
     private let selectionLayer = CALayer()
     let textLayer = SpringboardHostSystem.layerFactory.makeTextLayer(withShadow: true)
     private let caretLayer = CALayer()
     private(set) var editing = SpringboardTextEditing(selectingAllOf: "")
-    private var textLine = SpringboardTextLine(text: "", font: SpringboardTypography.folderTitleFont)
+    private var textLine: SpringboardTextLine
     /// How far the text has scrolled to the left, once it is wider than its area.
     private var scrollOffset: CGFloat = 0
     /// Where the line starts in the clipping layer, as last laid out.
     private var lineStartX: CGFloat = 0
 
-    override init() {
+    override convenience init() {
+        self.init(appearance: .launchpad15)
+    }
+
+    init(appearance: Appearance) {
+        self.appearance = appearance
+        textLine = SpringboardTextLine(text: "", font: appearance.font)
         super.init()
+        if let backingColor = appearance.backingColor {
+            let backingLayer = CALayer()
+            backingLayer.backgroundColor = backingColor
+            backingLayer.cornerRadius = appearance.backingCornerRadius
+            backingLayer.cornerCurve = .continuous
+            addSublayer(backingLayer)
+            self.backingLayer = backingLayer
+        }
         clippingLayer.masksToBounds = true
         selectionLayer.backgroundColor = Self.selectionColor
         selectionLayer.isHidden = true
-        textLayer.font = SpringboardTypography.folderTitleFont
-        textLayer.fontSize = CTFontGetSize(SpringboardTypography.folderTitleFont)
+        textLayer.font = appearance.font
+        textLayer.fontSize = CTFontGetSize(appearance.font)
         textLayer.foregroundColor = CGColor(gray: 1, alpha: 1)
         // Placed by hand, so that the caret and the selection fall exactly between its characters.
         textLayer.alignmentMode = .left
@@ -516,6 +607,9 @@ final class SpringboardTitleEditorLayer: CALayer {
     }
 
     override init(layer: Any) {
+        let editorLayer = layer as? SpringboardTitleEditorLayer
+        appearance = editorLayer?.appearance ?? .launchpad15
+        textLine = editorLayer?.textLine ?? SpringboardTextLine(text: "", font: appearance.font)
         super.init(layer: layer)
     }
 
@@ -528,6 +622,14 @@ final class SpringboardTitleEditorLayer: CALayer {
         textLayer.contentsScale = scale
     }
 
+    /// Where the hosted field goes, in this layer: the whole editor in 15's style, whose field centres the
+    /// text; in the iOS style the text area, a point wider on each side, so that the field's text starts
+    /// where this layer's does, as in the search field.
+    var hostedTextAreaFrame: CGRect {
+        guard appearance.isLeftAligned else { return bounds }
+        return bounds.insetBy(dx: appearance.horizontalTextInset - 1, dy: 0)
+    }
+
     /// The field as the text input helper hosts it, for input methods. While it is set it shows the text,
     /// the caret and the selection instead of this layer.
     var hostedTextLayer: CALayer? {
@@ -537,7 +639,7 @@ final class SpringboardTitleEditorLayer: CALayer {
             CATransaction.setDisableActions(true)
             oldValue?.removeFromSuperlayer()
             if let hostedTextLayer {
-                hostedTextLayer.frame = bounds
+                hostedTextLayer.frame = hostedTextAreaFrame
                 addSublayer(hostedTextLayer)
             }
             clippingLayer.isHidden = hostedTextLayer != nil
@@ -549,8 +651,8 @@ final class SpringboardTitleEditorLayer: CALayer {
     /// then blinks, as after each key in a text field.
     func show(_ newEditing: SpringboardTextEditing) {
         if newEditing.displayText != editing.displayText || newEditing.displayMarkedRange != editing.displayMarkedRange || textLayer.string == nil {
-            textLayer.string = newEditing.displayString(font: SpringboardTypography.folderTitleFont, color: textLayer.foregroundColor)
-            textLine = SpringboardTextLine(text: newEditing.displayText, font: SpringboardTypography.folderTitleFont)
+            textLayer.string = newEditing.displayString(font: appearance.font, color: textLayer.foregroundColor)
+            textLine = SpringboardTextLine(text: newEditing.displayText, font: appearance.font)
         }
         editing = newEditing
         CATransaction.begin()
@@ -578,9 +680,10 @@ final class SpringboardTitleEditorLayer: CALayer {
     /// it fits it is centred, trailing spaces hanging past the middle, as in a centred text field; once it
     /// does not, it scrolls from `scrollOffset` by as little as keeps the caret, `caretX` from the start of
     /// the line, in view.
-    static func linePlacement(lineWidth: CGFloat, trailingWhitespaceWidth: CGFloat, caretX: CGFloat, areaWidth: CGFloat, scrollOffset: CGFloat) -> (lineStartX: CGFloat, scrollOffset: CGFloat) {
+    /// A left-aligned line (`isLeftAligned`) starts at the area's left edge while it fits.
+    static func linePlacement(lineWidth: CGFloat, trailingWhitespaceWidth: CGFloat, caretX: CGFloat, areaWidth: CGFloat, scrollOffset: CGFloat, isLeftAligned: Bool = false) -> (lineStartX: CGFloat, scrollOffset: CGFloat) {
         guard lineWidth + caretWidth > areaWidth else {
-            return (((areaWidth - (lineWidth - trailingWhitespaceWidth)) / 2).rounded(), 0)
+            return (isLeftAligned ? 0 : ((areaWidth - (lineWidth - trailingWhitespaceWidth)) / 2).rounded(), 0)
         }
         let caretInViewOffset = min(max(scrollOffset, caretX + caretWidth - areaWidth), caretX)
         let newScrollOffset = min(max(caretInViewOffset, 0), lineWidth + caretWidth - areaWidth)
@@ -610,17 +713,24 @@ final class SpringboardTitleEditorLayer: CALayer {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         let inset = SpringboardLabelLayer.textInset
-        clippingLayer.frame = bounds.insetBy(dx: inset + 4, dy: inset)
+        // A left-aligned line's caret at its start hangs half its width before the text; the area reaches
+        // that far, so that the caret is not clipped, and the line starts that far into it.
+        let caretOverhang = appearance.isLeftAligned ? Self.caretWidth / 2 : 0
+        clippingLayer.frame = bounds.insetBy(dx: appearance.horizontalTextInset - caretOverhang, dy: inset)
         let caretX = textLine.caretX(atOffset: editing.displayCaretOffset)
         (lineStartX, scrollOffset) = Self.linePlacement(
             lineWidth: textLine.width,
             trailingWhitespaceWidth: textLine.trailingWhitespaceWidth,
             caretX: caretX,
-            areaWidth: clippingLayer.bounds.width,
-            scrollOffset: scrollOffset
+            areaWidth: clippingLayer.bounds.width - caretOverhang,
+            scrollOffset: scrollOffset,
+            isLeftAligned: appearance.isLeftAligned
         )
+        lineStartX += caretOverhang
         // Core Text sets the line from the top of the text layer.
         let lineBottom = clippingLayer.bounds.maxY - textLine.height
+        // The backing reaches as far below the line as above it; the room left for the shadow stays out.
+        backingLayer?.frame = CGRect(x: 0, y: clippingLayer.frame.minY + lineBottom - inset, width: bounds.width, height: bounds.maxY - (clippingLayer.frame.minY + lineBottom - inset))
         textLayer.frame = CGRect(x: lineStartX, y: 0, width: ceil(textLine.width) + Self.caretWidth, height: clippingLayer.bounds.height)
         caretLayer.frame = CGRect(x: lineStartX + caretX - Self.caretWidth / 2, y: lineBottom, width: Self.caretWidth, height: textLine.height)
         let selectionStartX = textLine.caretX(atOffset: editing.displaySelectedRange.lowerBound)

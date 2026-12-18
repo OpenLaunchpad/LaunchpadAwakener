@@ -11,15 +11,19 @@ package final class SpringboardGridSource: NSObject {
     let items: [LaunchpadItem]
     private let metrics: SpringboardMetrics
     private let scale: CGFloat
+    /// How the folders among the items draw their icons, given to each item layer as it is made, so a
+    /// folder builds its plate and thumbnail grid once, in this style.
+    private let folderStyle: SpringboardStyle
     /// The item layers in data order, as the grid last filled them.
     private(set) var itemLayers: [SpringboardItemLayer] = []
     /// Called for each item layer the grid fills, so its icons can be put in.
     var itemLayerWasFilled: ((SpringboardItemLayer) -> Void)?
 
-    init(items: [LaunchpadItem], metrics: SpringboardMetrics, scale: CGFloat) {
+    init(items: [LaunchpadItem], metrics: SpringboardMetrics, scale: CGFloat, folderStyle: SpringboardStyle = .launchpad15) {
         self.items = items
         self.metrics = metrics
         self.scale = scale
+        self.folderStyle = folderStyle
     }
 
     @objc(numberOfItemsForLayer:)
@@ -29,7 +33,9 @@ package final class SpringboardGridSource: NSObject {
 
     @objc(makeLayerForLayer:)
     func makeLayer(forLayer gridLayer: CALayer) -> CALayer {
-        SpringboardItemLayer()
+        let itemLayer = SpringboardItemLayer()
+        itemLayer.folderStyle = folderStyle
+        return itemLayer
     }
 
     @objc(setContentInLayers:withDataRange:forLayer:usingScaleFactor:)
@@ -62,14 +68,25 @@ final class SpringboardPageGrid {
     let columnCount: Int
     let cellSize: CGSize
 
-    /// `rowCount` is the main grid's for pages, fewer for a small open folder.
-    init?(items: [LaunchpadItem], metrics: SpringboardMetrics, rowCount: Int, scale: CGFloat, itemLayerWasFilled: @escaping (SpringboardItemLayer) -> Void) {
-        let source = SpringboardGridSource(items: items, metrics: metrics, scale: scale)
+    /// `rowCount` is the main grid's for pages, fewer for a small open folder. `columnCount` is the main
+    /// grid's unless given, as an iOS-style folder gives 3. `folderStyle` is how the folders on the page
+    /// draw their icons.
+    init?(
+        items: [LaunchpadItem],
+        metrics: SpringboardMetrics,
+        rowCount: Int,
+        columnCount: Int? = nil,
+        scale: CGFloat,
+        folderStyle: SpringboardStyle,
+        itemLayerWasFilled: @escaping (SpringboardItemLayer) -> Void
+    ) {
+        let columnCount = columnCount ?? metrics.input.columnCount
+        let source = SpringboardGridSource(items: items, metrics: metrics, scale: scale, folderStyle: folderStyle)
         source.itemLayerWasFilled = itemLayerWasFilled
         guard let gridLayer = SpringboardHostSystem.layerFactory.makePageGridLayer(
             source: source,
             rowCount: rowCount,
-            columnCount: metrics.input.columnCount,
+            columnCount: columnCount,
             scaleFactor: Float(scale)
         ) else { return nil }
         // `ECGridLayer` keeps its items in a layer inside a clipping one, its only sublayer once made; 15's
@@ -83,7 +100,7 @@ final class SpringboardPageGrid {
         self.gridLayer = gridLayer
         self.source = source
         self.rowCount = rowCount
-        self.columnCount = metrics.input.columnCount
+        self.columnCount = columnCount
         self.cellSize = metrics.cellSize
     }
 

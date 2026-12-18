@@ -497,7 +497,7 @@ struct SpringboardDockDroppingTests {
         // held open by the dragged icon and then left for the Dock in one move leaves behind.
         let fixture = Self.makeFixture(
             dropResult: .trash,
-            position: SpringboardPosition(openFolder: SpringboardPosition.OpenFolder(identifier: Self.folderIdentifier, pageIndex: 0))
+            position: SpringboardPosition(openFolder: SpringboardPosition.OpenFolder(identifier: Self.folderIdentifier, pageIndex: 0, pageStyle: .launchpad15))
         )
         defer { fixture.interface.tearDown() }
         #expect(fixture.interface.folderPanel != nil)

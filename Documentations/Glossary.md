@@ -36,6 +36,12 @@ App 图标右上角那个红色角标的出处。和 Dock 一样分三种，按�
 
 - **主要出现在**：`LaunchpadAwakenerSpringboardCore/Data/BadgeLabels.swift`、`LaunchpadAwakenerSpringboardCore/Hosting/SpringboardHost.swift`、[提案](Evolutions/draft-badges-and-live-icons.md)
 
+### Display page（显示页）
+
+[iOS 风格](#ios-styleios-风格)下打开的文件夹里显示的一页：把文件夹里的 App 按布局库里的顺序（库里各页依次）排成一列，每 9 个切成一页。它只存在于界面上，布局库里文件夹的页（「库里的页」）仍和主网格的一页一样大，所以切换样式、用整理窗口编辑都不改文件夹。在显示页上放下时，界面把「第 p 页第 k 格」换算成这一列的第 9p + k 个，再找到它落在库里哪一页的第几个，交给现有的编辑。说「文件夹的页」时要分清是哪一种：15 的面板显示的就是库里的页。
+
+- **主要出现在**：`LaunchpadAwakenerSpringboardCore/Interface/SpringboardFolderDisplayPages.swift`、[实现说明](Internal/LaunchpadReplica.md)「iOS 风格的文件夹：显示页与库里的页」、[提案](Evolutions/draft-ios-style-folders.md)
+
 ### Dock gap（间隙）
 
 拖着东西停在 Dock 上时，Dock 在自己的图标之间让出的空位：它往图标列表里插一个占位图标（`dummyTile`），每帧按指针挪动，放下时新图标顶替它。拖 App 时只在 App 区出现（访达之后、分隔条之前）。Dock 的 `dummyTileInDock` 标志会误报——指针直接落到某个图标正中时它为真，却没有让出空位——所以复刻松手前在 Dock 的锁内确认占位图标真在图标列表里，才让 Dock 收下 App。

@@ -87,7 +87,8 @@ final class SpringboardInterface {
         }
     }
 
-    private(set) var folderPanel: SpringboardFolderPanel? {
+    /// The open folder's panel: macOS 15's full-width one, or the iOS style's 3 × 3 one.
+    private(set) var folderPanel: (any SpringboardOpenFolder)? {
         didSet { reportFolderOpenness() }
     }
     /// True while a folder opens or closes; input and layout changes wait.
@@ -221,6 +222,7 @@ final class SpringboardInterface {
         mainPages = SpringboardPagedGrids(
             metrics: metrics,
             scale: scale,
+            folderStyle: style,
             pageStride: metrics.springboardFrame.width,
             pageFrame: { metrics.pageFrame(at: $0) }
         )
@@ -283,24 +285,17 @@ final class SpringboardInterface {
         }
         return SpringboardPosition(
             mainPageIndex: mainPageIndex,
-            openFolder: SpringboardPosition.OpenFolder(identifier: folderPanel.folder.identifier, pageIndex: folderPanel.pages.currentPageIndex)
+            openFolder: SpringboardPosition.OpenFolder(identifier: folderPanel.folder.identifier, pageIndex: folderPanel.pages.currentPageIndex, pageStyle: style)
         )
     }
 
     /// Shows the page `position` names and opens its folder over it, all without animation, so that the
     /// entrance plays on whichever is in front.
     private func restore(_ position: SpringboardPosition) {
-        let resolution = position.resolved(in: layout)
+        let resolution = position.resolved(in: layout, style: style)
         showMainPages(pageIndex: resolution.mainPageIndex)
         guard let folder = resolution.folder, let folderItemLayer = folderItemLayer(of: folder) else { return }
-        let restoredFolderPanel = SpringboardFolderPanel(
-            folder: folder,
-            metrics: metrics,
-            scale: scale,
-            pageIndex: resolution.folderPageIndex
-        ) { [weak self] itemLayer in
-            self?.putIcons(in: itemLayer)
-        }
+        let restoredFolderPanel = makeFolderPanel(for: folder, pageIndex: resolution.folderPageIndex)
         folderPanel = restoredFolderPanel
         restoredFolderPanel.showOpen(over: folderItemLayer, springboardLayer: springboardLayer, containerLayer: containerLayer)
     }
@@ -508,12 +503,15 @@ final class SpringboardInterface {
 
     func putIcons(in itemLayer: SpringboardItemLayer) {
         guard let item = itemLayer.item else { return }
+        // Before the thumbnails: the style decides the folder's plate and grid. The grid already made the
+        // item layer in this style; this covers one made elsewhere.
+        itemLayer.folderStyle = style
         switch item {
         case .application(let application):
             itemLayer.setApplicationIcon(icon(for: application, side: metrics.iconSide), compositingFilterName: iconProvider.glassCompositingFilterName)
             putClockSecondHand(in: itemLayer, for: application)
         case .folder(let folder):
-            let thumbnailSide = SpringboardItemLayer.thumbnailSide(forIconSide: metrics.iconSide)
+            let thumbnailSide = SpringboardItemLayer.thumbnailSide(forIconSide: metrics.iconSide, style: style)
             itemLayer.setFolderThumbnails((folder.pages.first?.applications ?? []).map { icon(for: $0, side: thumbnailSide) })
         }
         putBadge(in: itemLayer)
@@ -630,14 +628,9 @@ final class SpringboardInterface {
             // Not stored yet: the drop that makes it is still to come.
             guard !folderPanel.folder.isUnsaved else { return }
             // The folder is gone — emptied or dissolved by the edit.
-            folderPanel.folderLayer.removeFromSuperlayer()
+            folderPanel.removeAtOnce(springboardLayer: springboardLayer)
             folderPanel.pages.tearDown()
             self.folderPanel = nil
-            CATransaction.begin()
-            CATransaction.setDisableActions(true)
-            springboardLayer.opacity = 1
-            springboardLayer.transform = CATransform3DIdentity
-            CATransaction.commit()
             // Nothing will close for the gap to wait for.
             closeMainPagePlaceholderNow()
             return
@@ -808,14 +801,7 @@ final class SpringboardInterface {
     func openFolder(_ folder: LaunchpadFolder, from folderItemLayer: SpringboardItemLayer, isNew: Bool = false, completion: (@MainActor () -> Void)? = nil) {
         guard folderPanel == nil, !isAnimatingFolder else { return }
         select(itemAt: nil)
-        let newFolderPanel = SpringboardFolderPanel(
-            folder: folder,
-            metrics: metrics,
-            scale: scale,
-            isNew: isNew
-        ) { [weak self] itemLayer in
-            self?.putIcons(in: itemLayer)
-        }
+        let newFolderPanel = makeFolderPanel(for: folder, isNew: isNew)
         folderPanel = newFolderPanel
         newFolderPanel.pages.currentPageDidChange = { [weak self] in
             self?.select(itemAt: nil)
@@ -836,6 +822,19 @@ final class SpringboardInterface {
         }
     }
 
+    /// A panel for `folder` in this showing's style.
+    private func makeFolderPanel(for folder: LaunchpadFolder, pageIndex: Int = 0, isNew: Bool = false) -> any SpringboardOpenFolder {
+        let itemLayerWasFilled: (SpringboardItemLayer) -> Void = { [weak self] itemLayer in
+            self?.putIcons(in: itemLayer)
+        }
+        return switch style {
+        case .launchpad15:
+            SpringboardFolderPanel(folder: folder, metrics: metrics, scale: scale, pageIndex: pageIndex, isNew: isNew, itemLayerWasFilled: itemLayerWasFilled)
+        case .ios:
+            SpringboardIOSFolderPanel(folder: folder, metrics: metrics, scale: scale, pageIndex: pageIndex, isNew: isNew, itemLayerWasFilled: itemLayerWasFilled)
+        }
+    }
+
     /// Closes the open folder; one still opening turns back from where it is, as 15's did
     /// (`-[ECSBPager hideGroup]`, 15.5 `0x100058350`, kept out only a second close).
     func closeFolder(animated: Bool = true, completion: (@MainActor () -> Void)? = nil) {
@@ -849,8 +848,10 @@ final class SpringboardInterface {
         let folderItemLayer = folderItemLayer(of: closingFolder)
         isAnimatingFolder = true
         isClosingFolder = true
-        let finish: @MainActor () -> Void = { [weak self] in
-            guard let self else { return }
+        let finish: @MainActor () -> Void = { [weak self, weak folderPanel] in
+            // Taken away at once while it closed (see ``dismissFolderImmediately()``): another folder may
+            // have opened since, and this close has nothing left to finish.
+            guard let self, let folderPanel, self.folderPanel === folderPanel else { return }
             self.folderPanel = nil
             self.isClosingFolder = false
             // The selection was the folder's; 15 left the main pages with none (`-[ECSBPager hideGroup]`).
@@ -875,10 +876,8 @@ final class SpringboardInterface {
         guard animated else {
             CATransaction.begin()
             CATransaction.setDisableActions(true)
-            folderPanel.folderLayer.removeFromSuperlayer()
+            folderPanel.removeAtOnce(springboardLayer: springboardLayer)
             folderItemLayer?.opacity = 1
-            springboardLayer.opacity = 1
-            springboardLayer.transform = CATransform3DIdentity
             CATransaction.commit()
             folderPanel.pages.tearDown()
             finish()
@@ -923,20 +922,23 @@ final class SpringboardInterface {
         CATransaction.commit()
     }
 
-    /// Takes an open or opening folder away at once, for a drag cancelled while it opened.
+    /// Takes an open, opening or closing folder away at once, for a drag cancelled while it moved.
     func dismissFolderImmediately() {
         guard let folderPanel else { return }
         let dismissedFolder = folderPanel.folder
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        folderPanel.folderLayer.removeFromSuperlayer()
-        folderItemLayer(of: dismissedFolder)?.opacity = 1
-        springboardLayer.opacity = 1
-        springboardLayer.transform = CATransform3DIdentity
+        folderPanel.removeAtOnce(springboardLayer: springboardLayer)
+        if let dismissedFolderItemLayer = folderItemLayer(of: dismissedFolder) {
+            // A close under way was crossfading the iOS-style panel into the icon.
+            dismissedFolderItemLayer.removeAnimation(forKey: SpringboardIOSFolderPanel.fadeAnimationKey)
+            dismissedFolderItemLayer.opacity = 1
+        }
         CATransaction.commit()
         folderPanel.pages.tearDown()
         self.folderPanel = nil
         isOpeningFolder = false
+        isClosingFolder = false
         isAnimatingFolder = false
     }
 
@@ -999,7 +1001,7 @@ final class SpringboardInterface {
         folderItemLayer(of: folder)?.labelLayer.setString(lateTitle, contentsScale: scale)
     }
 
-    private func endRenaming(in folderPanel: SpringboardFolderPanel) {
+    private func endRenaming(in folderPanel: any SpringboardOpenFolder) {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         folderPanel.titleEditorLayer.isHidden = true
@@ -1255,18 +1257,9 @@ final class SpringboardInterface {
     /// Has the helper host the folder's name while it is renamed, the search field giving the helper up
     /// meanwhile; until it answers, and if it never does, the name is edited here.
     private func beginRemoteRenameField() {
-        guard !isGoing, let screenTopLeft, let folderPanel, let renaming else { return }
+        guard !isGoing, let screenTopLeft, let configuration = renameFieldConfiguration(screenTopLeft: screenTopLeft) else { return }
         endRemoteSearchField()
-        let editorLayer = folderPanel.titleEditorLayer
-        let editorFrame = editorLayer.convert(editorLayer.bounds, to: containerLayer)
-        guard let field = SpringboardHostSystem.host.makeHostedTextField(configuration: SpringboardHostedTextFieldConfiguration(
-            isSearchField: false,
-            string: renaming.text,
-            selectsAll: true,
-            size: editorFrame.size,
-            fontSize: CTFontGetSize(SpringboardTypography.folderTitleFont),
-            screenTopLeft: screenTopLeft(editorFrame)
-        )) else { return }
+        guard let field = SpringboardHostSystem.host.makeHostedTextField(configuration: configuration) else { return }
         field.hostLayerDidChange = { [weak self] hostLayer in
             self?.folderPanel?.titleEditorLayer.hostedTextLayer = hostLayer
         }
@@ -1279,6 +1272,26 @@ final class SpringboardInterface {
         field.setFocus(true)
         remoteRenameField = field
         field.begin()
+    }
+
+    /// The field the helper is asked to host while the open folder is renamed: over the editor's text area,
+    /// in its font, weight and alignment — the iOS style's Bold from the left, 15's Light centred, for
+    /// which it asks nothing beyond the size. Nil when no folder is being renamed.
+    func renameFieldConfiguration(screenTopLeft: (CGRect) -> CGPoint) -> SpringboardHostedTextFieldConfiguration? {
+        guard let folderPanel, let renaming else { return nil }
+        let editorLayer = folderPanel.titleEditorLayer
+        let appearance = editorLayer.appearance
+        let textArea = editorLayer.convert(editorLayer.hostedTextAreaFrame, to: containerLayer)
+        return SpringboardHostedTextFieldConfiguration(
+            isSearchField: false,
+            string: renaming.text,
+            selectsAll: true,
+            size: textArea.size,
+            fontSize: CTFontGetSize(appearance.font),
+            screenTopLeft: screenTopLeft(textArea),
+            fontWeight: appearance.hostedFontWeight,
+            alignment: appearance.hostedAlignment
+        )
     }
 
     /// Lets the helper's rename field go, and has it host the search field again. `finalString` gets the
@@ -1560,9 +1573,12 @@ final class SpringboardInterface {
             // turning back from where it is: 15's main pages took that press while a folder showed, opening or
             // not (`-[ECSBLayer leftMouseDown:]`, 15.5 `0x100081FB4`). A press on a covered main-page icon's
             // picture did nothing meanwhile (`-[ECSBEventHandler leftMouseDown:inLayer:ofPage:]`,
-            // `0x10006E7EC`), and one on the panel or its title waits until it has opened.
+            // `0x10006E7EC`), and one on the panel or its title waits until it has opened. The iOS style's
+            // main pages stay in sight around its small panel, so a press on one of their icons closes the
+            // folder there as anywhere else outside the panel.
             let isOutside = !folderPanel.isInsidePanel(containerPoint) && !folderPanel.isOnTitle(containerPoint)
-            pointerTracking = isOutside && !isOnMainPageIcon(containerPoint) ? .outsideFolder : .none
+            let isOnCoveredIcon = style == .launchpad15 && isOnMainPageIcon(containerPoint)
+            pointerTracking = isOutside && !isOnCoveredIcon ? .outsideFolder : .none
             return .none
         }
         guard !isAnimatingFolder else { return .none }

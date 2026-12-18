@@ -59,6 +59,19 @@ struct TextInputMessageTests {
             screenLeft: 0,
             screenTop: 0
         )),
+        .begin(TextInputFieldConfiguration(
+            isSearchField: false,
+            string: "Utilities 工具",
+            selectsAll: true,
+            hasFocus: true,
+            width: 512,
+            height: 48,
+            fontSize: 34,
+            screenLeft: 476,
+            screenTop: 233,
+            fontWeight: 0.4,
+            alignment: .left
+        )),
         .setString("日本語の入力"),
         .setString(""),
         .setFocus(true),
@@ -112,6 +125,70 @@ struct TextInputMessageTests {
     ])
     func helperMessageRoundTrip(message: TextInputHelperMessage) async throws {
         #expect(try await Self.echo(message) == message)
+    }
+
+    /// `begin` as a payload from before the field's weight and alignment were added sends it.
+    private struct PreviousFieldConfiguration: Codable, Sendable {
+        var isSearchField: Bool
+        var string: String
+        var selectsAll: Bool
+        var hasFocus: Bool
+        var width: Double
+        var height: Double
+        var fontSize: Double
+        var screenLeft: Double
+        var screenTop: Double
+    }
+
+    private enum PreviousRequest: Codable, Sendable {
+        case begin(PreviousFieldConfiguration)
+    }
+
+    /// A helper and a payload are deployed together, but a payload already in the Dock may still send the
+    /// older `begin`: the helper reads it as macOS 15's field, Light and in its usual alignment.
+    @Test("a begin without the weight and alignment decodes as before, both left to macOS 15's look")
+    func decodesMessageWithoutNewFieldsAsBefore() async throws {
+        let listener = XPCListener { request in
+            request.accept { (received: TextInputRequest) -> (any Encodable)? in
+                received
+            }
+        }
+        let session = try XPCSession(endpoint: listener.endpoint)
+        defer {
+            session.cancel(reason: "The test is over")
+            listener.cancel()
+        }
+
+        let decoded = try await sendExpectingReply(
+            PreviousRequest.begin(PreviousFieldConfiguration(
+                isSearchField: false,
+                string: "Utilities",
+                selectsAll: true,
+                hasFocus: true,
+                width: 1014,
+                height: 41,
+                fontSize: 28,
+                screenLeft: 228,
+                screenTop: 201
+            )),
+            over: session,
+            as: TextInputRequest.self
+        )
+
+        let expected = TextInputFieldConfiguration(
+            isSearchField: false,
+            string: "Utilities",
+            selectsAll: true,
+            hasFocus: true,
+            width: 1014,
+            height: 41,
+            fontSize: 28,
+            screenLeft: 228,
+            screenTop: 201
+        )
+        #expect(decoded == .begin(expected))
+        #expect(expected.fontWeight == nil)
+        #expect(expected.alignment == nil)
     }
 
     /// The helper has to apply `setString` and `setFocus` in the order the Dock sent them; one-way messages

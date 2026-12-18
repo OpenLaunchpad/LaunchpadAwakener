@@ -119,9 +119,9 @@ final class TextInputService: NSObject, NSTextFieldDelegate, NSWindowDelegate {
         let string = configuration.string
         let width = configuration.width
         let height = configuration.height
-        let fontSize = configuration.fontSize
-        textField.font = NSFont.systemFont(ofSize: fontSize, weight: .light)
-        textField.alignment = isSearchField ? .natural : .center
+        let appearance = Self.fieldAppearance(for: configuration)
+        textField.font = appearance.font
+        textField.alignment = appearance.alignment
         containerView.setFrameSize(NSSize(width: width, height: height))
         // 15 set the field 3 points (search) or 2 (rename) below the view's bottom edge.
         textField.frame = NSRect(x: 0, y: isSearchField ? -3 : -2, width: width, height: height)
@@ -157,6 +157,19 @@ final class TextInputService: NSObject, NSTextFieldDelegate, NSWindowDelegate {
             processIdentifier: ProcessInfo.processInfo.processIdentifier,
             windowNumber: window.windowNumber
         )
+    }
+
+    /// The font and alignment the payload asked for. What it leaves out is macOS 15's: Light, natural in the
+    /// search field and centred in a folder's name — all a payload from before the iOS style asked for.
+    static func fieldAppearance(for configuration: TextInputFieldConfiguration) -> (font: NSFont, alignment: NSTextAlignment) {
+        let weight = configuration.fontWeight.map { NSFont.Weight(CGFloat($0)) } ?? .light
+        let font = NSFont.systemFont(ofSize: configuration.fontSize, weight: weight)
+        let alignment: NSTextAlignment = switch configuration.alignment {
+        case .left: .left
+        case .center: .center
+        case nil: configuration.isSearchField ? .natural : .center
+        }
+        return (font, alignment)
     }
 
     /// Without the focus the field shows no caret, as 15's did not. It stays the first responder, so that

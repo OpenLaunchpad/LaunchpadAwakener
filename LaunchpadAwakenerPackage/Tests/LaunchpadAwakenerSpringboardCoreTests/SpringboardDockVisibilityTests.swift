@@ -59,7 +59,7 @@ struct SpringboardDockVisibilityTests {
 
     /// Reopened over the folder, the way a springboard left with the folder open comes back.
     private static func makeInterfaceWithFolderOpen() -> SpringboardInterface {
-        makeInterface(position: SpringboardPosition(openFolder: SpringboardPosition.OpenFolder(identifier: folder.identifier, pageIndex: 0)))
+        makeInterface(position: SpringboardPosition(openFolder: SpringboardPosition.OpenFolder(identifier: folder.identifier, pageIndex: 0, pageStyle: .launchpad15)))
     }
 
     // MARK: - What the Dock is asked to do

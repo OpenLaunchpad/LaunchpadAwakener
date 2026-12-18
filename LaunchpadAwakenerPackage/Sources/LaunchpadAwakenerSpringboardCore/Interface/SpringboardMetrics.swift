@@ -233,9 +233,12 @@ package struct SpringboardMetrics: Sendable, Equatable {
     }
 
     /// Indicator `indicatorIndex` of `pageCount`, in the pager control strip.
-    package func pagerIndicatorFrame(at indicatorIndex: Int, pageCount: Int) -> CGRect {
+    ///
+    /// - Parameter centeringWidth: The width of the strip the dots centre in: the springboard's, unless
+    ///   the strip is narrower, as an iOS-style folder's is.
+    package func pagerIndicatorFrame(at indicatorIndex: Int, pageCount: Int, centeringWidth: CGFloat? = nil) -> CGRect {
         let totalWidth = CGFloat(pageCount) * Self.pagerIndicatorSide + CGFloat(max(pageCount - 1, 0)) * Self.pagerIndicatorSpacing
-        let firstX = CGFloat(Int(springboardFrame.width / 2 - totalWidth / 2))
+        let firstX = CGFloat(Int((centeringWidth ?? springboardFrame.width) / 2 - totalWidth / 2))
         return CGRect(
             x: firstX + CGFloat(indicatorIndex) * (Self.pagerIndicatorSide + Self.pagerIndicatorSpacing),
             y: 0,

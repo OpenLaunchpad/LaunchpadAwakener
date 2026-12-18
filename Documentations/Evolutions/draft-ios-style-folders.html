@@ -188,8 +188,8 @@ svg .wire-dot-dim { fill: var(--separator); }
   <p class="eyebrow"><span class="crumb">LaunchpadAwakener</span><span class="crumb">Evolutions</span><span class="crumb">Draft</span></p>
   <h1><span class="proposal-number">Draft</span> iOS 式文件夹</h1>
   <dl class="meta">
-    <div><dt>状态</dt><dd><span class="status status-accepted">Accepted</span></dd></div>
-    <div><dt>最后更新</dt><dd>2026-12-18</dd></div>
+    <div><dt>状态</dt><dd><span class="status status-in-progress">In Progress</span></dd></div>
+    <div><dt>最后更新</dt><dd>2026-12-19</dd></div>
     <div><dt>创建日期</dt><dd>2026-12-18</dd></div>
     <div><dt>作者</dt><dd>JH</dd></div>
     <div><dt>项目类型</dt><dd>App</dd></div>
@@ -212,6 +212,7 @@ svg .wire-dot-dim { fill: var(--separator); }
     <li><a href="#impact">影响</a></li>
     <li><a href="#steps">落地步骤</a></li>
     <li><a href="#results">实测结果</a></li>
+    <li><a href="#follow-ups">后续项</a></li>
     <li><a href="#log">决策日志</a></li>
   </ol>
 </nav>
@@ -223,7 +224,7 @@ svg .wire-dot-dim { fill: var(--separator); }
   <p>「iOS 风格」开关打开时，文件夹照 iPhone 的样子开合：</p>
   <ul>
     <li>点文件夹，它的图标直接放大成屏幕中央一块 3×3 的液态玻璃面板，里面的小图标长成完整的图标；面板上方是左对齐的粗体标题。</li>
-    <li>背后的主页模糊并蒙上一层浅白，不缩小、不消失。</li>
+    <li>背后的主页模糊并蒙上一层暗色，不缩小、不消失。</li>
     <li>每页 9 个，在面板里左右翻页，页码点在面板底部。</li>
     <li>合上时面板缩回文件夹图标。</li>
     <li>关着的文件夹图标底板也是玻璃。</li>
@@ -233,8 +234,8 @@ svg .wire-dot-dim { fill: var(--separator); }
     <ul>
       <li><strong>所属愿景</strong>：<a href="../Visions/IOSStyleLaunchpad.md">iOS 风格的 Launchpad</a></li>
       <li><strong>关联提案</strong>：<a href="draft-ios-style-foundation.md">iOS 风格开关、液态玻璃、搜索胶囊与飞入动画</a>（用它的开关与 <code>SpringboardGlassLayer</code>）、<a href="draft-badges-and-live-icons.md">补上 macOS 15 的 App 角标与日历、时钟的实时图标</a>（文件夹的角标）</li>
-      <li><strong>实现分支 / PR</strong>：待定</li>
-      <li><strong>配套文档</strong>：待定 —— 落地时登记实现说明的链接</li>
+      <li><strong>实现分支 / PR</strong>：<code>feature/ios-style-folders</code>（叠在 <code>feature/badges-and-live-icons</code> 上）</li>
+      <li><strong>配套文档</strong>：实现说明 <a href="../Internal/LaunchpadReplica.md">Launchpad 复刻</a>（iOS 风格的文件夹：几何、显示页、开与合、拖进拖出、改名框）</li>
       <li><strong>网页版</strong>：同目录同名的 <code>.html</code>（即本页）</li>
     </ul>
   </div>
@@ -286,7 +287,7 @@ svg .wire-dot-dim { fill: var(--separator); }
     <li><i class="swatch swatch-kept"></i>不变</li>
   </ul>
   <div class="figure">
-  <svg viewBox="0 0 1000 630" role="img" aria-label="Folder open and close timeline">
+  <svg viewBox="0 0 1000 690" role="img" aria-label="Folder open and close timeline">
     <rect class="box-kept" x="20" y="20" width="170" height="44" rx="6"/><text x="30" y="46">click folder icon</text>
     <path class="arrow" d="M 190 42 L 228 42"/>
     <rect class="box-changed" x="230" y="20" width="260" height="44" rx="6"/><text x="240" y="46">SpringboardInterface.openFolder</text>
@@ -308,15 +309,17 @@ svg .wire-dot-dim { fill: var(--separator); }
     <rect class="box-added" x="220" y="140" width="700" height="44" rx="6"/><text x="230" y="158">folder icon hidden; panel glass shape = icon plate rect, radius = icon radius</text><text class="caption" x="230" y="175">page-1 icons at their mini-grid cells</text>
 
     <text x="24" y="223">spring</text>
-    <rect class="box-added" x="220" y="196" width="700" height="44" rx="6"/><text x="230" y="214">panel shape → panel rect, radius → width × 55/487 · icons → their cells</text><text class="caption" x="230" y="231">m 1, k 341.51, c 36.96 · duration = settlingDuration</text>
+    <rect class="box-added" x="220" y="196" width="700" height="44" rx="6"/><text x="230" y="214">panel shape → panel rect, radius → width × 55/487 · icons → their cells</text><text class="caption" x="230" y="231">m 1, k 341.51, c 36.96 · opening completes at settlingDuration (0.5 s)</text>
 
-    <text x="24" y="279">0 – 0.4 s</text>
-    <rect class="box-added" x="220" y="252" width="560" height="44" rx="6"/><text x="230" y="270">springboard blur 0 → 9, white tint α 0 → 0.25</text><text class="caption" x="230" y="287">easeIn</text>
+    <text x="24" y="279">0 – 0.1 s</text>
+    <rect class="box-added" x="220" y="252" width="140" height="44" rx="6"/><text x="230" y="279">blur + tint</text>
+    <text x="370" y="270">springboard blur 0 → 9, dark tint (gray 0.157) α 0 → 0.25</text><text class="caption" x="370" y="287">easeOut · springboard not scaled, not hidden</text>
 
-    <text x="24" y="335">0.1 – 0.4 s</text>
-    <rect class="box-added" x="360" y="308" width="420" height="44" rx="6"/><text x="370" y="326">title, icon labels, page dots α 0 → 1</text><text class="caption" x="370" y="343">easeIn</text>
+    <text x="24" y="335">0.1 – 0.35 s</text>
+    <rect class="box-added" x="360" y="308" width="350" height="44" rx="6"/><text x="370" y="326">title, icon labels, page dots α 0 → 1</text><text class="caption" x="370" y="343">0.1 s delay, 0.25 s easeIn</text>
+    <text class="caption" x="720" y="335">fully shown ≈ 0.3 s in the recordings</text>
 
-    <rect class="group" x="10" y="390" width="980" height="230" rx="10"/>
+    <rect class="group" x="10" y="390" width="980" height="290" rx="10"/>
     <text class="group-label" x="22" y="410">close</text>
     <path class="axis" d="M 220 438 L 930 438"/>
     <path class="tick" d="M 220 433 L 220 443 M 360 433 L 360 443 M 500 433 L 500 443 M 640 433 L 640 443 M 780 433 L 780 443 M 920 433 L 920 443"/>
@@ -327,17 +330,24 @@ svg .wire-dot-dim { fill: var(--separator); }
     <text class="caption" x="780" y="428" text-anchor="middle">0.4</text>
     <text class="caption" x="920" y="428" text-anchor="middle">0.5</text>
 
-    <text x="24" y="477">0 – 0.2 s</text>
-    <rect class="box-added" x="220" y="450" width="280" height="44" rx="6"/><text x="230" y="468">labels out</text><text class="caption" x="230" y="485">0.2 s easeOut</text>
+    <text x="24" y="477">0 – 0.1 s</text>
+    <rect class="box-added" x="220" y="450" width="140" height="44" rx="6"/><text x="230" y="477">labels out</text>
+    <text class="caption" x="370" y="477">title, icon labels, page dots</text>
 
     <text x="24" y="533">spring</text>
-    <rect class="box-added" x="220" y="506" width="700" height="44" rx="6"/><text x="230" y="524">spring back to icon</text><text class="caption" x="230" y="541">same spring, reversed</text>
+    <rect class="box-added" x="220" y="506" width="210" height="44" rx="6"/><text x="230" y="533">back to icon</text>
+    <text x="440" y="524">same spring, reversed · panel → icon plate rect</text><text class="caption" x="440" y="541">closing completes at 0.15 s; the rest of the spring (≈ 0.35 s) is not awaited</text>
 
-    <text x="24" y="589">0.15 – 0.45 s</text>
-    <rect class="box-added" x="430" y="562" width="420" height="44" rx="6"/><text x="440" y="580">blur / tint out</text><text class="caption" x="440" y="597">0.3 s after 0.15 s · easeIn</text>
+    <text x="24" y="589">0.05 – 0.15 s</text>
+    <rect class="box-added" x="290" y="562" width="140" height="44" rx="6"/><text x="300" y="589">crossfade</text>
+    <text x="440" y="580">panel α → 0 (0.1 s linear), folder icon fades in</text><text class="caption" x="440" y="597">panel removed when the crossfade ends</text>
+
+    <text x="24" y="645">0 – 0.15 s</text>
+    <rect class="box-added" x="220" y="618" width="210" height="44" rx="6"/><text x="230" y="645">blur / tint out</text>
+    <text class="caption" x="440" y="645">alongside the panel, no delay</text>
   </svg>
   </div>
-  <p class="figure-caption">横轴是时间（每格 0.1 秒）。弹簧没有固定的结束点，条带画到轴的末端只表示「一直到稳定」，长度不代表时长。</p>
+  <p class="figure-caption">横轴是时间（每格 0.1 秒）。打开的弹簧条带画到轴的末端，表示一直到 <code>settlingDuration</code>；合上不等弹簧稳定，交叉淡化结束即算合上完成。</p>
 </section>
 
 <section id="drop-mapping">
@@ -351,7 +361,7 @@ svg .wire-dot-dim { fill: var(--separator); }
   <svg viewBox="0 0 1000 90" role="img" aria-label="Drop position mapping">
     <rect class="box-added" x="15" y="20" width="170" height="50" rx="6"/><text x="25" y="41">display page p</text><text class="caption" x="25" y="59">slot k</text>
     <path class="arrow" d="M 185 45 L 208 45"/>
-    <rect class="box-added" x="210" y="20" width="170" height="50" rx="6"/><text x="220" y="41">flat index</text><text class="caption" x="220" y="59">9·p + k</text>
+    <rect class="box-added" x="210" y="20" width="170" height="50" rx="6"/><text x="220" y="41">flat index</text><text class="caption" x="220" y="59">after neighbouring app</text>
     <path class="arrow" d="M 380 45 L 403 45"/>
     <rect class="box-added" x="405" y="20" width="170" height="50" rx="6"/><text x="415" y="41">walk stored pages</text><text class="caption" x="415" y="59">counts c0, c1, …</text>
     <path class="arrow" d="M 575 45 L 598 45"/>
@@ -374,7 +384,7 @@ svg .wire-dot-dim { fill: var(--separator); }
   <div class="figure">
   <svg viewBox="0 0 1000 450" role="img" aria-label="Open folder wireframe">
     <rect class="box-changed" x="10" y="10" width="980" height="430" rx="10"/>
-    <text class="group-label" x="22" y="30">containerLayer (springboard, blurred 9 + white 0.157 α 0.25)</text>
+    <text class="group-label" x="22" y="30">containerLayer (springboard, blurred 9 + gray 0.157 α 0.25)</text>
 
     <rect class="box-added" x="205" y="50" width="120" height="34" rx="6"/><text class="wire-title" x="215" y="76">Other</text>
     <path class="arrow" d="M 420 67 L 328 67"/>
@@ -404,7 +414,7 @@ svg .wire-dot-dim { fill: var(--separator); }
     <text x="605" y="388">page dots (36 pt band)</text>
   </svg>
   </div>
-  <p class="figure-caption">外框是背后的主页（模糊并蒙浅白）；面板在主页区域里居中，标题在面板上方、左对齐。</p>
+  <p class="figure-caption">外框是背后的主页（模糊并压暗）；面板在主页区域里居中，标题在面板上方、左对齐。</p>
 
   <h3>打开时的图层</h3>
   <div class="tree">
@@ -414,7 +424,7 @@ svg .wire-dot-dim { fill: var(--separator); }
         <li><span class="node">background.layer <span class="type">: CALayer</span></span><span class="note">15 blurred wallpaper (unchanged)</span></li>
         <li><span class="node node-changed">springboardLayer <span class="type">: CALayer</span></span><span class="note">.ios: + gaussianBlur 0 → 9 while a folder is open</span>
           <ul>
-            <li><span class="node node-added">folderDimmingLayer <span class="type">: CALayer</span></span><span class="note">white 0.157, α 0 → 0.25</span></li>
+            <li><span class="node node-added">folderDimmingLayer <span class="type">: CALayer</span></span><span class="note">gray 0.157, α 0 → 0.25</span></li>
           </ul>
         </li>
         <li><span class="node node-removed">folderLayer (SpringboardFolderPanel)</span><span class="note">.launchpad15 only</span></li>
@@ -478,21 +488,24 @@ svg .wire-dot-dim { fill: var(--separator); }
       <tr><td><code>Sources/LaunchpadAwakenerSpringboardCore/Interface/SpringboardFolderDisplayPages.swift</code> · <code>SpringboardFolderDisplayPages</code></td><td><span class="tag tag-added">新增</span></td><td>把库里的页排成一列、每 9 个一页；显示位置与库里位置互相换算</td><td>库不变</td><td class="numeric">2</td></tr>
       <tr><td><code>Sources/LaunchpadAwakenerSpringboardCore/Interface/SpringboardOpenFolder.swift</code> · <code>SpringboardOpenFolder</code></td><td><span class="tag tag-added">新增</span></td><td>两种面板共用的接口：开合、命中测试、页、标题编辑</td><td>界面不关心是哪种面板</td><td class="numeric">3</td></tr>
       <tr><td><code>Sources/LaunchpadAwakenerSpringboardCore/Interface/SpringboardFolderPanel.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>实现 <code>SpringboardOpenFolder</code>，行为不变</td><td>15 模式</td><td class="numeric">3</td></tr>
-      <tr><td><code>Sources/LaunchpadAwakenerSpringboardCore/Interface/SpringboardIOSFolderPanel.swift</code> · <code>SpringboardIOSFolderPanel</code></td><td><span class="tag tag-added">新增</span></td><td>玻璃面板、标题、页、页码点；弹簧放大与合上、淡入淡出、中途反转、恢复与减少动态效果；背后主页的模糊与浅白</td><td>iOS 的开合</td><td class="numeric">3、4</td></tr>
+      <tr><td><code>Sources/LaunchpadAwakenerSpringboardCore/Interface/SpringboardIOSFolderPanel.swift</code> · <code>SpringboardIOSFolderPanel</code></td><td><span class="tag tag-added">新增</span></td><td>玻璃面板、标题、页、页码点；弹簧放大与合上、淡入淡出、中途反转、恢复与减少动态效果；背后主页的模糊与暗色</td><td>iOS 的开合</td><td class="numeric">3、4</td></tr>
       <tr><td><code>Sources/LaunchpadAwakenerSpringboardCore/Interface/SpringboardInterface.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>按样式建面板；开合、<code>restore</code>、命中测试经 <code>SpringboardOpenFolder</code></td><td>接入</td><td class="numeric">3</td></tr>
       <tr><td><code>Sources/LaunchpadAwakenerSpringboardCore/Interface/SpringboardItemLayer.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>iOS 风格下底板换成 <code>SpringboardGlassLayer</code>，小格尺寸按 iOS 换算</td><td>关着的文件夹图标</td><td class="numeric">4</td></tr>
       <tr><td><code>Sources/LaunchpadAwakenerSpringboardCore/Interface/SpringboardInterface+Dragging.swift</code></td><td><span class="tag tag-changed">修改</span></td><td><code>evaluateDrag</code> 用 iOS 面板的矩形；<code>editForDrop</code>、<code>carryDraggedItemIntoOpenFolder</code> 经 <code>SpringboardFolderDisplayPages</code> 换算；拖动时的空页</td><td>拖进拖出</td><td class="numeric">5</td></tr>
-      <tr><td><code>Sources/LaunchpadAwakenerSpringboardCore/Interface/SpringboardInterface+FolderMaking.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>新建文件夹后用 iOS 的开法</td><td>新建文件夹</td><td class="numeric">5</td></tr>
+      <tr><td><code>Sources/LaunchpadAwakenerSpringboardCore/Interface/SpringboardPagedGrids.swift</code>、<code>SpringboardPageGrid.swift</code>、<code>SpringboardMetrics.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>可选的列数与页码点的居中宽度，默认值不变</td><td>面板里是 3 列、页码点按面板居中</td><td class="numeric">3</td></tr>
+      <tr><td><code>Sources/LaunchpadAwakenerSpringboardCore/Interface/SpringboardControlLayers.swift</code>、<code>SpringboardTypography.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>标签层可换字体；加 Bold 34 的文件夹标题字体</td><td>标题</td><td class="numeric">1、3</td></tr>
+      <tr><td><code>Sources/LaunchpadAwakenerSpringboardCore/System/SpringboardGlassLayer.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>加 <code>animateShape(from:to:animation:)</code>，让弹簧驱动玻璃的形状</td><td>事务给不了弹簧曲线</td><td class="numeric">4</td></tr>
       <tr><td><code>Sources/LaunchpadAwakenerSpringboardCore/Hosting/SpringboardHost.swift</code> · <code>SpringboardHostedTextFieldConfiguration</code></td><td><span class="tag tag-changed">修改</span></td><td>加字重与对齐</td><td>改名框照标题的样子</td><td class="numeric">6</td></tr>
       <tr><td><code>Sources/LaunchpadAwakenerShared/TextInputMessages.swift</code> · <code>TextInputFieldConfiguration</code></td><td><span class="tag tag-changed">修改</span></td><td>加两个可选字段</td><td>消息格式</td><td class="numeric">6</td></tr>
       <tr><td><code>Sources/LaunchpadAwakenerPayloadCore/Host/SpringboardRemoteTextField.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>把两个字段传给辅助进程</td><td>注入版</td><td class="numeric">6</td></tr>
+      <tr><td><code>Sources/LaunchpadAwakenerPayloadCore/Host/TextInputHelperClient.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>开始托管的请求带上两个新字段</td><td>注入版</td><td class="numeric">6</td></tr>
       <tr><td><code>Sources/LaunchpadAwakenerTextInputCore/TextInputService.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>照字重与对齐建 <code>NSTextField</code></td><td>辅助进程</td><td class="numeric">6</td></tr>
-      <tr><td><code>Sources/LaunchpadAwakenerSpringboardCore/Interface/SpringboardRenaming.swift</code>、<code>SpringboardFolderPanel.swift</code>（<code>SpringboardTitleEditorLayer</code>）</td><td><span class="tag tag-changed">修改</span></td><td>本地编辑时的字体与对齐跟着配置</td><td>独立版</td><td class="numeric">6</td></tr>
+      <tr><td><code>Sources/LaunchpadAwakenerSpringboardCore/Interface/SpringboardFolderPanel.swift</code>（<code>SpringboardTitleEditorLayer</code>）</td><td><span class="tag tag-changed">修改</span></td><td>本地编辑时的字体、对齐与圆角底跟着配置</td><td>独立版</td><td class="numeric">6</td></tr>
       <tr><td><code>Tests/LaunchpadAwakenerSpringboardCoreTests/SpringboardIOSFolderMetricsTests.swift</code></td><td><span class="tag tag-added">新增</span></td><td>面板尺寸公式、居中、圆角比例、标题与页码点的位置、小格换算</td><td>第 1 步的行为</td><td class="numeric">1</td></tr>
       <tr><td><code>Tests/LaunchpadAwakenerSpringboardCoreTests/SpringboardFolderDisplayPagesTests.swift</code></td><td><span class="tag tag-added">新增</span></td><td>切页、换算、交界、满页、拖动时的空页</td><td>第 2 步的行为</td><td class="numeric">2</td></tr>
       <tr><td><code>Tests/LaunchpadAwakenerSpringboardCoreTests/SpringboardIOSFolderAnimationTests.swift</code></td><td><span class="tag tag-added">新增</span></td><td>起止几何、弹簧参数、淡入淡出时序、中途反转、恢复、减少动态效果</td><td>第 3、4 步的行为</td><td class="numeric">3、4</td></tr>
       <tr><td><code>Tests/LaunchpadAwakenerSpringboardCoreTests/SpringboardIOSFolderDraggingTests.swift</code></td><td><span class="tag tag-added">新增</span></td><td>拖出面板关闭、拖进放在当前显示页末尾、放下的编辑换算正确</td><td>第 5 步的行为</td><td class="numeric">5</td></tr>
-      <tr><td><code>Tests/LaunchpadAwakenerTextInputCoreTests/</code>（消息与建框的测试）</td><td><span class="tag tag-changed">修改</span></td><td>新字段的编解码与缺省</td><td>第 6 步的行为</td><td class="numeric">6</td></tr>
+      <tr><td><code>Tests/LaunchpadAwakenerSpringboardCoreTests/SpringboardIOSFolderRenamingTests.swift</code>、<code>Tests/LaunchpadAwakenerTextInputCoreTests/</code>（消息与建框的测试）、<code>Tests/LaunchpadAwakenerPayloadCoreTests/TextInputHelperClientTests.swift</code></td><td><span class="tag tag-added">新增</span> / <span class="tag tag-changed">修改</span></td><td>新字段的编解码与缺省</td><td>第 6 步的行为</td><td class="numeric">6</td></tr>
       <tr><td><code>Documentations/Internal/LaunchpadReplica.md</code></td><td><span class="tag tag-changed">修改</span></td><td>iOS 式文件夹：几何、显示分页的换算规则、开合时序</td><td>文档与代码同批</td><td class="numeric">1–6</td></tr>
       <tr><td><code>Documentations/Glossary.md</code></td><td><span class="tag tag-changed">修改</span></td><td>加「显示页」</td><td>新术语</td><td class="numeric">2</td></tr>
     </tbody>
@@ -531,7 +544,7 @@ svg .wire-dot-dim { fill: var(--separator); }
     <div class="details-body">
       <ul>
         <li><strong>弹簧</strong>：<code>SBHFolderOpenSettings</code>（<code>0x1C4CCB218</code>）与 <code>SBHFolderCloseSettings</code>（<code>0x1C4CCB414</code>）相同：mass 1、stiffness 341.51、damping 36.96、曲线 linear，即阻尼比 1.0、response 约 0.34 秒。</li>
-        <li><strong>淡入淡出</strong>：打开时外层 0.4 秒 easeIn，内层 0.3 秒、延迟 0.1、easeIn；关闭时外层 0.3 秒、延迟 0.15、easeIn，内层 0.2 秒 easeOut。本提案把「外层」解释为背后主页的模糊与浅白，「内层」解释为面板里的标题、图标标题与页码点（推测，见下）。</li>
+        <li><strong>淡入淡出</strong>：打开时外层 0.4 秒 easeIn，内层 0.3 秒、延迟 0.1、easeIn；关闭时外层 0.3 秒、延迟 0.15、easeIn，内层 0.2 秒 easeOut。这两组数值的对象没查清；模拟器录屏表明不是主页的模糊（见下一节）。</li>
         <li><strong>什么在缩放</strong>：文件夹图标从自身大小放大到面板的 <code>scalingViewFrame</code>，每个轴各算，scale = 1 + f·(Z − 1)，不强制正方形（<code>0x1C4BF5678</code>、<code>0x1C4B52044</code>）；同时与真面板交叉淡化（<code>setFloatyFolderCrossfadeFraction:</code>）；里面的小图标由 <code>_SBInnerFolderIconZoomAnimator</code> 放大成完整图标。主屏不缩放（<code>maxHomeScreenZoomScale</code> 为 1）。</li>
         <li><strong>面板与背景</strong>：面板 <code>SBFolderBackgroundView</code> 是 <code>_UIViewGlass</code>（variant 1，identifier 5，<code>0x1C4B63424</code>）；背后的遮罩是 recipe <code>folderExpandedBackgroundHome</code>：模糊半径 9、backdropScale 0.25、浅白 0.157、α 0.25，打开时整体 α 0 → 1。降低透明度时改成黑 0.6 / 0.8。</li>
         <li><strong>尺寸</strong>（<code>configureFloatyFolderConfiguration:</code> <code>0x1C4CA1544</code>）：iPhone 3×3，宽 = (n + 1)·列间距 + n·图标宽，高 = n·(图标高 + 行间距) + 16（显示标签时）+ 36（页码区），圆角 38；iPad 4×4，487 见方、圆角 55；大 iPad 617 见方、圆角 79。</li>
@@ -547,13 +560,17 @@ svg .wire-dot-dim { fill: var(--separator); }
       <p>逐帧看了打开与合上：点左下角的文件夹，面板从图标处一边放大一边移到屏幕中央，约 0.23 秒到位，背后主页同时模糊变暗；标题在面板上方、靠左；面板里 3×3，带标签，页码点在面板底部；在面板里左右翻页时内容被面板裁掉；合上时面板缩回图标位置，约 0.13 秒，背景的模糊随后退去。</p>
     </div>
   </details>
-  <div class="callout callout-warning">
-    <p class="callout-title">推测，待验证</p>
-    <ul>
-      <li>「外层 / 内层」的对应关系是按名字推断的，第 3 步对照模拟器的录屏确认（模拟器里没有现成的文件夹，要先拖出一个，测完拖回去）。</li>
-      <li>遮罩的模糊半径 9 配 backdropScale 0.25，在 Mac 上照搬成 <code>gaussianBlur</code> 半径 9 是否观感一致：第 3 步对照录屏，不一致时记进决策日志再改。</li>
-    </ul>
-  </div>
+  <details>
+    <summary>模拟器里录到的时序</summary>
+    <div class="details-body">
+      <p>iPhone 18 Pro 模拟器（iOS 27.2），打开、合上第 2 页的「Utilities」文件夹，30 fps 录屏逐帧看：</p>
+      <ul>
+        <li><strong>打开</strong>：面板从图标处约 0.3 秒长到位；背后主页的模糊在头 70 ms 内就已经很明显、约 0.1 秒到位，不是 0.4 秒 easeIn 慢慢起；标题约 0.1 秒后开始淡入，约 0.3 秒全显；整段画面在约 0.53 秒后不再变化。</li>
+        <li><strong>合上</strong>：面板约 0.13–0.17 秒缩回图标，模糊同时退去，没有延迟；标题在头一两帧就淡没了。</li>
+        <li>所以 SpringBoard 里「外层 / 内层」的淡入淡出不是主页的模糊。模糊跟着开合本身走。</li>
+      </ul>
+    </div>
+  </details>
 </section>
 
 <section id="design">
@@ -566,7 +583,7 @@ svg .wire-dot-dim { fill: var(--separator); }
         <li><strong>照 iPhone 的公式换算</strong>：设主网格的格宽 w、格高 h、图标边长 i，列间距 s = w − i。面板宽 = 3·w + s，高 = 3·h + 16 + 36。圆角 = 面板宽 × 55/487（iPad 的比例），面板在主页区域里水平、竖直居中。</li>
         <li><strong>标题</strong>：system 34 pt Bold，白色，左对齐，左边与面板左边对齐再内缩 15，底边在面板顶上 8 pt；放不下时缩小到最小 20 pt。</li>
         <li><strong>页码点</strong>：在面板底部 36 pt 高的区域里居中，只有一页时不显示。</li>
-        <li><strong>关着的文件夹图标</strong>：小格按图标边长等比换算 76 pt 的那一档（格边长 = i × 11/76，间距 = i × 3/76），底板是玻璃（见下）。</li>
+        <li><strong>关着的文件夹图标</strong>：小格按底板边长等比换算 76 pt 的那一档（格边长 = b × 11/76，间距 = b × 3/76，b 是底板边长：iOS 的文件夹底板就是整个图标，Mac 上底板比图标小一圈），底板是玻璃（见下）。</li>
       </ul>
     </div>
   </details>
@@ -575,8 +592,9 @@ svg .wire-dot-dim { fill: var(--separator); }
     <div class="details-body">
       <ul>
         <li><strong>显示的页是库之上的一层</strong>：把文件夹里所有 App 按库里的顺序（各页依次）排成一列，每 9 个切成一页显示。库里文件夹的页仍是主网格的一页那么大，切换开关、整理窗口都不受影响。</li>
-        <li><strong>拖动编辑换算回库里的位置</strong>：在显示的第 p 页第 k 格放下，等于放在这一列的第 9·p + k 个位置；沿库里各页累加个数，找到这个位置落在哪一页的第几个，再交给现有的编辑。正好落在两页交界时放进前一页的末尾，前一页满了就放进后一页的开头；溢出照旧交给 <code>tidyUp</code>。拖着 App 进入打开的文件夹（<code>carryDraggedItemIntoOpenFolder</code>）时放在当前显示页的末尾，同样换算。</li>
-        <li><strong>拖动期间</strong>：最后一页满了时多显示一个空页，和 iOS 一样可以拖到新的一页。</li>
+        <li><strong>拖动编辑换算回库里的位置</strong>：在显示的第 p 页第 k 格放下，取紧挨在前面的那个 App 在其他 App 里的序号 + 1（放在页首时取后面那个的序号，这页只有它时用 9·p + k），即这一列里的位置；沿库里各页累加个数，找到这个位置落在哪一页的第几个，再交给现有的编辑。正好落在两页交界时放进前一页的末尾，前一页满了就放进后一页的开头；溢出照旧交给 <code>tidyUp</code>。拖着 App 进入打开的文件夹（<code>carryDraggedItemIntoOpenFolder</code>）时放在当前显示页的末尾，同样换算。</li>
+        <li><strong>拖动期间</strong>：其他 App 正好填满已显示的每一页时多显示一个空页，和 iOS 一样可以拖到新的一页。</li>
+        <li><strong>悬停打开</strong>：悬停打开的文件夹里，拖着的图标在面板外；碰到面板之前页不让位、不翻页，离面板比打开时再远半个格宽才算离开，否则下一次移动就会把刚打开的文件夹合上。</li>
       </ul>
     </div>
   </details>
@@ -589,15 +607,15 @@ svg .wire-dot-dim { fill: var(--separator); }
             <li>文件夹图标所在的格子留空，面板从图标的底板矩形开始，按每个轴各自的比例放大到最终的面板矩形，同时圆角从图标的圆角变到面板的圆角。</li>
             <li>用 mass 1、stiffness 341.51、damping 36.96 的 <code>CASpringAnimation</code>，曲线 linear。</li>
             <li>面板里第一页的 9 个图标从文件夹图标上各自的小格位置放大到各自的格位：复用 15 的「缩小到缩略图格」那套几何，换成 iOS 的小格尺寸。</li>
-            <li>背后的主页加高斯模糊（半径 0 → 9）并盖一层浅白（白 0.157，α 0 → 0.25），0.4 秒 easeIn；主页不缩放、不消失。</li>
-            <li>标题、图标标题与页码点 0.3 秒 easeIn 淡入，延迟 0.1 秒。</li>
+            <li>背后的主页加高斯模糊（半径 0 → 9）并盖一层暗色（灰 0.157，α 0 → 0.25；UIKit 的 white 0.157 是深灰），约 0.1 秒到位（easeOut）；主页不缩放、不消失。</li>
+            <li>标题、图标标题与页码点延迟 0.1 秒、用 0.25 秒 easeIn 淡入（录屏里约 0.3 秒全显）。</li>
           </ul>
         </li>
         <li><strong>合上</strong>：
           <ul>
             <li>同一个弹簧反过来，面板缩回文件夹图标的底板矩形，图标缩回小格。</li>
-            <li>标题、图标标题与页码点 0.2 秒 easeOut 淡出；背后的模糊与浅白 0.3 秒 easeIn 退去，延迟 0.15 秒。</li>
-            <li>弹簧到达稳定时长后文件夹图标恢复显示，主页的空位照旧补上。</li>
+            <li>标题、图标标题与页码点 0.1 秒内淡出；背后的模糊与暗色随面板一起退去，约 0.15 秒，没有延迟。</li>
+            <li>面板约 0.15 秒缩回图标：合上用同一个弹簧，面板从 0.05 秒起用 0.1 秒线性淡出、文件夹图标同时淡入；0.15 秒交叉淡化结束即算合上完成、拿掉面板，不等弹簧剩下的约 0.35 秒。缩回的是当前显示的那一页。</li>
           </ul>
         </li>
         <li><strong>中途反转</strong>：合上时打开还没结束，从当前的呈现值开始反向，与 15 的处理相同。</li>
@@ -620,7 +638,7 @@ svg .wire-dot-dim { fill: var(--separator); }
   <details>
     <summary>改名</summary>
     <div class="details-body">
-      <p>点标题改名，与 15 相同。改名框照标题的样子：34 pt Bold、左对齐、圆角 14 的半透明底。托管给输入法辅助进程的配置加上字重与对齐两个字段（可选，缺省为现在的样子），辅助进程照着建框；两边同批部署，旧的辅助进程收到解不开的消息会自行退出（现有机制）。</p>
+      <p>点标题改名，与 15 相同。改名框照标题的样子：34 pt Bold、左对齐、圆角 14 的半透明底（白 0.2，与面板同宽，上下各比文字行宽 2 点）；缩小过的长标题进入改名时回到 34 pt，放不下就横向滚动，与 15 相同。托管给输入法辅助进程的配置加上字重与对齐两个字段（可选，缺省为现在的样子），辅助进程照着建框；两个字段可选，旧的辅助进程收到新消息照样解得开、只是忽略它们（照旧的样子建框），新的辅助进程收到旧消息也一样。</p>
     </div>
   </details>
   <details>
@@ -630,7 +648,7 @@ svg .wire-dot-dim { fill: var(--separator); }
         <li><strong>iPad 的 4×4 大文件夹</strong>：用户的参考是 3×3，愿景定了照 iPhone。</li>
         <li><strong>拖动时 iOS 的悬停效果</strong>（拖到 App 上时背后长出文件夹底板）：保留 15 的悬停与放下的视觉，只换开合与面板；交互模型不变是愿景定的。</li>
         <li><strong>改库里文件夹的页大小</strong>：愿景定了数据层不变。</li>
-        <li><strong>降低透明度时的黑色遮罩</strong>：沿用 15 的模糊与浅白规则，不额外分支；玻璃在降低透明度下的样子由系统的滤镜决定。</li>
+        <li><strong>降低透明度时的黑色遮罩</strong>：沿用同样的模糊与暗色，不额外分支；玻璃在降低透明度下的样子由系统的滤镜决定。</li>
       </ul>
     </div>
   </details>
@@ -663,22 +681,39 @@ svg .wire-dot-dim { fill: var(--separator); }
 }
 
 <span class="token-keyword">package struct</span> <span class="token-type">SpringboardFolderDisplayPages</span>: <span class="token-type">Sendable</span>, <span class="token-type">Equatable</span> {
-    <span class="token-keyword">package static let</span> itemsPerDisplayPage = <span class="token-number">9</span>
-    <span class="token-keyword">package init</span>(folder: <span class="token-type">LaunchpadFolder</span>, addsEmptyPageWhenFull: <span class="token-type">Bool</span>)
-    <span class="token-keyword">package var</span> pages: [[<span class="token-type">LaunchpadApplication</span>]] { <span class="token-keyword">get</span> }
-    <span class="token-comment">/// Where a drop at `slot` of display page `displayPageIndex` goes in the stored folder.</span>
-    <span class="token-keyword">package func</span> storedPosition(forDisplayPage displayPageIndex: <span class="token-type">Int</span>, slot: <span class="token-type">Int</span>) -&gt; (pageIdentifier: <span class="token-type">Int64</span>, index: <span class="token-type">Int</span>)
+    <span class="token-keyword">package static let</span> itemsPerDisplayPage = <span class="token-type">SpringboardIOSFolderMetrics</span>.itemsPerPage   <span class="token-comment">// 9</span>
+    <span class="token-comment">/// `leavingOut` is the application being dragged: the existing edits detach it before inserting.</span>
+    <span class="token-keyword">package init</span>(folder: <span class="token-type">LaunchpadFolder</span>, leavingOut: <span class="token-type">LaunchpadItemIdentifier</span>? = <span class="token-keyword">nil</span>, addsEmptyPageWhenFull: <span class="token-type">Bool</span>)
+    <span class="token-keyword">package var</span> applications: [<span class="token-type">LaunchpadApplication</span>] { <span class="token-keyword">get</span> }      <span class="token-comment">// stored pages flattened in order</span>
+    <span class="token-keyword">package var</span> pages: [[<span class="token-type">LaunchpadApplication</span>]] { <span class="token-keyword">get</span> }            <span class="token-comment">// at least one, `[[]]` when empty</span>
+    <span class="token-comment">/// Where a drop at `slot` of display page `displayPageIndex` goes in the stored folder; nil when the folder has no stored page.</span>
+    <span class="token-keyword">package func</span> storedPosition(forDisplayPage displayPageIndex: <span class="token-type">Int</span>, slot: <span class="token-type">Int</span>, storedItemsPerPage: <span class="token-type">Int</span>)
+        -&gt; (pageIdentifier: <span class="token-type">LaunchpadItemIdentifier</span>, index: <span class="token-type">Int</span>)?
+    <span class="token-keyword">package func</span> displayPosition(forStoredPage pageIdentifier: <span class="token-type">LaunchpadItemIdentifier</span>, index: <span class="token-type">Int</span>) -&gt; (displayPageIndex: <span class="token-type">Int</span>, slot: <span class="token-type">Int</span>)?
 }
 
 <span class="token-macro">@MainActor</span>
-<span class="token-keyword">package protocol</span> <span class="token-type">SpringboardOpenFolder</span>: <span class="token-type">AnyObject</span> {
+<span class="token-keyword">protocol</span> <span class="token-type">SpringboardOpenFolder</span>: <span class="token-type">AnyObject</span> {       <span class="token-comment">// internal, like SpringboardFolderPanel</span>
+    <span class="token-keyword">var</span> folder: <span class="token-type">LaunchpadFolder</span> { <span class="token-keyword">get</span> }
+    <span class="token-keyword">var</span> pages: <span class="token-type">SpringboardPagedGrids</span> { <span class="token-keyword">get</span> }
     <span class="token-keyword">var</span> folderLayer: <span class="token-type">CALayer</span> { <span class="token-keyword">get</span> }
     <span class="token-keyword">var</span> panelFrame: <span class="token-type">CGRect</span> { <span class="token-keyword">get</span> }
+    <span class="token-keyword">var</span> rowCount: <span class="token-type">Int</span> { <span class="token-keyword">get</span> }
+    <span class="token-keyword">var</span> isNew: <span class="token-type">Bool</span> { <span class="token-keyword">get</span> }
+    <span class="token-keyword">var</span> titleLayer: <span class="token-type">SpringboardLabelLayer</span> { <span class="token-keyword">get</span> }
+    <span class="token-keyword">var</span> titleEditorLayer: <span class="token-type">SpringboardTitleEditorLayer</span> { <span class="token-keyword">get</span> }
+    <span class="token-keyword">func</span> update(with newFolder: <span class="token-type">LaunchpadFolder</span>, itemLayerWasFilled: <span class="token-macro">@escaping</span> (<span class="token-type">SpringboardItemLayer</span>) -&gt; <span class="token-type">Void</span>)
+    <span class="token-keyword">func</span> reload(with newFolder: <span class="token-type">LaunchpadFolder</span>, pageIndex: <span class="token-type">Int</span>, itemLayerWasFilled: <span class="token-macro">@escaping</span> (<span class="token-type">SpringboardItemLayer</span>) -&gt; <span class="token-type">Void</span>)
+    <span class="token-keyword">func</span> setTitle(_ title: <span class="token-type">String</span>)
     <span class="token-keyword">func</span> isInsidePanel(_ point: <span class="token-type">CGPoint</span>) -&gt; <span class="token-type">Bool</span>
     <span class="token-keyword">func</span> isOnTitle(_ point: <span class="token-type">CGPoint</span>) -&gt; <span class="token-type">Bool</span>
-    <span class="token-keyword">func</span> animateOpen(from folderItemLayer: <span class="token-type">SpringboardItemLayer</span>, completion: <span class="token-macro">@escaping</span> () -&gt; <span class="token-type">Void</span>)
-    <span class="token-keyword">func</span> animateClose(to folderItemLayer: <span class="token-type">SpringboardItemLayer</span>?, completion: <span class="token-macro">@escaping</span> () -&gt; <span class="token-type">Void</span>)
-    <span class="token-keyword">func</span> showOpen()
+    <span class="token-keyword">func</span> isInTitleEditor(_ point: <span class="token-type">CGPoint</span>) -&gt; <span class="token-type">Bool</span>
+    <span class="token-keyword">func</span> pointInTitleEditor(_ point: <span class="token-type">CGPoint</span>) -&gt; <span class="token-type">CGPoint</span>
+    <span class="token-keyword">func</span> showOpen(over folderItemLayer: <span class="token-type">SpringboardItemLayer</span>, springboardLayer: <span class="token-type">CALayer</span>, containerLayer: <span class="token-type">CALayer</span>)
+    <span class="token-keyword">func</span> animateOpen(from folderItemLayer: <span class="token-type">SpringboardItemLayer</span>, springboardLayer: <span class="token-type">CALayer</span>, containerLayer: <span class="token-type">CALayer</span>,
+                     completion: <span class="token-macro">@escaping</span> <span class="token-macro">@MainActor</span> (_ didFinishOpening: <span class="token-type">Bool</span>) -&gt; <span class="token-type">Void</span>)
+    <span class="token-keyword">func</span> animateClose(to folderItemLayer: <span class="token-type">SpringboardItemLayer</span>?, springboardLayer: <span class="token-type">CALayer</span>, completion: <span class="token-macro">@escaping</span> <span class="token-macro">@MainActor</span> () -&gt; <span class="token-type">Void</span>)
+    <span class="token-keyword">func</span> removeAtOnce(springboardLayer: <span class="token-type">CALayer</span>)
 }</code></pre>
     </div>
   </details>
@@ -702,62 +737,62 @@ svg .wire-dot-dim { fill: var(--separator); }
 <section id="steps">
   <h2>落地步骤</h2>
   <details>
-    <summary>6 步加 1 个检查点</summary>
+    <summary>6 步加 1 个检查点，全部已完成</summary>
     <div class="details-body">
       <ol>
-        <li><strong>iOS 文件夹的几何</strong> —— 改动地图 <code>SpringboardIOSFolderMetrics</code>、<code>SpringboardIOSFolderMetricsTests</code>
+        <li><strong>iOS 文件夹的几何</strong>（已完成） —— 改动地图 <code>SpringboardIOSFolderMetrics</code>、<code>SpringboardIOSFolderMetricsTests</code>
           <ul>
             <li>依赖：提案《iOS 风格开关、液态玻璃、搜索胶囊与飞入动画》第 1 步</li>
             <li>行为：<code>sizesPanelFromMainGridCells</code>；<code>centersPanelInSpringboard</code>；<code>scalesCornerRadiusWithPanelWidth</code>；<code>placesTitleLeftAlignedAbovePanel</code>；<code>placesPageDotsInBottomBand</code>；<code>scalesThumbnailCellsFromIconSide</code></li>
             <li>验收：<code>queued-build swift test --filter SpringboardIOSFolderMetricsTests</code> → 退出码 0（只有单元测试）</li>
-            <li>证据：</li>
+            <li>证据：<code>queued-build swift test --filter SpringboardIOSFolderMetricsTests</code> 退出码 0，8 个测试通过（先红：类型不存在）；全量 <code>swift test</code> 退出码 0</li>
           </ul>
         </li>
-        <li><strong>显示时分页与编辑换算</strong> —— <code>SpringboardFolderDisplayPages</code>、<code>SpringboardFolderDisplayPagesTests</code>、术语表
+        <li><strong>显示时分页与编辑换算</strong>（已完成） —— <code>SpringboardFolderDisplayPages</code>、<code>SpringboardFolderDisplayPagesTests</code>、术语表
           <ul>
             <li>依赖：无</li>
             <li>行为：<code>flattensStoredPagesInOrder</code>；<code>splitsIntoPagesOfNine</code>；<code>mapsDisplaySlotToStoredPosition</code>；<code>putsBoundaryDropAtEndOfEarlierPage</code>；<code>putsBoundaryDropOnLaterPageWhenEarlierIsFull</code>；<code>addsEmptyDisplayPageWhileDraggingIntoFullFolder</code></li>
             <li>验收：单元测试退出码 0（只有单元测试）</li>
-            <li>证据：</li>
+            <li>证据：<code>--filter SpringboardFolderDisplayPagesTests</code> 退出码 0，12 个测试通过（先红：类型不存在），其中 <code>storesDropWhereItWasShown</code> 把换算结果经 <code>LaunchpadStore.moveItem</code> 写进库再读回核对；全量 <code>swift test</code> 退出码 0</li>
           </ul>
         </li>
-        <li><strong>iOS 面板的开与合</strong> —— <code>SpringboardOpenFolder</code>、<code>SpringboardFolderPanel</code>（遵循）、<code>SpringboardIOSFolderPanel</code>、<code>SpringboardInterface</code>、<code>SpringboardIOSFolderAnimationTests</code>
+        <li><strong>iOS 面板的开与合</strong>（已完成） —— <code>SpringboardOpenFolder</code>、<code>SpringboardFolderPanel</code>（遵循）、<code>SpringboardIOSFolderPanel</code>、<code>SpringboardInterface</code>、<code>SpringboardIOSFolderAnimationTests</code>
           <ul>
             <li>依赖：步骤 1、2</li>
             <li>行为：<code>growsPanelFromFolderIconPlateOnEachAxis</code>；<code>growsFirstPageIconsFromMiniGridCells</code>；<code>usesSpringBoardFolderSpring</code>；<code>blursAndTintsSpringboardWithoutScalingIt</code>；<code>fadesLabelsAfterDelay</code>；<code>reversesOpeningWhenClosedMidway</code>；<code>showsOpenWithoutAnimationOnRestore</code>；<code>onlyFadesWhenReduceMotionIsOn</code>；<code>keepsLaunchpad15PanelInDefaultStyle</code></li>
-            <li>验收：单元测试退出码 0；在模拟器里拖出一个文件夹录下开合（测完拖回去），与测试 MacBook 上的录屏逐帧对照「外层 / 内层」时序；要你看：两段录屏</li>
-            <li>证据：</li>
+            <li>验收：单元测试退出码 0；测试 MacBook 上录下开合，与模拟器的录屏（<code>/tmp/claude/folder-reference/</code>）逐帧对照：打开约 0.3 秒、模糊约 0.1 秒到位，合上约 0.15 秒；要你看：两段录屏</li>
+            <li>证据：<code>--filter SpringboardIOSFolderAnimationTests</code> 11 个测试与 15 的两组文件夹动画测试退出码 0，全量 <code>swift test</code> 退出码 0，两个 scheme 构建退出码 0；MacBook 注入版录屏逐帧：打开约 0.3 秒、模糊约 0.07–0.1 秒到位、标题约 0.1 秒起淡入，合上约 0.13 秒、模糊同时退去，与模拟器录屏一致；要你看：两段录屏（面板底在第 4 步换成玻璃前几乎看不出）</li>
           </ul>
         </li>
-        <li><strong>玻璃面板与关着的文件夹底板</strong> —— <code>SpringboardIOSFolderPanel</code>（玻璃）、<code>SpringboardItemLayer</code>、<code>SpringboardIOSFolderAnimationTests</code>
+        <li><strong>玻璃面板与关着的文件夹底板</strong>（已完成） —— <code>SpringboardIOSFolderPanel</code>（玻璃）、<code>SpringboardItemLayer</code>、<code>SpringboardIOSFolderAnimationTests</code>
           <ul>
             <li>依赖：步骤 3，以及提案《iOS 风格开关、液态玻璃、搜索胶囊与飞入动画》第 3 步</li>
             <li>行为：<code>animatesGlassShapeWithPanelSpring</code>；<code>drawsFolderIconPlateAsGlass</code>；<code>fallsBackToBlurWhenGlassUnavailable</code>；<code>keepsPlateGlassUnderJiggleAndDrag</code></li>
             <li>验收：离屏渲染单元测试退出码 0；要你看：测试 MacBook 与 26 虚拟机上面板与底板的样子</li>
-            <li>证据：</li>
+            <li>证据：<code>SpringboardIOSFolderAnimationTests</code> 等 32 个测试与全量 <code>swift test</code> 退出码 0，两个 scheme 构建退出码 0；离屏一页 35 个文件夹：35 块玻璃，整屏重画每帧 0.32 ms（15 为 0.16 ms）；MacBook 注入版截图：底板是玻璃、小格居中，面板是玻璃、背后主页模糊压暗，WindowServer 占用 4.9%（15 为 4.8%）；要你看：26 虚拟机上的样子（并入 C1）</li>
           </ul>
         </li>
-        <li><strong>拖进拖出、悬停打开与新建文件夹</strong> —— <code>SpringboardInterface+Dragging</code>、<code>SpringboardInterface+FolderMaking</code>、<code>SpringboardIOSFolderDraggingTests</code>
+        <li><strong>拖进拖出、悬停打开与新建文件夹</strong>（已完成） —— <code>SpringboardInterface+Dragging</code>、<code>SpringboardIOSFolderDraggingTests</code>
           <ul>
             <li>依赖：步骤 2、3</li>
-            <li>行为：<code>closesFolderWhenDragLeavesIOSPanel</code>；<code>carriesDraggedItemToEndOfCurrentDisplayPage</code>；<code>writesDropEditAtMappedStoredPosition</code>；<code>opensNewFolderWithIOSAnimation</code>；<code>springLoadsFolderWithIOSAnimation</code></li>
+            <li>行为：<code>closesFolderWhenDragLeavesIOSPanel</code>；<code>carriesDraggedItemToEndOfCurrentDisplayPage</code>；<code>writesDropEditAtMappedStoredPosition</code>；<code>opensNewFolderWithIOSAnimation</code>；<code>springLoadsFolderWithIOSAnimation</code>；<code>closesFolderOnClickOverBlurredMainPageIcon</code>（iOS 风格下主页看得见，点面板外的任何地方都合上，不沿用 15 打开期间点主页图标不合上的规则）；<code>writesForwardDropEditAtMappedStoredPosition</code>；<code>waitsForCarriedIconToReachIOSPanel</code>；<code>addsEmptyDisplayPageOnlyPastFullLastPage</code></li>
             <li>验收：单元测试退出码 0；测试 MacBook 上拖动后用整理窗口（或读布局库）核对 App 在库里的位置；要你看：拖动的手感</li>
-            <li>证据：</li>
+            <li>证据：<code>SpringboardIOSFolderDraggingTests</code> 9 个测试（6 个先红）与全量 <code>swift test</code> 退出码 0，两个 scheme 构建退出码 0；MacBook 注入版三个场景（面板里跨显示页拖、拖出面板、悬停打开后放进第 2 格）读回布局库与屏幕一致，之后布局库三个文件的 md5 与备份一致；要你看：拖动手感（面板边上的翻页区、悬停打开后把图标移进面板）</li>
           </ul>
         </li>
-        <li><strong>标题与改名</strong> —— <code>SpringboardHostedTextFieldConfiguration</code>、<code>TextInputFieldConfiguration</code>、<code>SpringboardRemoteTextField</code>、<code>TextInputService</code>、<code>SpringboardRenaming</code> / <code>SpringboardTitleEditorLayer</code>、辅助进程的测试
+        <li><strong>标题与改名</strong>（已完成） —— <code>SpringboardHostedTextFieldConfiguration</code>、<code>TextInputFieldConfiguration</code>、<code>SpringboardRemoteTextField</code>、<code>TextInputService</code>、<code>SpringboardRenaming</code> / <code>SpringboardTitleEditorLayer</code>、辅助进程的测试
           <ul>
             <li>依赖：步骤 3</li>
             <li>行为：<code>decodesMessageWithoutNewFieldsAsBefore</code>；<code>buildsBoldLeftAlignedFieldWhenAsked</code>；<code>editsTitleInPlaceWithIOSFont</code>；<code>keepsLaunchpad15RenameFieldInDefaultStyle</code></li>
             <li>验收：单元测试退出码 0；要你看：测试 MacBook 上用拼音改一次文件夹名（先切拼音再开界面）</li>
-            <li>证据：</li>
+            <li>证据：改名与消息的 4 组测试、全量 <code>swift test</code> 与两个 scheme 构建退出码 0（先红：新类型不存在，编译失败）；MacBook 注入版点标题改名为「Test」：托管框 712×48、粗体左对齐、背后半透明圆角底，回车后标题就地变成「Test」，布局库已按备份还原、md5 一致；要你看：用拼音改一次名（切输入法的工具已不在测试机上，没测）</li>
           </ul>
         </li>
       </ol>
-      <p><strong>C1. 检查点：iOS 式文件夹在两版、两个系统上都对</strong> —— 依赖：步骤 3、4、5、6</p>
+      <p><strong>C1. 检查点：iOS 式文件夹在两版、两个系统上都对</strong>（已完成） —— 依赖：步骤 3、4、5、6</p>
       <ul>
         <li>验收：要你看：测试 MacBook（27）与 26 虚拟机，注入版与独立版各开合一次文件夹、在面板里翻页、拖一个 App 进出、改一次名；关掉开关后文件夹回到 15 的样子，App 位置没变</li>
-        <li>证据：</li>
+        <li>证据：MacBook 27.2.1 注入版开合、拖进拖出、改名见第 3–6 步，点第 2 个页码点翻到第 2 显示页；独立版打开「实用工具」是玻璃面板、点外面合上；关掉开关后回到 15 的通栏面板，主页文件夹位置不变、面板里的顺序与 iOS 显示页一致。26.6.2 虚拟机只换 payload 的注入版：底板与面板都是玻璃，23 个 Dock 方法核对无误、各批 hook 装上，测完还原。要你看：开合手感、拼音改名</li>
       </ul>
     </div>
   </details>
@@ -765,13 +800,26 @@ svg .wire-dot-dim { fill: var(--separator); }
 
 <section id="results">
   <h2>实测结果</h2>
-  <p>实现后填写。</p>
+  <ul>
+    <li><strong>完整验证</strong>（最后一次修复之后）：<code>swift test</code> 537 个测试里只有两条读显示器的测试失败（<code>activeDisplays</code>、<code>dockDisplayOfThisMachine</code>），原因是开发机显示器在睡眠、读不到活动显示器，基线分支上同样失败；<code>RunScript.sh --no-launch</code> 与 <code>--scheme LaunchpadAwakenerStandalone</code> 退出码 0，daemon 与 payload 带 <code>x86_64 arm64 arm64e</code>。</li>
+    <li><strong>时序</strong>：MacBook 注入版录屏逐帧，打开约 0.3 秒、模糊约 0.07–0.1 秒到位、标题约 0.1 秒起淡入，合上约 0.13 秒，与 iPhone 模拟器录屏一致。</li>
+    <li><strong>开销</strong>：离屏一页 35 个文件夹时 35 块玻璃，整屏重画每帧 0.32 ms（15 为 0.16 ms）；MacBook 上 Launchpad 静止时 WindowServer 4.9%（15 为 4.8%），面板打开时 5.8%。</li>
+    <li><strong>测试机</strong>：见各步与 C1 的证据。没做：拼音改名、开合手感（要用户看）。</li>
+  </ul>
+</section>
+
+<section id="follow-ups">
+  <h2>后续项</h2>
+  <ul>
+    <li><strong>拖出文件夹后主页补空位的延时</strong>：仍用 15 的 0.25 + 0.25 秒，比 iOS 合上的 0.15 秒长。</li>
+    <li><strong>主网格只设 2 行或 2 列时面板超出屏幕</strong>：面板按 3 格的公式算，不夹到主页区域以内；只有改过偏好的人会遇到，先不处理。</li>
+  </ul>
 </section>
 
 <section id="log">
   <h2>决策日志</h2>
   <details>
-    <summary>5 条，最近一条：可选工序用了带验收、做小实验，没用独立方案对比</summary>
+    <summary>32 条，最近一条：实现完成，待用户看过后收尾</summary>
     <div class="details-body">
       <div class="table-wrap">
       <table>
@@ -782,6 +830,33 @@ svg .wire-dot-dim { fill: var(--separator); }
           <tr><td class="numeric">2026-12-18</td><td>显示时分页，库里的页大小不变</td><td>切换开关不改布局、整理窗口照旧，见愿景</td></tr>
           <tr><td class="numeric">2026-12-18</td><td>面板的格子沿用主网格的，尺寸用 iPhone 的公式换算，圆角按 iPad 的比例</td><td>面板里的图标与主页一样大；Mac 上的面板接近 iPad 的大小</td></tr>
           <tr><td class="numeric">2026-12-18</td><td>可选工序：用了带验收、做小实验，没用独立方案对比</td><td>用户选择；本提案没有需要单独实验的技术未知，玻璃的实验在地基提案里</td></tr>
+          <tr><td class="numeric">2026-12-18</td><td>用户批准，开始实现</td><td>三份提案一起批准，按地基、角标与实时图标、文件夹的顺序实现</td></tr>
+          <tr><td class="numeric">2026-12-18</td><td>实现方式：每步交给 subagent；验收中的界面操作、开 26 虚拟机与 iOS 模拟器获授权</td><td>用户选择</td></tr>
+          <tr><td class="numeric">2026-12-18</td><td>开始实现，功能分支叠在 <code>feature/badges-and-live-icons</code> 上</td><td>文件夹的角标要用那条分支的角标；两条前置分支已在本地合进 main</td></tr>
+          <tr><td class="numeric">2026-12-18</td><td>开合时序按模拟器录屏改：打开时模糊约 0.1 秒到位，合上约 0.15 秒、模糊同时退去</td><td>录屏推翻了按名字推断的「外层 / 内层」对应关系；录屏在 <code>/tmp/claude/folder-reference/</code>，不入库</td></tr>
+          <tr><td class="numeric">2026-12-18</td><td>第 1 步：面板按主网格的页水平居中、在扣掉刘海的主页区域里竖直居中；坐标用 springboard 图层的（原点左下）；标题左右各内缩 15</td><td>实现者定，Dock 在侧边时面板仍对着页</td></tr>
+          <tr><td class="numeric">2026-12-18</td><td>关着的文件夹的小格按底板边长换算，不按图标边长</td><td>Mac 的底板（104 的图标配 84 的底板）比图标小，iOS 的比例是对着整块底板量的</td></tr>
+          <tr><td class="numeric">2026-12-18</td><td>主网格只设 2 行或 2 列时面板会超出屏幕，记进后续项</td><td>非默认设置</td></tr>
+          <tr><td class="numeric">2026-12-18</td><td>第 2 步：页标识用 <code>LaunchpadItemIdentifier</code>；<code>storedPosition</code> 返回可选值并多收库里每页容量；<code>init</code> 多收被拖的 App，换算时把它排除，它摘走后空了的库里的页保留</td><td>现有编辑收的是这个类型、先摘下被拖的 App 再插入；「前一页已满」要按库里的容量判断</td></tr>
+          <tr><td class="numeric">2026-12-18</td><td>第 3 步：协议多带图层参数与若干属性（见详细设计），保持 internal；三处直接撤掉面板的代码改走 <code>removeAtOnce</code>；<code>SpringboardFolderInterruptionTests</code> 取面板改成 <code>as? SpringboardFolderPanel</code>，断言不变</td><td>界面经协议持有面板，属性类型只能是协议</td></tr>
+          <tr><td class="numeric">2026-12-18</td><td>合上在交叉淡化结束（0.15 秒）时就完成，不等弹簧稳定；打开在弹簧 <code>settlingDuration</code>（0.5 秒）结束</td><td>等弹簧剩下的 0.35 秒会让输入多卡这么久；录屏里打开约 0.53 秒后画面不再变</td></tr>
+          <tr><td class="numeric">2026-12-18</td><td>背后的「white 0.157 α 0.25」是暗色</td><td>UIKit 的 white 0.157 是深灰；模拟器录屏里背景变暗</td></tr>
+          <tr><td class="numeric">2026-12-18</td><td>iOS 风格下点面板外的主页图标也合上文件夹，加进第 5 步</td><td>iOS 的主页在背后看得见，点外面就该合上</td></tr>
+          <tr><td class="numeric">2026-12-18</td><td>减少动态效果时只淡入淡出，时长 0.25 秒</td><td>实现者定</td></tr>
+          <tr><td class="numeric">2026-12-18</td><td>第 4 步：面板的玻璃用单独的背板组，底板共用主页的组；自搭玻璃加 <code>animateShape(from:to:animation:)</code> 让弹簧驱动形状</td><td>同组背板共用采样的效果没实测，分开更稳；事务给不了弹簧曲线</td></tr>
+          <tr><td class="numeric">2026-12-18</td><td>关着的文件夹按 152 点参考底板排 <code>ECImageGridLayer</code> 再整体缩放到底板</td><td>Dock 的网格只收整数间距，直接按小格尺寸排会被截断</td></tr>
+          <tr><td class="numeric">2026-12-18</td><td>玻璃底板按下变暗用盖一层灰 0.4 乘法混合的图层，不给底板加滤镜</td><td>离屏实测更接近 15 压暗背景的效果</td></tr>
+          <tr><td class="numeric">2026-12-18</td><td>第 5 步：放下的位置按紧挨着的 App 换算，不直接用 9·p + k</td><td>被拖的 App 往后跨显示页时，后面各页仍按含它的排列显示，直接算差一位</td></tr>
+          <tr><td class="numeric">2026-12-18</td><td>悬停打开后，图标碰到面板之前不让位、不翻页，远离半个格宽才算离开</td><td>照 15 的规则下一次移动就会合上刚打开的文件夹</td></tr>
+          <tr><td class="numeric">2026-12-19</td><td>第 6 步由第二个实现者接着做完</td><td>第一个实现者用量额度用尽，停在写文档，代码改动经复查保留</td></tr>
+          <tr><td class="numeric">2026-12-19</td><td>改名的拼音验收留给用户看</td><td>切输入法的小工具已不在测试机上，重写的工具要先给用户看才能跑</td></tr>
+          <tr><td class="numeric">2026-12-19</td><td>改动地图按实际改动对齐；改正旧辅助进程的兼容说明</td><td>第 1 轮自审发现正文与实现不符</td></tr>
+          <tr><td class="numeric">2026-12-19</td><td>记住的文件夹页码带上它属于哪种风格，换风格时换算到含原页第一个 App 的那一页，换不了就开第一页</td><td>第 1 轮自审：iOS 记的是显示页、15 记的是库里的页</td></tr>
+          <tr><td class="numeric">2026-12-19</td><td>格子造出来时就带上文件夹样式，iOS 的底板只建一次</td><td>第 1 轮自审：每次建页每个文件夹先白建一次 15 的缩略图层</td></tr>
+          <tr><td class="numeric">2026-12-19</td><td>合上途中撤掉面板时摘掉图标上的淡入，被打断的合上回调不再动主页与图标（两种面板）</td><td>第 1 轮自审补测试时查出：被打断的回调会关掉紧接着打开的文件夹，15 原来就有</td></tr>
+          <tr><td class="numeric">2026-12-19</td><td>iOS 文件夹里拖动时不设库里新页的标记</td><td>第 2 轮自审：它拿显示页号比库里的页数，含义不对；iOS 的放下路径本来就不读它</td></tr>
+          <tr><td class="numeric">2026-12-19</td><td>文档按第 2 轮自审对齐：协议签名、时序图的暗色、配套文档、第 5 步的文件</td><td>正文与实现不符</td></tr>
+          <tr><td class="numeric">2026-12-19</td><td>实现完成，待用户看过后收尾</td><td>自审两轮：第 1 轮 5 条（修 3 条、文档 1 条、不修 1 条），第 2 轮 4 条建议（修 2 条、文档 1 条、疑似误报 1 条），复核全部通过</td></tr>
         </tbody>
       </table>
       </div>

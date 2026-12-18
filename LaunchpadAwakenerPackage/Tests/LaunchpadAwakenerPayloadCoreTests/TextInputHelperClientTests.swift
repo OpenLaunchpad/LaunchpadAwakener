@@ -135,6 +135,47 @@ struct TextInputHelperClientTests {
         ))])
     }
 
+    @Test("begin passes a rename field's weight and alignment on to the helper, as the iOS style asks for them")
+    func beginPassesWeightAndAlignment() async throws {
+        let helper = StandInHelper(hosting: Self.hosting)
+        let client = TextInputHelperClient(destination: .endpoint(helper.endpoint))
+        defer {
+            client.cancel()
+            helper.stop()
+        }
+
+        let hosting = await withCheckedContinuation { continuation in
+            client.begin(
+                isSearchField: false,
+                string: "Utilities",
+                selectsAll: true,
+                hasFocus: true,
+                size: CGSize(width: 482, height: 48),
+                fontSize: 34,
+                fontWeight: 0.4,
+                alignment: .left,
+                screenTopLeft: CGPoint(x: 490, y: 233)
+            ) { hosting in
+                continuation.resume(returning: hosting)
+            }
+        }
+
+        #expect(hosting == Self.hosting)
+        #expect(helper.requests.recorded == [.begin(TextInputFieldConfiguration(
+            isSearchField: false,
+            string: "Utilities",
+            selectsAll: true,
+            hasFocus: true,
+            width: 482,
+            height: 48,
+            fontSize: 34,
+            screenLeft: 490,
+            screenTop: 233,
+            fontWeight: 0.4,
+            alignment: .left
+        ))])
+    }
+
     @Test("a helper that cannot host the field leaves it to the springboard")
     func helperCannotHost() async throws {
         let helper = StandInHelper(hosting: .unavailable)

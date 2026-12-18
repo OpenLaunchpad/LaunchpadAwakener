@@ -32,6 +32,11 @@ final class SpringboardDragSession {
     var hasRearranged = false
     /// Whether the dragged icon has been over the open folder's panel; leaving it then closes the folder.
     var wasInsideFolderPanel: Bool
+    /// For an icon carried into an iOS-style folder held open, while it has not reached the panel yet: how
+    /// far from the panel it was carried in. The small panel opens in the middle of the main pages, away
+    /// from the folder's icon, so the icon starts outside it; it leaves the folder only by moving half a
+    /// cell farther away than that.
+    var folderPanelApproachDistance: CGFloat?
     /// Whether the current page — of the springboard or the open folder — was added past the last one
     /// during this drag.
     var isOnNewLastPage = false
@@ -348,9 +353,17 @@ extension SpringboardInterface {
 
         if let folderPanel {
             let iconRect = rectInContainer(dragSession.itemLayer.iconFrame, of: dragSession.itemLayer)
-            let panelRect = folderPanel.folderLayer.convert(folderPanel.folderMetrics.panelFrame, to: containerLayer)
+            let panelRect = panelRectInContainer(of: folderPanel)
             if iconRect.intersects(panelRect) {
                 dragSession.wasInsideFolderPanel = true
+                dragSession.folderPanelApproachDistance = nil
+            } else if let approachDistance = dragSession.folderPanelApproachDistance {
+                // Carried into an iOS-style folder from outside its panel: nothing on the panel's pages
+                // responds until the icon is over it, and moving away leaves.
+                if appliesNewState, Self.distance(from: cellCenter, to: panelRect) > approachDistance + metrics.cellSize.width / 2 {
+                    leaveFolder()
+                }
+                return
             } else if dragSession.wasInsideFolderPanel {
                 if appliesNewState {
                     leaveFolder()
@@ -425,6 +438,18 @@ extension SpringboardInterface {
             cancelEdgePageTurn()
             moveDraggedItem(to: newIndex)
         }
+    }
+
+    /// The open folder's panel, in the container.
+    private func panelRectInContainer(of folderPanel: any SpringboardOpenFolder) -> CGRect {
+        folderPanel.folderLayer.convert(folderPanel.panelFrame, to: containerLayer)
+    }
+
+    /// How far `point` is from `rect`; 0 inside it.
+    private static func distance(from point: CGPoint, to rect: CGRect) -> CGFloat {
+        let horizontalDistance = max(rect.minX - point.x, 0, point.x - rect.maxX)
+        let verticalDistance = max(rect.minY - point.y, 0, point.y - rect.maxY)
+        return hypot(horizontalDistance, verticalDistance)
     }
 
     private func moveDraggedItem(to newIndex: Int) {
@@ -535,6 +560,16 @@ extension SpringboardInterface {
         dragSession.arrangedLayers = joined.layers
         dragSession.currentIndex = joined.index
         dragSession.wasInsideFolderPanel = true
+        dragSession.folderPanelApproachDistance = nil
+        if style == .ios {
+            // The small panel opened in the middle, most likely away from the icon: until the icon gets
+            // over it, moving off does not count as leaving it.
+            let iconRect = rectInContainer(dragSession.itemLayer.iconFrame, of: dragSession.itemLayer)
+            let panelRect = panelRectInContainer(of: folderPanel)
+            if !iconRect.intersects(panelRect) {
+                dragSession.folderPanelApproachDistance = Self.distance(from: dragSession.itemLayer.position, to: panelRect)
+            }
+        }
         dragSession.hasRearranged = true
         keepDraggedIconOnTop()
         performPendingDrop()
@@ -597,6 +632,7 @@ extension SpringboardInterface {
         let mainPageArrangement = dragSession.mainPageArrangement ?? mainPagePlaceholder
         mainPagePlaceholder = nil
         dragSession.isWaitingForFolderToClose = true
+        dragSession.folderPanelApproachDistance = nil
         dragSession.unsavedFolderTarget = nil
         dragSession.mainPageArrangement = nil
         closeFolder()
@@ -710,7 +746,17 @@ extension SpringboardInterface {
                 return
             }
             guard dragSession.arrangement.count > 1 else { return }
-            let rowCount = dragSession.context == .folder ? folderPanel?.folderMetrics.rowCount ?? metrics.input.rowCount : metrics.input.rowCount
+            if dragSession.context == .folder, style == .ios, let folderPanel {
+                // The iOS style's display pages follow the stored order: a page past the last one is a
+                // place of its own only when the folder's other applications fill every page shown.
+                let otherApplicationPages = SpringboardFolderDisplayPages(
+                    folder: folderPanel.folder,
+                    leavingOut: dragSession.item.identifier,
+                    addsEmptyPageWhenFull: true
+                )
+                guard otherApplicationPages.pages.count > pages.pageGrids.count else { return }
+            }
+            let rowCount = dragSession.context == .folder ? folderPanel?.rowCount ?? metrics.input.rowCount : metrics.input.rowCount
             pages.appendEmptyPage(rowCount: rowCount) { [weak self] itemLayer in
                 self?.putIcons(in: itemLayer)
             }
@@ -727,8 +773,13 @@ extension SpringboardInterface {
         dragSession.arrangedLayers = joined.layers
         dragSession.currentIndex = joined.index
         dragSession.pageIndex = pages.currentPageIndex
-        let storedPageCount = dragSession.context == .main ? layout.pages.count : folderPanel?.folder.pages.count ?? 0
-        dragSession.isOnNewLastPage = targetPageIndex >= storedPageCount
+        if dragSession.context == .folder, style == .ios {
+            // The iOS panel shows display pages, not stored ones; its drops map through them and never read this.
+            dragSession.isOnNewLastPage = false
+        } else {
+            let storedPageCount = dragSession.context == .main ? layout.pages.count : folderPanel?.folder.pages.count ?? 0
+            dragSession.isOnNewLastPage = targetPageIndex >= storedPageCount
+        }
         dragSession.hasRearranged = true
         animateArrangement()
     }
@@ -838,12 +889,55 @@ extension SpringboardInterface {
                 )
             }
             guard let folderPanel else { return nil }
+            if style == .ios {
+                return editForDrop(inIOSFolder: folderPanel.folder)
+            }
             if dragSession.isOnNewLastPage {
                 return .moveToNewFolderPage(itemIdentifier, folder: folderPanel.folder.identifier)
             }
             guard folderPanel.folder.pages.indices.contains(dragSession.pageIndex) else { return nil }
             return .move(itemIdentifier, toIndex: dragSession.currentIndex, onPage: folderPanel.folder.pages[dragSession.pageIndex].identifier)
         }
+    }
+
+    /// A drop in the iOS style's panel, stored where it showed. The panel shows the folder in display pages
+    /// of nine over its stored pages; the drop's place is counted along the folder's other applications and
+    /// mapped back to a stored page and index (``SpringboardFolderDisplayPages``).
+    private func editForDrop(inIOSFolder folder: LaunchpadFolder) -> LaunchpadEdit? {
+        guard let dragSession else { return nil }
+        let itemIdentifier = dragSession.item.identifier
+        let otherApplicationPages = SpringboardFolderDisplayPages(folder: folder, leavingOut: itemIdentifier, addsEmptyPageWhenFull: true)
+        let place = Self.placeAmongOtherApplications(of: dragSession, otherApplications: otherApplicationPages.applications)
+        let itemsPerDisplayPage = SpringboardFolderDisplayPages.itemsPerDisplayPage
+        guard let storedPosition = otherApplicationPages.storedPosition(
+            forDisplayPage: place / itemsPerDisplayPage,
+            slot: place % itemsPerDisplayPage,
+            storedItemsPerPage: metrics.input.rowCount * metrics.input.columnCount
+        ) else {
+            return .moveToNewFolderPage(itemIdentifier, folder: folder.identifier)
+        }
+        return .move(itemIdentifier, toIndex: storedPosition.index, onPage: storedPosition.pageIdentifier)
+    }
+
+    /// The dragged application's place among the folder's other applications, `otherApplications` in
+    /// stored order, as the page it is on shows it: just after the icon before it, or, first on the page,
+    /// just before the icon after it. Its display page and slot alone would be one place off on a page
+    /// after the one it came from, which still counts it until the drop.
+    private static func placeAmongOtherApplications(of dragSession: SpringboardDragSession, otherApplications: [LaunchpadApplication]) -> Int {
+        let arrangement = dragSession.arrangement
+        let currentIndex = dragSession.currentIndex
+        func place(at arrangementIndex: Int) -> Int? {
+            guard arrangement.indices.contains(arrangementIndex) else { return nil }
+            return otherApplications.firstIndex { $0.identifier == arrangement[arrangementIndex].identifier }
+        }
+        if let previousPlace = place(at: currentIndex - 1) {
+            return previousPlace + 1
+        }
+        if let nextPlace = place(at: currentIndex + 1) {
+            return nextPlace
+        }
+        // Alone on its page: one added past the last.
+        return min(SpringboardFolderDisplayPages.itemsPerDisplayPage * dragSession.pageIndex + currentIndex, otherApplications.count)
     }
 
     /// 15 named a new folder after the target application's category, or "Untitled".
@@ -980,7 +1074,7 @@ extension SpringboardInterface {
     private func slideDraggedLayer(intoFolderIcon folderIconLayer: SpringboardItemLayer, completion: @escaping @MainActor () -> Void) {
         guard let dragSession else { return }
         let folderIconRect = folderIconLayer.convert(folderIconLayer.iconFrame, to: containerLayer)
-        let thumbnailScale = SpringboardItemLayer.thumbnailSide(forIconSide: metrics.iconSide) / max(metrics.iconSide, 1)
+        let thumbnailScale = SpringboardItemLayer.thumbnailSide(forIconSide: metrics.iconSide, style: style) / max(metrics.iconSide, 1)
         CATransaction.begin()
         CATransaction.setCompletionBlock {
             MainActor.assumeIsolated {

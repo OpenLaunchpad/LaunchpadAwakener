@@ -45,6 +45,11 @@ public struct TextInputFieldConfiguration: Codable, Sendable, Equatable {
     /// candidate window is placed from it.
     public var screenLeft: Double
     public var screenTop: Double
+    /// The font's weight, on `NSFont.Weight`'s scale (Bold is 0.4). Nil for macOS 15's Light, which a
+    /// payload from before this field was added always meant.
+    public var fontWeight: Double?
+    /// How the text lines up. Nil for macOS 15's: natural in the search field, centred in a folder's name.
+    public var alignment: TextInputFieldAlignment?
 
     public init(
         isSearchField: Bool,
@@ -55,7 +60,9 @@ public struct TextInputFieldConfiguration: Codable, Sendable, Equatable {
         height: Double,
         fontSize: Double,
         screenLeft: Double,
-        screenTop: Double
+        screenTop: Double,
+        fontWeight: Double? = nil,
+        alignment: TextInputFieldAlignment? = nil
     ) {
         self.isSearchField = isSearchField
         self.string = string
@@ -66,7 +73,16 @@ public struct TextInputFieldConfiguration: Codable, Sendable, Equatable {
         self.fontSize = fontSize
         self.screenLeft = screenLeft
         self.screenTop = screenTop
+        self.fontWeight = fontWeight
+        self.alignment = alignment
     }
+}
+
+/// How the hosted field's text lines up, when the payload says.
+public enum TextInputFieldAlignment: String, Codable, Sendable, Equatable {
+    /// From the field's left edge, as the iOS style's folder name is set.
+    case left
+    case center
 }
 
 /// The helper's answer to ``TextInputRequest/begin(_:)``: what showing the hosted field takes, and where

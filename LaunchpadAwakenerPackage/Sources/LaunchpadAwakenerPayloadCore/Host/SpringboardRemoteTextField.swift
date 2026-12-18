@@ -1,5 +1,6 @@
 import CoreGraphics
 import Foundation
+import LaunchpadAwakenerShared
 import OSToolbox
 import QuartzCore
 import LaunchpadAwakenerSpringboardCore
@@ -59,9 +60,19 @@ final class SpringboardRemoteTextField {
             hasFocus: hasFocus,
             size: configuration.size,
             fontSize: configuration.fontSize,
+            fontWeight: configuration.fontWeight,
+            alignment: configuration.alignment.map(Self.helperAlignment(for:)),
             screenTopLeft: configuration.screenTopLeft
         ) { [weak self] hosting in
             self?.didBegin(with: hosting)
+        }
+    }
+
+    /// The helper's word for how the text lines up.
+    static func helperAlignment(for alignment: Configuration.Alignment) -> TextInputFieldAlignment {
+        switch alignment {
+        case .left: .left
+        case .center: .center
         }
     }
 
