@@ -87,7 +87,8 @@ final class SpringboardInterface {
         }
     }
 
-    private(set) var folderPanel: SpringboardFolderPanel? {
+    /// The open folder's panel: macOS 15's full-width one, or the iOS style's 3 × 3 one.
+    private(set) var folderPanel: (any SpringboardOpenFolder)? {
         didSet { reportFolderOpenness() }
     }
     /// True while a folder opens or closes; input and layout changes wait.
@@ -293,14 +294,10 @@ final class SpringboardInterface {
         let resolution = position.resolved(in: layout)
         showMainPages(pageIndex: resolution.mainPageIndex)
         guard let folder = resolution.folder, let folderItemLayer = folderItemLayer(of: folder) else { return }
-        let restoredFolderPanel = SpringboardFolderPanel(
-            folder: folder,
-            metrics: metrics,
-            scale: scale,
-            pageIndex: resolution.folderPageIndex
-        ) { [weak self] itemLayer in
-            self?.putIcons(in: itemLayer)
-        }
+        // The resolution clamps the page to the stored pages; an iOS-style panel shows display pages of
+        // nine, as many or more, and clamps to those itself.
+        let folderPageIndex = style == .ios ? position.openFolder?.pageIndex ?? 0 : resolution.folderPageIndex
+        let restoredFolderPanel = makeFolderPanel(for: folder, pageIndex: folderPageIndex)
         folderPanel = restoredFolderPanel
         restoredFolderPanel.showOpen(over: folderItemLayer, springboardLayer: springboardLayer, containerLayer: containerLayer)
     }
@@ -630,14 +627,9 @@ final class SpringboardInterface {
             // Not stored yet: the drop that makes it is still to come.
             guard !folderPanel.folder.isUnsaved else { return }
             // The folder is gone — emptied or dissolved by the edit.
-            folderPanel.folderLayer.removeFromSuperlayer()
+            folderPanel.removeAtOnce(springboardLayer: springboardLayer)
             folderPanel.pages.tearDown()
             self.folderPanel = nil
-            CATransaction.begin()
-            CATransaction.setDisableActions(true)
-            springboardLayer.opacity = 1
-            springboardLayer.transform = CATransform3DIdentity
-            CATransaction.commit()
             // Nothing will close for the gap to wait for.
             closeMainPagePlaceholderNow()
             return
@@ -808,14 +800,7 @@ final class SpringboardInterface {
     func openFolder(_ folder: LaunchpadFolder, from folderItemLayer: SpringboardItemLayer, isNew: Bool = false, completion: (@MainActor () -> Void)? = nil) {
         guard folderPanel == nil, !isAnimatingFolder else { return }
         select(itemAt: nil)
-        let newFolderPanel = SpringboardFolderPanel(
-            folder: folder,
-            metrics: metrics,
-            scale: scale,
-            isNew: isNew
-        ) { [weak self] itemLayer in
-            self?.putIcons(in: itemLayer)
-        }
+        let newFolderPanel = makeFolderPanel(for: folder, isNew: isNew)
         folderPanel = newFolderPanel
         newFolderPanel.pages.currentPageDidChange = { [weak self] in
             self?.select(itemAt: nil)
@@ -833,6 +818,19 @@ final class SpringboardInterface {
             self.isAnimatingFolder = false
             completion?()
             self.applyPendingLayoutIfIdle()
+        }
+    }
+
+    /// A panel for `folder` in this showing's style.
+    private func makeFolderPanel(for folder: LaunchpadFolder, pageIndex: Int = 0, isNew: Bool = false) -> any SpringboardOpenFolder {
+        let itemLayerWasFilled: (SpringboardItemLayer) -> Void = { [weak self] itemLayer in
+            self?.putIcons(in: itemLayer)
+        }
+        return switch style {
+        case .launchpad15:
+            SpringboardFolderPanel(folder: folder, metrics: metrics, scale: scale, pageIndex: pageIndex, isNew: isNew, itemLayerWasFilled: itemLayerWasFilled)
+        case .ios:
+            SpringboardIOSFolderPanel(folder: folder, metrics: metrics, scale: scale, pageIndex: pageIndex, isNew: isNew, itemLayerWasFilled: itemLayerWasFilled)
         }
     }
 
@@ -875,10 +873,8 @@ final class SpringboardInterface {
         guard animated else {
             CATransaction.begin()
             CATransaction.setDisableActions(true)
-            folderPanel.folderLayer.removeFromSuperlayer()
+            folderPanel.removeAtOnce(springboardLayer: springboardLayer)
             folderItemLayer?.opacity = 1
-            springboardLayer.opacity = 1
-            springboardLayer.transform = CATransform3DIdentity
             CATransaction.commit()
             folderPanel.pages.tearDown()
             finish()
@@ -929,10 +925,8 @@ final class SpringboardInterface {
         let dismissedFolder = folderPanel.folder
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        folderPanel.folderLayer.removeFromSuperlayer()
+        folderPanel.removeAtOnce(springboardLayer: springboardLayer)
         folderItemLayer(of: dismissedFolder)?.opacity = 1
-        springboardLayer.opacity = 1
-        springboardLayer.transform = CATransform3DIdentity
         CATransaction.commit()
         folderPanel.pages.tearDown()
         self.folderPanel = nil
@@ -999,7 +993,7 @@ final class SpringboardInterface {
         folderItemLayer(of: folder)?.labelLayer.setString(lateTitle, contentsScale: scale)
     }
 
-    private func endRenaming(in folderPanel: SpringboardFolderPanel) {
+    private func endRenaming(in folderPanel: any SpringboardOpenFolder) {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         folderPanel.titleEditorLayer.isHidden = true

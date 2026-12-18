@@ -47,6 +47,13 @@ final class SpringboardLabelLayer: CALayer {
         (textLayer.string as? String) ?? ""
     }
 
+    /// Draws the text in `newFont` from now on, as an iOS-style folder's title shrinks to fit.
+    func setFont(_ newFont: CTFont) {
+        font = newFont
+        textLayer.font = newFont
+        textLayer.fontSize = CTFontGetSize(newFont)
+    }
+
     /// Left-aligned to make room for a blue dot that does not fit beside the centred text.
     var isLeftAligned = false {
         didSet {

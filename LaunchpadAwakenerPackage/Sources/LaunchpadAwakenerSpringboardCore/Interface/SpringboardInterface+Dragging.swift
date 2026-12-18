@@ -348,7 +348,7 @@ extension SpringboardInterface {
 
         if let folderPanel {
             let iconRect = rectInContainer(dragSession.itemLayer.iconFrame, of: dragSession.itemLayer)
-            let panelRect = folderPanel.folderLayer.convert(folderPanel.folderMetrics.panelFrame, to: containerLayer)
+            let panelRect = folderPanel.folderLayer.convert(folderPanel.panelFrame, to: containerLayer)
             if iconRect.intersects(panelRect) {
                 dragSession.wasInsideFolderPanel = true
             } else if dragSession.wasInsideFolderPanel {
@@ -710,7 +710,7 @@ extension SpringboardInterface {
                 return
             }
             guard dragSession.arrangement.count > 1 else { return }
-            let rowCount = dragSession.context == .folder ? folderPanel?.folderMetrics.rowCount ?? metrics.input.rowCount : metrics.input.rowCount
+            let rowCount = dragSession.context == .folder ? folderPanel?.rowCount ?? metrics.input.rowCount : metrics.input.rowCount
             pages.appendEmptyPage(rowCount: rowCount) { [weak self] itemLayer in
                 self?.putIcons(in: itemLayer)
             }

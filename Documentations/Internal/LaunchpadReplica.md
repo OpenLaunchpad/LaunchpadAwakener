@@ -232,6 +232,17 @@ payload 注入 macOS 26.0 到 27.2 的 Dock，接管所有「打开 Apps」的�
 
 单元测试 `SpringboardFolderDisplayPagesTests` 除了上面每条，还把换算出的位置真的交给 `LaunchpadStore.moveItem` 写进库，读回来核对顺序与显示时一致、每页不超过容量。
 
+**iOS 风格的文件夹：开与合。** 界面只认协议 `SpringboardOpenFolder`（开合、命中测试、页、标题），按这次显示的样式建 15 的 `SpringboardFolderPanel` 或 iOS 的 `SpringboardIOSFolderPanel`（`SpringboardInterface.makeFolderPanel`）。立刻撤掉面板（文件夹被编辑删掉、拖动取消、不带动画地合上）也经协议的 `removeAtOnce(springboardLayer:)`，各自把主页还原：15 恢复不透明与原大小，iOS 摘掉模糊与暗色。
+
+- **图层**：`folderLayer` 和 springboard 图层一样大、叠在它上面，`SpringboardIOSFolderMetrics` 的矩形在里面原样可用。它下面依次是面板的底（`backgroundLayer`，第 4 步换成玻璃之前是 15 的模糊加面板圆角）、被 `maskLayer` 按面板形状裁切的页与页码点、标题。底和遮罩是同一个形状，开合时一起动；底不放进被遮罩的图层里，背板在遮罩里取不到背后的画面。主页上的暗色层 `springboardTintLayer` 挂在 springboard 图层最上面，模糊是 springboard 图层上一个名叫 `springboardFolderBlur` 的高斯模糊滤镜。页码点在面板宽度里居中（`SpringboardPagedGrids` 的 `pagerCenteringWidth`），每页 3 列（`columnCount`）。
+- **打开**：文件夹图标立刻隐藏；面板的形状从图标的底板矩形长到面板矩形，两个轴各按各的比例，圆角从图标的变到面板的；当前页的每个图标从底板上对应的小格（`SpringboardIOSFolderMetrics.thumbnailFrames(inPlate:)`，按 11/76、3/76 的比例在底板上居中）长到自己的格位，标题跟在图标下面。这些都用 SpringBoard 的文件夹弹簧：`CASpringAnimation` 质量 1、刚度 341.51、阻尼 36.96、曲线线性，时长取 `settlingDuration`（0.5 秒），打开在弹簧走完时结束。主页在 0.1 秒内（easeOut）模糊到半径 9、盖上灰度 0.157 的暗色、不透明度 0.25，不缩小也不变淡。面板标题、图标标题与页码点在 0.1 秒后用 0.25 秒（easeIn）淡入。角标在飞行时隐藏，打开后 0.1 秒淡回。
+- **合上**：同一个弹簧从当前画面跑回底板，图标回到小格；标题与页码点 0.1 秒内淡出，模糊与暗色 0.15 秒内退去，都不延迟。面板在 0.05 秒起用 0.1 秒淡出、文件夹图标同时淡入，所以 0.15 秒时画面就是关着的图标，此时弹簧才走到四分之三左右。合上在这次交叉淡化结束时就算完成，把面板拿掉，不等弹簧剩下那段。没有文件夹图标可回（所在页被重建过）时，面板与模糊一起在 0.15 秒内淡出。
+- **时序从哪来**：弹簧参数来自 iOS 27.2 的 `SBHFolderOpenSettings` 与 `SBHFolderCloseSettings`；时长来自 iOS 27.2 模拟器的 30 fps 录屏：面板约 0.3 秒到位、约 0.53 秒后画面不再变化，模糊头 70 毫秒就很明显，合上约 0.13–0.17 秒回到图标，标题头一两帧就淡没。暗色「白 0.157」按 `UIColor(white:)` 读成深灰，录屏里背景是变暗而不是变亮。
+- **中途反转**：打开没结束就合上时，每个弹簧和淡入淡出都从呈现层上的当前值出发，用同样的键替换掉打开的动画；打开的完成回调见到正在合上就什么也不做，角标留给合上处理。
+- **恢复**：再次打开时回到开着的文件夹，用 `showOpen` 直接摆成打开后的样子，主页已经模糊、盖着暗色。页码用位置里记下的显示页，不经 `SpringboardPosition` 按库里的页数夹取（库里的页比显示页少）。入场时面板照 15 从 1.05 缩回，主页的图标照常飞入。
+- **减少动态效果**：面板直接是打开后的形状，整个 `folderLayer` 在 0.25 秒内淡入淡出，模糊与暗色同样只随时间变化，文件夹图标在合上时同步淡回。
+- **测试**：`SpringboardIOSFolderAnimationTests` 在离屏渲染的图层树上核对起止几何、弹簧参数、淡入的延迟与时长、合上的交叉淡化、恢复与减少动态效果，以及 15 样式不受影响。中途反转的测试把图层树的 `speed` 设成 0、手动拨 `timeOffset`，在打开第 80 毫秒处合上，不依赖测试跑得多快。
+
 **捏合读原始 DockSwipe 事件，且默认不接管。** 27 的「拇指加三指捏合」由 Spotlight 进程识别，Dock 的手势系统里已经没有它，`sendLaunchAppsBrowsing` 也不在这条路上；但 WindowServer 仍把 DockSwipe 事件送到 Dock 的连接上。payload 在已有的事件 hook 里照 15 的状态机读这些事件，跟手设可见度，松手后跑 15 的 60 Hz 弹簧。Spotlight 也会响应同一组事件，所以只有 `com.apple.spotlight` 的 `trackpadAppBrowseEnabled` 为 NO 时才接管；不要用系统设置里的「更多手势」开关代替，它很可能让 HID 层不再产生捏合事件。
 
 **抖动模式抖的是图标里的一层，不是图标本身。** 15 的图标里有一层 `jitterLayer` 装着图片、标题、文件夹的方圆与缩略图，抖动只给它加两段永远循环、叠加（additive）的关键帧动画：绕中心转 ±0.0353 弧度（约 2°），以及在四个各坐标为 0 或 −1 点的位置之间游走，周期 0.25 秒，起始相位随机且是 0.05 秒的整数倍。复刻照搬这一层（`SpringboardItemLayer.jitterLayer`）：图标本身的 position 与 transform 留给排版、拖动、放大和文件夹动画用，要是把抖动加在图标上，这些隐式动画一跑就会盖掉它。两段动画都设了 Core Animation 的私有属性 `frameInterval = 0.05`，让抖动按每秒 20 下一跳一跳地走，这正是 15 那种生硬感的来源，27.2 的 QuartzCore 里它还在。抖动是「这几页」的状态（`SpringboardPagedGrids.isJiggling`），文件夹开着时归文件夹，与 15 的 `-[ECSBPager setDeleting:]` 一致；页面重建时新格子自动带上。被拖的、正被悬停的、长按中的图标用 `isHeldStill` 暂时不抖，与 15 相同。
@@ -369,7 +380,9 @@ LaunchpadAwakenerPackage/Sources/LaunchpadAwakenerSpringboardCore/
     ├── SpringboardJiggle.swift         # 抖动模式：15 的两段抖动动画、长按时长、Option 规则
     ├── SpringboardBackground.swift     # 背景：15 的模糊壁纸，或宿主给的玻璃
     ├── SpringboardPagedGrids.swift     # 主界面与文件夹共用的翻页器（ECPagerLayer）
+    ├── SpringboardOpenFolder.swift     # 两种文件夹面板共用的接口：开合、命中测试、页、标题
     ├── SpringboardFolderPanel.swift    # 打开的文件夹（ECSBGroupLayer）与改名编辑框
+    ├── SpringboardIOSFolderPanel.swift # iOS 风格的 3×3 文件夹面板：弹簧开合、主页的模糊与暗色
     ├── SpringboardTextEditing.swift    # 改名的文字与选区、按键的读法、字间位置（纯计算）
     ├── SpringboardPageGrid.swift       # 每页一个网格（Dock 里是 ECGridLayer）及其数据源
     ├── SpringboardItemLayer.swift      # 图标、文件夹图标、标题与角标（ECSBItemLayer、ECSBGroupItemLayer、ECSBLabelLayer、statusLayer），iOS 风格时钟的秒针

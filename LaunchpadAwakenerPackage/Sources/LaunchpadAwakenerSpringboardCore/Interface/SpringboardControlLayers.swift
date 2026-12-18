@@ -24,7 +24,8 @@ final class SpringboardPagerControlLayer: CALayer {
         nil
     }
 
-    func configure(pageCount: Int, currentPageIndex: Int, metrics: SpringboardMetrics) {
+    /// - Parameter centeringWidth: The width the dots centre in; the springboard's when nil.
+    func configure(pageCount: Int, currentPageIndex: Int, metrics: SpringboardMetrics, centeringWidth: CGFloat? = nil) {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         isHidden = pageCount <= 1
@@ -37,7 +38,7 @@ final class SpringboardPagerControlLayer: CALayer {
         while dotLayers.count > pageCount {
             dotLayers.removeLast().removeFromSuperlayer()
         }
-        indicatorFrames = (0..<pageCount).map { metrics.pagerIndicatorFrame(at: $0, pageCount: pageCount) }
+        indicatorFrames = (0..<pageCount).map { metrics.pagerIndicatorFrame(at: $0, pageCount: pageCount, centeringWidth: centeringWidth) }
         for (indicatorIndex, dotLayer) in dotLayers.enumerated() {
             dotLayer.frame = metrics.pagerDotFrame(inIndicatorFrame: indicatorFrames[indicatorIndex])
         }

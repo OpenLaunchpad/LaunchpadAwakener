@@ -64,7 +64,7 @@ struct SpringboardFolderInterruptionTests {
         let interface = SpringboardInterface(layout: layout, metrics: metrics, scale: 2, rootLayer: rootLayer, applyEdit: { _ in })
         let folderItemLayer = try #require(interface.folderItemLayer(of: folder))
         interface.openFolder(folder, from: folderItemLayer)
-        let folderPanel = try #require(interface.folderPanel)
+        let folderPanel = try #require(interface.folderPanel as? SpringboardFolderPanel)
         try #require(interface.isAnimatingFolder)
         try #require(interface.isFolderOpen)
         try #require(!folderPanel.isInsidePanel(pointOutsideFolder))

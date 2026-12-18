@@ -17,6 +17,10 @@ final class SpringboardPagedGrids {
     private let pageFrame: (Int) -> CGRect
     /// The scroll distance from one page to the next: the width of the paged layer.
     private let pageStride: CGFloat
+    /// Columns on a page; the main grid's when nil.
+    private let columnCount: Int?
+    /// The width the page dots centre in; the springboard's when nil.
+    private let pagerCenteringWidth: CGFloat?
 
     private(set) var pageGrids: [SpringboardPageGrid] = []
     private(set) var currentPageIndex = 0
@@ -55,9 +59,18 @@ final class SpringboardPagedGrids {
         CATransaction.commit()
     }
 
-    init(metrics: SpringboardMetrics, scale: CGFloat, pageStride: CGFloat, pageFrame: @escaping (Int) -> CGRect) {
+    init(
+        metrics: SpringboardMetrics,
+        scale: CGFloat,
+        columnCount: Int? = nil,
+        pagerCenteringWidth: CGFloat? = nil,
+        pageStride: CGFloat,
+        pageFrame: @escaping (Int) -> CGRect
+    ) {
         self.metrics = metrics
         self.scale = scale
+        self.columnCount = columnCount
+        self.pagerCenteringWidth = pagerCenteringWidth
         self.pageStride = pageStride
         self.pageFrame = pageFrame
         scrollLayer.scrollMode = .horizontally
@@ -90,14 +103,14 @@ final class SpringboardPagedGrids {
         CATransaction.setDisableActions(true)
         pageGrids.forEach { $0.gridLayer.removeFromSuperlayer() }
         pageGrids = itemsByPage.compactMap { pageItems in
-            SpringboardPageGrid(items: pageItems, metrics: metrics, rowCount: rowCount, scale: scale, itemLayerWasFilled: itemLayerWasFilled)
+            SpringboardPageGrid(items: pageItems, metrics: metrics, rowCount: rowCount, columnCount: columnCount, scale: scale, itemLayerWasFilled: itemLayerWasFilled)
         }
         for (gridIndex, pageGrid) in pageGrids.enumerated() {
             scrollLayer.addSublayer(pageGrid.gridLayer)
             pageGrid.layout(in: pageFrame(gridIndex), centeredRowOffset: centeredRowOffset(pageGrid.items.count))
         }
         currentPageIndex = min(max(pageIndex, 0), max(pageGrids.count - 1, 0))
-        pagerControlLayer.configure(pageCount: pageGrids.count, currentPageIndex: currentPageIndex, metrics: metrics)
+        pagerControlLayer.configure(pageCount: pageGrids.count, currentPageIndex: currentPageIndex, metrics: metrics, centeringWidth: pagerCenteringWidth)
         CATransaction.commit()
         if isJiggling {
             applyJiggling(to: itemLayers)
@@ -107,13 +120,20 @@ final class SpringboardPagedGrids {
 
     /// Adds an empty page after the last, for an icon dragged past it.
     func appendEmptyPage(rowCount: Int, itemLayerWasFilled: @escaping (SpringboardItemLayer) -> Void) {
-        guard let emptyGrid = SpringboardPageGrid(items: [], metrics: metrics, rowCount: rowCount, scale: scale, itemLayerWasFilled: itemLayerWasFilled) else { return }
+        guard let emptyGrid = SpringboardPageGrid(
+            items: [],
+            metrics: metrics,
+            rowCount: rowCount,
+            columnCount: columnCount,
+            scale: scale,
+            itemLayerWasFilled: itemLayerWasFilled
+        ) else { return }
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         pageGrids.append(emptyGrid)
         scrollLayer.addSublayer(emptyGrid.gridLayer)
         emptyGrid.layout(in: pageFrame(pageGrids.count - 1), centeredRowOffset: 0)
-        pagerControlLayer.configure(pageCount: pageGrids.count, currentPageIndex: currentPageIndex, metrics: metrics)
+        pagerControlLayer.configure(pageCount: pageGrids.count, currentPageIndex: currentPageIndex, metrics: metrics, centeringWidth: pagerCenteringWidth)
         CATransaction.commit()
     }
 

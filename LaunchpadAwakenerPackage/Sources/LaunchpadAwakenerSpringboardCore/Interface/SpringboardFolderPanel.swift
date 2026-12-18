@@ -17,7 +17,7 @@ import QuartzCore
 /// main grid sharp through the panel while it fades out behind it, only washed by the white. Its
 /// "frosting" is the blurred wallpaper behind it.
 @MainActor
-final class SpringboardFolderPanel {
+final class SpringboardFolderPanel: SpringboardOpenFolder {
     static let animationDuration: CFTimeInterval = 0.25
 
     private(set) var folder: LaunchpadFolder
@@ -140,6 +140,14 @@ final class SpringboardFolderPanel {
     /// `labelEditLayer` was.
     var titleEditingFrame: CGRect {
         titleLayer.frame.insetBy(dx: -SpringboardFolderMetrics.titleEditingOutset, dy: 0)
+    }
+
+    var panelFrame: CGRect {
+        folderMetrics.panelFrame
+    }
+
+    var rowCount: Int {
+        folderMetrics.rowCount
     }
 
     // MARK: - Hit testing, in the folder layer's superlayer
@@ -349,6 +357,16 @@ final class SpringboardFolderPanel {
         }
         titleLayer.opacity = 0
         pages.pagerControlLayer.opacity = 0
+        springboardLayer.opacity = 1
+        springboardLayer.transform = CATransform3DIdentity
+        CATransaction.commit()
+    }
+
+    /// Takes the panel away at once and brings the main pages back to full size and opacity.
+    func removeAtOnce(springboardLayer: CALayer) {
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        folderLayer.removeFromSuperlayer()
         springboardLayer.opacity = 1
         springboardLayer.transform = CATransform3DIdentity
         CATransaction.commit()

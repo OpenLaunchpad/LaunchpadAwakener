@@ -99,4 +99,23 @@ package struct SpringboardIOSFolderMetrics: Sendable, Equatable {
     package static func thumbnailCell(forIconSide iconSide: CGFloat) -> (side: CGFloat, spacing: CGFloat) {
         (side: iconSide * 11 / 76, spacing: iconSide * 3 / 76)
     }
+
+    /// The closed folder icon's nine mini cells on its plate `plateFrame`, in the plate's coordinates, y
+    /// up: ``thumbnailCell(forIconSide:)`` for the plate's width, three by three, centred on the plate, in
+    /// reading order — top row first, left to right. An opening folder's first page grows out of them.
+    package static func thumbnailFrames(inPlate plateFrame: CGRect) -> [CGRect] {
+        let cell = thumbnailCell(forIconSide: plateFrame.width)
+        let gridSide = CGFloat(columnCount) * cell.side + CGFloat(columnCount - 1) * cell.spacing
+        let gridOrigin = CGPoint(x: plateFrame.midX - gridSide / 2, y: plateFrame.midY - gridSide / 2)
+        return (0 ..< itemsPerPage).map { slot in
+            let row = CGFloat(slot / columnCount)
+            let column = CGFloat(slot % columnCount)
+            return CGRect(
+                x: gridOrigin.x + column * (cell.side + cell.spacing),
+                y: gridOrigin.y + gridSide - (row + 1) * cell.side - row * cell.spacing,
+                width: cell.side,
+                height: cell.side
+            )
+        }
+    }
 }
