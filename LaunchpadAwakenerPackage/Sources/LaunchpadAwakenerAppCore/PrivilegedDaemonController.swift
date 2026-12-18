@@ -27,10 +27,7 @@ public final class PrivilegedDaemonController {
     public var isEnabled: Bool { registrationStatus == .enabled }
 
     @ObservationIgnored
-    private let helperClient = HelperClient()
-
-    @ObservationIgnored
-    private let installer = SMAppServiceDaemonInstaller(plistName: InjectionServiceIdentity.daemonPropertyListName)
+    private let backend: any PrivilegedDaemonBackend
 
     @ObservationIgnored
     private var hasConnected = false
@@ -53,11 +50,29 @@ public final class PrivilegedDaemonController {
     /// user who is watching the window sees it recover rather than giving up on the tool.
     private static let reinstallCooldownInterval: TimeInterval = 60
 
-    private static var daemon: SMAppService {
-        SMAppService.daemon(plistName: InjectionServiceIdentity.daemonPropertyListName)
+    @ObservationIgnored
+    private let answerTimeLimit: Duration
+
+    @ObservationIgnored
+    private let reinstallSettleDelay: Duration
+
+    public convenience init() {
+        self.init(backend: SystemPrivilegedDaemonBackend())
     }
 
-    public init() {
+    /// - Parameters:
+    ///   - answerTimeLimit: How long the daemon has to answer: a connection's ping, the version query,
+    ///     and, all attempts together, the wait for a freshly reinstalled daemon. See
+    ///     ``diagnoseResidentDaemon()``.
+    ///   - reinstallSettleDelay: The pause between unregistering and registering again.
+    init(
+        backend: any PrivilegedDaemonBackend,
+        answerTimeLimit: Duration = .seconds(10),
+        reinstallSettleDelay: Duration = .seconds(1)
+    ) {
+        self.backend = backend
+        self.answerTimeLimit = answerTimeLimit
+        self.reinstallSettleDelay = reinstallSettleDelay
         refreshStatus()
         observeApplicationActivation()
     }
@@ -84,7 +99,7 @@ public final class PrivilegedDaemonController {
     // MARK: - Registration
 
     public func refreshStatus() {
-        registrationStatus = Self.daemon.status
+        registrationStatus = backend.registrationStatus
         statusMessage = DaemonStatusDescription.of(registrationStatus)
     }
 
@@ -100,7 +115,7 @@ public final class PrivilegedDaemonController {
             refreshStatus()
         }
 
-        switch Self.daemon.status {
+        switch backend.registrationStatus {
         case .enabled:
             statusMessage = "Already installed and enabled."
             return
@@ -113,8 +128,8 @@ public final class PrivilegedDaemonController {
         }
 
         do {
-            try await installer.register()
-            if Self.daemon.status == .requiresApproval {
+            try await backend.register()
+            if backend.registrationStatus == .requiresApproval {
                 SMAppService.openSystemSettingsLoginItems()
             }
         } catch {
@@ -139,7 +154,7 @@ public final class PrivilegedDaemonController {
         reinstallCooldown.reset()
         invalidateConnection()
         do {
-            try await installer.unregister()
+            try await backend.unregister()
         } catch {
             statusMessage = Self.describe(registrationError: error as NSError)
             #log(.error, "Daemon unregistration failed: \(error.localizedDescription, privacy: .public)")
@@ -149,12 +164,20 @@ public final class PrivilegedDaemonController {
     // MARK: - Connection
 
     /// Opens the XPC connection if it is not already open. Idempotent.
+    ///
+    /// Throws ``TimeLimitExceededError`` when the daemon does not answer the connection's ping within the
+    /// answer time limit: launchd can hold the Mach port of a daemon that never reads it, and a ping sent
+    /// there is never answered.
     public func ensureConnected() async throws {
+        try await ensureConnected(within: answerTimeLimit)
+    }
+
+    private func ensureConnected(within timeLimit: Duration) async throws {
         guard !hasConnected else { return }
-        try await helperClient.connectToTool(
-            machServiceName: InjectionServiceIdentity.machServiceName,
-            isPrivilegedHelperTool: true
-        )
+        let backend = backend
+        try await withTimeLimit(timeLimit) {
+            try await backend.connect()
+        }
         hasConnected = true
     }
 
@@ -179,14 +202,14 @@ public final class PrivilegedDaemonController {
     public func send<DaemonRequest: HelperCommunication.Request>(request: DaemonRequest) async throws -> DaemonRequest.Response {
         try await ensureConnected()
         do {
-            return try await helperClient.sendToTool(request: request)
+            return try await backend.send(request: request)
         } catch {
-            guard await !helperClient.isConnectedToTool else { throw error }
+            guard await !backend.isConnected else { throw error }
 
             #log(.info, "Connection to the daemon has expired; reconnecting and retrying once")
             invalidateConnection()
             try await ensureConnected()
-            return try await helperClient.sendToTool(request: request)
+            return try await backend.send(request: request)
         }
     }
 
@@ -284,16 +307,49 @@ public final class PrivilegedDaemonController {
         case needsReinstall(reason: String)
     }
 
+    /// Asks the resident daemon for its version, giving each exchange the answer time limit.
+    ///
+    /// ## Why every wait here is bounded
+    ///
+    /// A daemon can take a request and never answer it. On the test MacBook (macOS 27.2.1), launchd started
+    /// the daemon for the debug label, the process listened under another Mach service name and failed to
+    /// activate, and launchd kept holding the port the app connects to. Messages sent there queue and wait.
+    /// The check used to await the reply without a limit, so it never returned: the launch sequence stayed
+    /// at "Checking the privileged daemon…", and every injection, which runs the same check through
+    /// ``SingleFlight``, joined the wait. Nothing was left to repair the daemon.
+    ///
+    /// A daemon that does not answer in time is now diagnosed like one that cannot be reached, and the
+    /// usual reinstall takes over. The limit is the same ten seconds the reinstall gives a fresh daemon:
+    /// a healthy one answers in milliseconds, and one launchd starts on demand — after a boot, under load —
+    /// has as long as a reinstalled one.
     private func diagnoseResidentDaemon() async -> ResidentDaemonDiagnosis {
         do {
             try await ensureConnected()
-            let residentVersion = try await helperClient.fetchToolVersion()
+        } catch let error as TimeLimitExceededError {
+            return .needsReinstall(
+                reason: "The daemon is registered but did not answer the connection. \(error.localizedDescription)"
+            )
+        } catch {
+            return .needsReinstall(
+                reason: "The daemon is registered but unreachable: \(error.localizedDescription)"
+            )
+        }
+
+        do {
+            let backend = backend
+            let residentVersion = try await withTimeLimit(answerTimeLimit) {
+                try await backend.fetchVersion()
+            }
             guard residentVersion == InjectionServiceIdentity.daemonVersion else {
                 return .needsReinstall(
                     reason: "The running daemon is version \(residentVersion); this build expects \(InjectionServiceIdentity.daemonVersion)."
                 )
             }
             return .usable
+        } catch let error as TimeLimitExceededError {
+            return .needsReinstall(
+                reason: "The daemon accepted the connection but did not answer the version query. \(error.localizedDescription)"
+            )
         } catch {
             // An "unrecognised message" answer is still an answer: the daemon is running, it simply
             // predates the version query. Everything else means it did not answer at all.
@@ -323,7 +379,7 @@ public final class PrivilegedDaemonController {
 
         invalidateConnection()
         do {
-            try await installer.unregister()
+            try await backend.unregister()
         } catch {
             // Keep going: register() below may still succeed from a not-registered state.
             #log(.error, "Unregister during reinstall failed: \(error.localizedDescription, privacy: .public)")
@@ -331,10 +387,10 @@ public final class PrivilegedDaemonController {
 
         // SMAppService's on-disk bookkeeping lags behind the unregister await; registering
         // immediately fails intermittently with "already registered" without this pause.
-        try? await Task.sleep(for: .seconds(1))
+        try? await Task.sleep(for: reinstallSettleDelay)
 
         do {
-            try await installer.register()
+            try await backend.register()
         } catch {
             return .unrecoverable(reason: "Reinstalling the daemon failed: \(error.localizedDescription)")
         }
@@ -347,7 +403,7 @@ public final class PrivilegedDaemonController {
             return .needsUserAction(registrationStatus)
         }
 
-        guard await waitUntilDaemonAnswers() else {
+        guard await waitUntilDaemonAnswers(timeout: answerTimeLimit) else {
             return .unrecoverable(reason: "The daemon was reinstalled but still does not answer.")
         }
 
@@ -361,14 +417,18 @@ public final class PrivilegedDaemonController {
     /// it and the process still has to publish its Mach service. Sending the next request the moment
     /// registration returns is a race, and losing it looks exactly like the failure this whole
     /// routine exists to repair.
-    private func waitUntilDaemonAnswers(timeout: Duration = .seconds(10)) async -> Bool {
+    ///
+    /// Each attempt gets only the time left until the deadline. The loop checks the deadline between
+    /// attempts, so an attempt the daemon never answers would otherwise keep the reinstall — and the
+    /// window's hidden Uninstall button with it — waiting for good.
+    private func waitUntilDaemonAnswers(timeout: Duration) async -> Bool {
         let deadline = ContinuousClock.now.advanced(by: timeout)
         var retryDelay = Duration.milliseconds(200)
 
         while ContinuousClock.now < deadline {
             invalidateConnection()
             do {
-                try await ensureConnected()
+                try await ensureConnected(within: deadline - ContinuousClock.now)
                 return true
             } catch {
                 try? await Task.sleep(for: retryDelay)

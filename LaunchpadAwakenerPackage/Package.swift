@@ -320,6 +320,8 @@ let package = Package(
                 // For the one test that renders the assembled icon bundle the way the payload does.
                 "LaunchpadAwakenerPrivateInterfaces",
                 "LaunchpadAwakenerSpringboardCore",
+                // For the stand-in daemon, which answers the same request type the real channel carries.
+                .product(name: "HelperCommunication", package: "swift-helper-service"),
             ]
         ),
 

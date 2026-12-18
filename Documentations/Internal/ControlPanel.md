@@ -16,7 +16,7 @@
 | `AppUI/Organizer/` 等 | 整理 Launchpad 的窗口，见[它的实现说明](LaunchpadOrganizer.md) |
 | `AppCore/ReadinessPresentation.swift`、`StatusLine.swift` | 横幅与两行状态的文字、图标与颜色角色 |
 | `AppCore/PayloadInjectionCoordinator.swift` | 暂存、注入、自动再注入、重启 Dock、payload 通道、状态刷新、闪退保护 |
-| `AppCore/PrivilegedDaemonController.swift` | daemon 的登记与连接；`ensureDaemonUsable()` 连不上或版本不对就重装，60 秒冷却 |
+| `AppCore/PrivilegedDaemonController.swift` | daemon 的登记与连接；`ensureDaemonUsable()` 连不上、10 秒内不答话或版本不对就重装，60 秒冷却。登记与 XPC 通道经 `PrivilegedDaemonBackend`（同目录），测试里换成替身 |
 | `AppCore/ControlPanelReadiness.swift` | 横幅说什么：按顺序检查，返回第一个挡路的原因 |
 | `AppCore/PayloadChannel.swift` | App 这一侧的 [payload 通道](../Glossary.md#payload-channelpayload-通道)，以及读 daemon 注册表的 `InjectedPayloadRegistry` |
 | `AppCore/MachOFileUUIDReader.swift` | 读包里 payload 每个切片的 `LC_UUID` |
@@ -43,6 +43,8 @@
 **同时到达的请求合成一次。** 启动时启动流程、监视器的首次发现、首轮发现几乎同时检查 daemon。各查各的，第一个去重装，其余的被 60 秒的重装冷却挡下，报一次「冷却中」的失败，还触发 15 秒的自动重试退避，可 daemon 一秒后就好了。`SingleFlight` 让后到的等前一个的结果；读注册表也一样。
 
 **等 payload 一律限时，而且限时不靠任务组。** 握手最多等 5 秒，每次问状态最多 2 秒（`withTimeLimit`）。任务组要等所有子任务结束才返回：DockIconOverride 那种「组里等两个非结构化任务」的写法，取消组并不取消它等的任务，所以每次注入都要等满 5 秒才出结果；而一个永不回复的 XPC 请求不响应取消，放在组里，限时就失效了，一个卡住的 Dock 会让窗口的刷新循环永远停住。`withTimeLimit` 用续体加锁，先到的结果胜出，另一个只取消、不等它。
+
+**等 daemon 也一律限时：10 秒不答话就重装。** 检查 daemon 时，连接的 ping、版本查询各限 10 秒，重装后等新 daemon 答话的总时长也是 10 秒，每次尝试只给到截止时刻为止的剩余时间（`withTimeLimit`）。launchd 可能替一个根本不读的 daemon 占着 Mach 端口：测试 MacBook（macOS 27.2.1）上，launchd 按开发版的标签拉起了 daemon，进程却在另一个 Mach 服务名上监听、激活失败（`failed activation … Operation not permitted`），App 的连接照样建得起来，发过去的请求却永远没有回话。以前检查不限时，启动流程就一直停在「Checking the privileged daemon…」，每次注入经 `SingleFlight` 也排在同一次检查后面等，daemon 再也修不好；卡在重装后的等待里时，「Uninstall」按钮（重装期间隐藏）也一直不出来。现在超时与连不上一样判为要重装，走原来的重装与 60 秒冷却；检查最多约 10 秒就返回，启动流程离开「Checking…」，重装一结束「Uninstall」就回来。10 秒与重装后的等待一致：正常的 daemon 几毫秒就答，launchd 刚按需拉起的（开机后、负载高时）也有与新装的一样长的时间。注入等其他请求（`send(request:)`）仍不限时，只有建连接那一步受限。
 
 **闪退保护从把 payload 交出去那一刻算起。** 闪退保护（`QuickExitGuard`）把 15 秒内退出的 Dock 算作 payload 弄崩的，连续三次就关掉自动注入。起点是 App 向 daemon 发注入请求之前（`injectionWillStart`），不是 daemon 回报成功之后：加载时就崩的 payload 在 daemon 回话之前就让 Dock 退出了，daemon 随后报的是失败，只认成功的话这种崩溃一次也记不上，自动注入会给 launchd 拉起的每个新 Dock 都注入一次、崩一次，没有尽头（2026-12-05 代码体检发现，此前就是这样）。注入失败而 Dock 还活着（比如 daemon 连不上），说明 payload 没进去，就把它从记录里去掉（`injectionDidFail`）；daemon 回报成功时 Dock 已经退出、退出也已计数，就不把它记成已注入（`injectionDidSucceed` 返回假），报「Dock 在注入时退出」，免得一个死掉的进程号一直留在记录里。
 
@@ -78,7 +80,7 @@
 
 ## 验证
 
-- `LaunchpadAwakenerAppCoreTests`：重装冷却、注入死循环、状态过期、重启 Dock、进程监视器（这五组搬自 DockIconOverride），以及闪退保护、payload 构建识别、横幅顺序、开机启动默认值、退回开关、限时、同时到达的请求、重启时的进程选择与发信号。
+- `LaunchpadAwakenerAppCoreTests`：重装冷却、注入死循环、状态过期、重启 Dock、进程监视器（这五组搬自 DockIconOverride），以及闪退保护、payload 构建识别、横幅顺序、开机启动默认值、退回开关、限时、同时到达的请求、重启时的进程选择与发信号。`DaemonCheckTimeLimitTests` 用不答话的替身 daemon 检查：版本查询不答话时检查在限时内返回并重装，连 ping 都不答时重装后报不可恢复，两种情况下隐藏「Uninstall」的忙碌标志都已清掉。
 - SIP 引导（2026-11-10）：单元测试覆盖 SIP 标志的判断（`csrutil disable` 的 0x7F 与零售机上的 0x6F、只放开一部分、读不出来、开发构建的启动参数）、SIP 排在横幅最前、两种文案，以及安装（解到「应用程序」、不可写时退到下一个、保留已装的、不覆盖同名的别的 App、压缩包里不是独立版时什么都不装、认出已装的那份）。`RunScript.sh` 构建后核对包里有 `Launchpad.zip` 且装着独立版。没有在真机上看过：测试机的 SIP 都关着，要带上面的启动参数在测试机上点一次「Install Launchpad」。
 - 测试机（MacBook，macOS 27.2）上看日志验证过：daemon 从 1.0.0 自动重装成 1.1.0；payload 装上两个 hook、开通道、把端点登记进 daemon；App 退出重开后从注册表找回了 Dock。
 - 真机上的行为（payload 回话、重开 App 后找回 Dock、重启 Dock 后再注入）只能在测试机上看，见项目 `CLAUDE.md`「只在测试机上运行」。
