@@ -8,8 +8,9 @@ import UniformTypeIdentifiers
 /// macOS 15's Launchpad took them from the applications' Dock tile plug-ins. Both hosts draw them here instead,
 /// with IconServices and the descriptor every other icon is rendered for, so they follow the icon style the
 /// same way. Calendar's plug-in draws its icon with CalendarUIKit's `-[ISIcon initWithDate:calendar:format:]`;
-/// so does this. Clock's plug-in (`ClockDockTile.docktileplugin`) composes a layered icon of its hands over the
-/// clock face; so does this, with the hands out of the plug-in's own asset catalog.
+/// so does this, loading CalendarUIKit the first time (``calendarUIKit``). Clock's plug-in
+/// (`ClockDockTile.docktileplugin`) composes a layered icon of its hands over the clock face; so does this, with
+/// the hands out of the plug-in's own asset catalog.
 package enum LiveIconRenderer {
     package static let calendarBundleIdentifier = "com.apple.iCal"
     package static let clockBundleIdentifier = "com.apple.clock"
@@ -36,10 +37,25 @@ package enum LiveIconRenderer {
 
     // MARK: - Calendar
 
+    /// CalendarUIKit, which draws the Calendar's icon. Not linked: it would bring some thirty frameworks into the
+    /// Dock with the payload, and make the payload fail to load where it is missing. Loaded the first time the
+    /// Calendar's icon is drawn, on the render queue.
+    package static let calendarUIKit = OnDemandFramework.calendarUIKit()
+
     /// The Calendar's icon for the day `date` falls on in `calendar`, rendered for `descriptor`. Blocks while
-    /// IconServices renders, so call it on the render queue. Nil when CalendarUIKit does not draw it.
-    package static func makeCalendarImage(for date: Date, calendar: Calendar, descriptor: NSObject) -> CGImage? {
-        guard let descriptor = descriptor as? ISImageDescriptor, let icon = ISIcon(date: date, calendar: calendar, format: 0) else {
+    /// `calendarUIKit` loads, the first time, and while IconServices renders, so call it on the render queue. Nil
+    /// when CalendarUIKit is not there or does not draw it; the static icon then stands in.
+    package static func makeCalendarImage(
+        for date: Date,
+        calendar: Calendar,
+        descriptor: NSObject,
+        calendarUIKit: OnDemandFramework = LiveIconRenderer.calendarUIKit
+    ) -> CGImage? {
+        guard
+            let descriptor = descriptor as? ISImageDescriptor,
+            calendarUIKit.load(),
+            let icon = ISIcon(date: date, calendar: calendar, format: 0)
+        else {
             return nil
         }
         icon.prepareImages(forImageDescriptors: [descriptor])
@@ -64,8 +80,12 @@ package enum LiveIconRenderer {
     /// The clock face without hands, the type the plug-in composes its hands over.
     static let clockFaceBaseTypeIdentifier = "com.apple.application-icon.clock.base"
 
-    /// The Clock's hands as its plug-in keeps them: black, 1024 pixels square, each pointing at twelve and turning
-    /// about the image's centre.
+    /// The largest the Clock's icon is ever drawn, in pixels: the largest icon side, at 2 pixels a point, the most
+    /// any Mac display has. The hands are kept no larger.
+    static let largestIconPixelSide = Int(SpringboardMetrics.maximumIconSide * 2)
+
+    /// The Clock's hands: black, square, each pointing at twelve and turning about the image's centre. The plug-in
+    /// keeps them 1024 pixels square; ``plugIn`` keeps them ``largestIconPixelSide`` square.
     package struct ClockHandImages: @unchecked Sendable {
         package let hour: CGImage?
         package let minute: CGImage?
@@ -82,18 +102,21 @@ package enum LiveIconRenderer {
         /// appearance; the light one is orange, as the plug-in shows it in the light appearance (asked for without
         /// an appearance, the catalog gives a grey one). IconServices paints every hand white in the dark and
         /// tinted appearances.
-        package static let plugIn = load(fromAssetCatalogAt: LiveIconRenderer.clockPlugInAssetCatalogURL)
+        ///
+        /// Kept ``largestIconPixelSide`` square rather than at the plug-in's 1024: three hands at 1024 would keep
+        /// 12 MB in the Dock for icons never drawn larger than 256 pixels, and drawn from 256 they look the same.
+        package static let plugIn = load(fromAssetCatalogAt: LiveIconRenderer.clockPlugInAssetCatalogURL, pixelSide: LiveIconRenderer.largestIconPixelSide)
 
-        /// The hands in the asset catalog at `url`, each drawn into a bitmap of its own while the catalog is still
-        /// there. CoreUI hands out images that decode their rendition only when first drawn; once the catalog and
-        /// its renditions are gone, drawing one throws `unknown pixel format 0 rendition '(null)'` — on 27.2.1 in
-        /// the standalone app, though never in the tests on 27.2.
-        static func load(fromAssetCatalogAt url: URL) -> ClockHandImages {
+        /// The hands in the asset catalog at `url`, each drawn `pixelSide` square into a bitmap of its own while the
+        /// catalog is still there. CoreUI hands out images that decode their rendition only when first drawn; once
+        /// the catalog and its renditions are gone, drawing one throws `unknown pixel format 0 rendition '(null)'`
+        /// — on 27.2.1 in the standalone app, though never in the tests on 27.2.
+        static func load(fromAssetCatalogAt url: URL, pixelSide: Int) -> ClockHandImages {
             guard let catalog = try? CUICatalog(url: url) else {
                 return ClockHandImages(hour: nil, minute: nil, second: nil)
             }
             func ownedCopy(of namedImage: CUINamedImage?) -> CGImage? {
-                namedImage?.image.flatMap { LiveIconRenderer.turned($0, clockwiseAngle: 0) }
+                namedImage?.image.flatMap { LiveIconRenderer.turned($0, clockwiseAngle: 0, pixelSide: pixelSide) }
             }
             return withExtendedLifetime(catalog) {
                 ClockHandImages(
@@ -161,6 +184,8 @@ package enum LiveIconRenderer {
     /// translucent and its own colour in the light appearance, opaque white in the dark and tinted ones.
     private static func handLayerGroup(_ hand: CGImage, clockwiseAngle angle: CGFloat) -> ISIconLayerGroup? {
         guard let turnedHand = turned(hand, clockwiseAngle: angle) else { return nil }
+        // IconServices stretches a layer's only image over the whole icon, whatever its size: a hand kept smaller
+        // than the plug-in's lies where the plug-in's does. The scale is the plug-in's; below 1 nothing is drawn.
         let element = ISIconLayerElement(images: [IFImage(cgImage: turnedHand, scale: 2)])
         element.setOpacity(0.95)
         for appearance in [1, 2] {
@@ -178,14 +203,16 @@ package enum LiveIconRenderer {
         return group
     }
 
-    /// `image` turned clockwise by `angle` about its centre, the same size: `-[ClockDockTile rotatedHand:withAngle:]`
-    /// without AppKit.
-    static func turned(_ image: CGImage, clockwiseAngle angle: CGFloat) -> CGImage? {
-        let bounds = CGRect(x: 0, y: 0, width: image.width, height: image.height)
+    /// `image` turned clockwise by `angle` about its centre: `-[ClockDockTile rotatedHand:withAngle:]` without
+    /// AppKit. The same size, or `pixelSide` square when it is given.
+    static func turned(_ image: CGImage, clockwiseAngle angle: CGFloat, pixelSide: Int? = nil) -> CGImage? {
+        let width = pixelSide ?? image.width
+        let height = pixelSide ?? image.height
+        let bounds = CGRect(x: 0, y: 0, width: width, height: height)
         guard let context = CGContext(
             data: nil,
-            width: image.width,
-            height: image.height,
+            width: width,
+            height: height,
             bitsPerComponent: 8,
             bytesPerRow: 0,
             space: CGColorSpace(name: CGColorSpace.sRGB)!,

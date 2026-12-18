@@ -166,6 +166,48 @@ struct LiveIconRendererTests {
         #expect(Self.visiblyDifferentByteCount(saturdayImage, sundayImage) > 1000)
     }
 
+    @Test(
+        "CalendarUIKit is loaded the first time the Calendar's icon is drawn, once",
+        .enabled(if: !isContinuousIntegration, "Not seen on GitHub's runners; see isContinuousIntegration")
+    )
+    func loadsCalendarUIKitOnDemand() throws {
+        let descriptor = try #require(IconServicesBridge.makeDescriptor(copying: nil, pointSize: 64, scale: 2))
+        let framework = OnDemandFramework.calendarUIKit()
+        #expect(framework.loadAttemptCount == 0)
+
+        let image = LiveIconRenderer.makeCalendarImage(for: Self.noon(year: 2001, month: 2, day: 3), calendar: Self.testCalendar, descriptor: descriptor, calendarUIKit: framework)
+        _ = LiveIconRenderer.makeCalendarImage(for: Self.noon(year: 2001, month: 2, day: 4), calendar: Self.testCalendar, descriptor: descriptor, calendarUIKit: framework)
+
+        #expect(image != nil)
+        #expect(framework.loadAttemptCount == 1)
+        #expect(framework.load())
+        #expect(dlopen(framework.path, RTLD_NOLOAD) != nil)
+        #expect(ISIcon.instancesRespond(to: OnDemandFramework.calendarIconInitializer))
+    }
+
+    @Test("without CalendarUIKit there is no Calendar icon to draw, and it is looked for once")
+    func drawsNoCalendarIconWithoutCalendarUIKit() throws {
+        let descriptor = try #require(IconServicesBridge.makeDescriptor(copying: nil, pointSize: 64, scale: 2))
+        let missingFramework = OnDemandFramework(
+            path: "/System/Library/PrivateFrameworks/NoSuchFramework.framework/NoSuchFramework",
+            requiredInstanceMethod: OnDemandFramework.calendarIconInitializer,
+            of: ISIcon.self
+        )
+        // A framework that loads but lacks the method counts as missing too.
+        let frameworkWithoutMethod = OnDemandFramework(
+            path: "/System/Library/PrivateFrameworks/IconServices.framework/IconServices",
+            requiredInstanceMethod: NSSelectorFromString("initWithNoSuchMethod:"),
+            of: ISIcon.self
+        )
+
+        for framework in [missingFramework, frameworkWithoutMethod] {
+            #expect(LiveIconRenderer.makeCalendarImage(for: Self.noon(year: 2001, month: 2, day: 3), calendar: Self.testCalendar, descriptor: descriptor, calendarUIKit: framework) == nil)
+            #expect(LiveIconRenderer.makeCalendarImage(for: Self.noon(year: 2001, month: 2, day: 4), calendar: Self.testCalendar, descriptor: descriptor, calendarUIKit: framework) == nil)
+            #expect(framework.loadAttemptCount == 1)
+            #expect(!framework.load())
+        }
+    }
+
     @Test("the Calendar's content is its day, calendar, time zone and language; the time of day does not count")
     func describesCalendarContentByDay() {
         let morning = Self.testCalendar.date(from: DateComponents(year: 2001, month: 2, day: 3, hour: 0, minute: 1))!
@@ -328,7 +370,7 @@ struct LiveIconRendererTests {
         let descriptor = try #require(IconServicesBridge.makeDescriptor(copying: nil, pointSize: 128, scale: 2))
         let handImages = LiveIconRenderer.ClockHandImages.plugIn
         let hourHandImage = try #require(handImages.hour)
-        #expect(hourHandImage.width == 1024)
+        #expect(hourHandImage.width == 256)
         #expect(handImages.minute != nil)
         #expect(handImages.second != nil)
 
@@ -370,6 +412,46 @@ struct LiveIconRendererTests {
         #expect(Self.visiblyDifferentByteCount(tenPastTen, tenPastTenWithSeconds) > 200)
     }
 
+    @Test(
+        "the Clock's hands are kept no larger than the largest icon, and draw the same as the plug-in's full-size ones",
+        .enabled(if: !isContinuousIntegration, "Not seen on GitHub's runners; see isContinuousIntegration")
+    )
+    func keepsHandsAtLargestRenderedSize() throws {
+        // 128 points, the largest icon side, at 2 pixels a point.
+        let handImages = LiveIconRenderer.ClockHandImages.plugIn
+        for hand in [handImages.hour, handImages.minute, handImages.second] {
+            let hand = try #require(hand)
+            #expect(hand.width == 256)
+            #expect(hand.height == 256)
+        }
+
+        let catalog = try CUICatalog(url: LiveIconRenderer.clockPlugInAssetCatalogURL)
+        let fullSizeHands = LiveIconRenderer.ClockHandImages(
+            hour: catalog.image(withName: "HourHand", scaleFactor: 1)?.image.flatMap { LiveIconRenderer.turned($0, clockwiseAngle: 0) },
+            minute: catalog.image(withName: "MinuteHand", scaleFactor: 1)?.image.flatMap { LiveIconRenderer.turned($0, clockwiseAngle: 0) },
+            second: catalog.image(withName: "Secondhand", scaleFactor: 1, appearanceName: "NSAppearanceNameAqua")?.image.flatMap { LiveIconRenderer.turned($0, clockwiseAngle: 0) }
+        )
+        try #require(fullSizeHands.hour?.width == 1024)
+
+        for (pointSide, scale) in [(CGFloat(128), CGFloat(2)), (128, 1), (64, 2), (32, 2)] {
+            let descriptor = try #require(IconServicesBridge.makeDescriptor(copying: nil, pointSize: pointSide, scale: scale))
+            for (hour, minute, second) in [(10, 8, 37 as Int?), (3, 47, nil), (7, 22, 51)] {
+                let fullSize = try #require(LiveIconRenderer.makeClockImage(hour: hour, minute: minute, second: second, descriptor: descriptor, handImages: fullSizeHands))
+                let kept = try #require(LiveIconRenderer.makeClockImage(hour: hour, minute: minute, second: second, descriptor: descriptor, handImages: handImages))
+                try #require(kept.width == fullSize.width && kept.height == fullSize.height)
+                let differences = zip(Self.pixels(of: fullSize), Self.pixels(of: kept)).map { abs(Int($0) - Int($1)) }
+                let largestDifference = differences.max() ?? 0
+                let clearlyDifferentByteCount = differences.count { $0 > 32 }
+                // A hand turned at 256 pixels rather than 1024 has slightly softer edges: at most 58 apart in a byte,
+                // more than 32 apart in about 200 of 262,144 bytes, all along the thin second hand. A hand out of
+                // place, or drawn at another size, would differ by up to 255 in thousands of bytes.
+                let description = "\(pointSide) points at \(scale)×, \(hour):\(minute): at most \(largestDifference) apart, \(clearlyDifferentByteCount) bytes more than 32 apart"
+                #expect(largestDifference <= 64, "\(description)")
+                #expect(clearlyDifferentByteCount <= differences.count / 1000, "\(description)")
+            }
+        }
+    }
+
     @Test("without the plug-in's hands there is no Clock icon to draw; the provider then shows the static icon")
     func fallsBackToStaticClockIconWithoutHands() async throws {
         let descriptor = try #require(IconServicesBridge.makeDescriptor(copying: nil, pointSize: 64, scale: 2))
@@ -399,7 +481,7 @@ struct LiveIconRendererTests {
             // Whatever the catalog left to the autorelease pool is released before the hands are drawn, as it is
             // when the main thread reads them and the render queue draws them.
             let handImages = autoreleasepool {
-                LiveIconRenderer.ClockHandImages.load(fromAssetCatalogAt: LiveIconRenderer.clockPlugInAssetCatalogURL)
+                LiveIconRenderer.ClockHandImages.load(fromAssetCatalogAt: LiveIconRenderer.clockPlugInAssetCatalogURL, pixelSide: LiveIconRenderer.largestIconPixelSide)
             }
             let hands = UncheckedSendableBox(value: [handImages.hour, handImages.minute, handImages.second].compactMap { $0 })
             try #require(hands.value.count == 3)

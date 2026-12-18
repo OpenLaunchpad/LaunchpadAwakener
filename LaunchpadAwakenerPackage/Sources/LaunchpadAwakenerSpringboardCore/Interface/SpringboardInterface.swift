@@ -170,6 +170,10 @@ final class SpringboardInterface {
     /// The showing that started the host's badge source last, and so stops it. A springboard torn down after
     /// another took the source over leaves it running for that one.
     private static weak var badgeSourceOwner: SpringboardInterface?
+    /// Whether a showing has the host's badge source started and not yet torn down.
+    static var isBadgeSourceStarted: Bool {
+        badgeSourceOwner != nil
+    }
     /// Every badge the source has reported, merged as the Dock merges a tile's.
     private(set) var badgeLabels = BadgeLabelStore()
     /// Where the icons come from: the shared provider, replaced in tests.

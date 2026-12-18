@@ -148,6 +148,9 @@ struct DockSpringboardLayerFactory: SpringboardLayerFactory {
     func setStatusLabel(_ label: String, of statusLabelLayer: CALayer, in iconFrame: CGRect) {
         DockLayerFactory.setStatusLabel(label, of: statusLabelLayer, in: iconFrame)
     }
+
+    /// Nothing to do: the Dock's `ECStatusLabelLayer` recolours itself when the Dock's settings change.
+    func setAppearance(_ appearance: SpringboardBadgeAppearance, ofStatusLabelLayer statusLabelLayer: CALayer) {}
 }
 
 /// The Dock's uninstaller, through ``DockApplicationUninstaller``.

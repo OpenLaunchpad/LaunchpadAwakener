@@ -92,8 +92,14 @@ enum SpringboardSelfCheck {
 
     /// Starts the host's badge source on the off-screen interface, logs how many of its icons show a badge once
     /// the source has had time to report, and tears the interface down. A springboard shown meanwhile takes the
-    /// source over and keeps it.
-    private static func logBadgesLater(of interface: SpringboardInterface, from badgeSource: any SpringboardBadgeSource) {
+    /// source over and keeps it. One already showing keeps it too: the badges are then not counted, since taking
+    /// the source over would leave that springboard without updates and stop the source as this one goes.
+    static func logBadgesLater(of interface: SpringboardInterface, from badgeSource: any SpringboardBadgeSource) {
+        guard !SpringboardInterface.isBadgeSourceStarted else {
+            #log(.info, "Self-check: a springboard showing has the badge source; badges not counted")
+            interface.tearDown()
+            return
+        }
         interface.startBadges(from: badgeSource)
         DispatchQueue.main.asyncAfter(deadline: .now() + badgeCheckDelay) {
             MainActor.assumeIsolated {

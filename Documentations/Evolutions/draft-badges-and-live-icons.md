@@ -7,7 +7,7 @@
 - **所属愿景**: [iOS 风格的 Launchpad](../Visions/IOSStyleLaunchpad.md)
 - **关联提案**: [iOS 风格开关、液态玻璃、搜索胶囊与飞入动画](draft-ios-style-foundation.md)（本提案第 8 步用它的开关）、[iOS 式文件夹](draft-ios-style-folders.md)
 - **实现分支 / PR**: `feature/badges-and-live-icons`（叠在 `feature/ios-style-foundation` 上）
-- **配套文档**: 待定 —— 落地时登记实现说明的链接
+- **配套文档**: 实现说明 [Launchpad 复刻](../Internal/LaunchpadReplica.md)（角标的来源与图层、实时图标）、[独立版](../Internal/StandaloneLaunchpad.md)（通知中心数据库、替身角标）
 - **网页版**: 同目录同名的 `.html`
 
 ## 摘要
@@ -111,7 +111,7 @@ Launchpad 里的 App 图标右上角显示红色数字角标（信息、邮件�
 | `Sources/LaunchpadAwakenerSpringboardCore/Hosting/SpringboardHost.swift` · `SpringboardHost`、`SpringboardBadgeSource` | 修改 / 新增 | 宿主加 `badgeSource`；协议定义开始、停止与回送更新；`DetachedSpringboardHost` 给 nil | 来源归宿主，界面不认识 Dock | 1 |
 | `Sources/LaunchpadAwakenerSpringboardCore/System/RunningApplicationStatusLabels.swift` · `RunningApplicationStatusLabels` | 新增 | 读运行中 App 的 `StatusLabel`，显示期间每秒重读 | 两版共用的 type 0 来源 | 2 |
 | `Sources/LaunchpadAwakenerPrivateInterfaces/include/LaunchpadAwakenerPrivateInterfaces.h` | 修改 | 声明 `_LSCopyRunningApplicationArray`、`_LSCopyApplicationInformationItem`、`_LSScheduleNotificationOnQueueWithBlock`、`_LSModifyNotification`；`ISIcon` 的 `initWithDate:calendar:format:`、`initWithTypeIdentifier:layerGroups:`；`ISIconLayerElement`、`ISIconLayerGroup`、`IFImage`、`+[IFColor white]` | 系统框架导出的私有接口一律在这里声明 | 2、6、7 |
-| `Package.swift` | 修改 | SpringboardCore 链接 CalendarUIKit（`linkingPrivateFrameworks`） | 日历的分类在 CalendarUIKit 里 | 6 |
+| `Sources/LaunchpadAwakenerSpringboardCore/System/OnDemandFramework.swift` · `OnDemandFramework` | 新增 | 第一次画日历时在渲染队列上 `dlopen` CalendarUIKit，只试一次；不硬链接 | 硬链接会把三十来个框架随 payload 带进 Dock，并让它们成为加载前提 | 6 |
 | `Sources/LaunchpadAwakenerPayloadCore/Host/DockNotificationBadges.swift` · `DockNotificationBadges`、`DockNotificationCenterBadgeConnection` proxy | 新增 | 拿 Dock 的通知中心连接实例，判空后请它重发；查某个 App 关没关角标；把 hook 抄来的数据转成 `BadgeLabelStore` 的更新 | 注入版的 type 2 来源 | 3 |
 | `Sources/LaunchpadAwakenerPayloadCore/Integration/PayloadHooks.swift` · `DockNotificationBadgeHooks`、`PayloadHooks.badgeDescriptors()` | 新增 | hook `_handleDockBadgeSet:` 与 `_handleDisabledBadgesSet:`，自成一批 | 对不上只失去角标 | 3 |
 | `Sources/LaunchpadAwakenerPayloadCore/PayloadEntry.swift` | 修改 | 在 Dock 栏图标那批之后装角标这一批 | 逐批原子安装 | 3 |
@@ -398,3 +398,6 @@ C1. **检查点：两版、两个系统上角标与实时图标都对**（已完
 | 2026-12-18 | 只有来源报来的单个变化带弹簧缩放与交叉淡化，打开时整组出现的角标直接显示 | 否则每次打开 Launchpad 所有角标都会弹出来 |
 | 2026-12-18 | iOS 角标的浅深按图标样式编号的奇偶取；增强对比度、降低透明度不改它的颜色 | 照 SpringBoard 的 appearanceType |
 | 2026-12-18 | 秒针放在 `imageGroupLayer` 里、`imageLayer` 之上；每次时钟重画都从当时的时刻重新起转 | 跟着图标抖、按下时一起变暗，不经过图片的合成滤镜 |
+| 2026-12-18 | CalendarUIKit 不再硬链接，第一次画日历时才加载，加载不了或不响应那个初始化方法就用静态图标 | 自审发现硬链接会把三十来个框架带进 Dock，违背「payload 要尽量小」 |
+| 2026-12-18 | 时钟指针只按 256 像素见方保留（最大图标 128 点 × 2 倍） | 原图 1024 像素三张约 12 MB 常驻 Dock；256 时与原图最大差 58、肉眼无别 |
+| 2026-12-18 | 15 样式的替身角标随图标外观就地换色；Dock 的真类自己换色 | 自审发现显示期间换图标样式后替身不变色 |

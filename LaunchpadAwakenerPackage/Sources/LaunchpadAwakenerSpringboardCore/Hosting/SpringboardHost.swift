@@ -136,6 +136,9 @@ package protocol SpringboardLayerFactory: Sendable {
     /// places it: on the icon's top right corner, its own size. Laying it out again with the same label only
     /// moves it.
     func setStatusLabel(_ label: String, of statusLabelLayer: CALayer, in iconFrame: CGRect)
+    /// Gives a badge made by ``makeStatusLabelLayer(scaleFactor:appearance:)`` the colours of a new `appearance`,
+    /// as when the icon style changes while it shows. The Dock's own badge follows the Dock's settings by itself.
+    func setAppearance(_ appearance: SpringboardBadgeAppearance, ofStatusLabelLayer statusLabelLayer: CALayer)
 }
 
 /// The window the springboard is drawn in.

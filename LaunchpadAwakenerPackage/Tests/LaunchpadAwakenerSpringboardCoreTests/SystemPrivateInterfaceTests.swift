@@ -30,9 +30,11 @@ struct SystemPrivateInterfaceTests {
         #expect(image.width == image.height)
     }
 
-    /// CalendarUIKit's category on `ISIcon`, there because the springboard links CalendarUIKit. Making the icon
-    /// draws nothing; ``LiveIconRendererTests`` looks at what it draws.
+    /// CalendarUIKit's category on `ISIcon`, there once CalendarUIKit is loaded, as the springboard loads it the
+    /// first time it draws the Calendar's icon. Making the icon draws nothing; ``LiveIconRendererTests`` looks at
+    /// what it draws.
     @Test func makesACalendarIconForADate() throws {
+        try #require(dlopen("/System/Library/PrivateFrameworks/CalendarUIKit.framework/CalendarUIKit", RTLD_NOW) != nil)
         let icon = try #require(ISIcon(date: Date(timeIntervalSinceReferenceDate: 34_000_000), calendar: Calendar(identifier: .gregorian), format: 0))
 
         #expect(NSStringFromClass(type(of: icon)) == "CUIKIcon")

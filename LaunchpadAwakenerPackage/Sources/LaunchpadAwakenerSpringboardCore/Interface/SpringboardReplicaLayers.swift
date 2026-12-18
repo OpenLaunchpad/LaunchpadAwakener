@@ -70,6 +70,10 @@ package struct ReplicaSpringboardLayerFactory: SpringboardLayerFactory {
         replicaStatusLabelLayer.setLabel(label)
         replicaStatusLabelLayer.layout(forIconFrame: iconFrame)
     }
+
+    package func setAppearance(_ appearance: SpringboardBadgeAppearance, ofStatusLabelLayer statusLabelLayer: CALayer) {
+        (statusLabelLayer as? ReplicaStatusLabelLayer)?.appearance = appearance
+    }
 }
 
 // MARK: - Materials
@@ -589,7 +593,17 @@ final class ReplicaStatusLabelLayer: CALayer {
     /// 27.2 `0x100010094`).
     nonisolated(unsafe) static let font: CTFont = CTFontCreateUIFontForLanguage(.system, 25, nil) ?? CTFontCreateWithName("Helvetica" as CFString, 25, nil)
 
-    let appearance: SpringboardBadgeAppearance
+    /// The colours of the pill and the text. A new appearance — the icon style has changed while the badge shows —
+    /// recolours the pill and draws the text again, as `-[ECStatusLabelLayer updateBadgeColor]` does in the Dock.
+    var appearance: SpringboardBadgeAppearance {
+        didSet {
+            guard appearance != oldValue else { return }
+            backgroundLayer.backgroundColor = appearance.backgroundColor
+            if label != nil {
+                renderImage()
+            }
+        }
+    }
     let scaleFactor: Float
     /// The text, drawn into an image of its own.
     let imageLayer = CALayer()

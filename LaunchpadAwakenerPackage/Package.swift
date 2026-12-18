@@ -11,8 +11,9 @@ import PackageDescription
 
 /// Links private frameworks whose classes `LaunchpadAwakenerPrivateInterfaces` declares. Their stubs are in
 /// the SDK's `System/Library/PrivateFrameworks`, which is not searched by default; the linker resolves the
-/// absolute path below inside the SDK. Linking loads them: most are in every process that links them already,
-/// CalendarUIKit comes in for its category on `ISIcon`.
+/// absolute path below inside the SDK. Linking loads them, and makes them a condition of loading at all: link only
+/// what is in every process that links them already. CalendarUIKit, whose category on `ISIcon` draws the Calendar's
+/// icon, is loaded when first needed instead (`OnDemandFramework`).
 func linkingPrivateFrameworks(_ frameworkNames: [String]) -> [LinkerSetting] {
     [.unsafeFlags(["-F/System/Library/PrivateFrameworks"])] + frameworkNames.map { .linkedFramework($0) }
 }
@@ -202,10 +203,11 @@ let package = Package(
                 .product(name: "OSToolbox", package: "FrameworkToolbox"),
             ],
             // CoreServices for LaunchServices' C functions, which reach the running applications' badges;
-            // CalendarUIKit for the Calendar's icon of the day, a category it adds to `ISIcon`; IconFoundation
-            // and CoreUI for the Clock's, its hands read out of the Clock's asset catalog; SkyLight for the
-            // notification that the icon appearance has changed.
-            linkerSettings: linkingPrivateFrameworks(["IconServices", "IconFoundation", "CalendarUIKit", "CoreUI", "SkyLight"])
+            // IconFoundation and CoreUI for the Clock's icon, its hands read out of the Clock's asset catalog;
+            // SkyLight for the notification that the icon appearance has changed. Not CalendarUIKit, for the
+            // Calendar's icon of the day: it would bring some thirty frameworks into the Dock, so it is loaded
+            // the first time the Calendar's icon is drawn.
+            linkerSettings: linkingPrivateFrameworks(["IconServices", "IconFoundation", "CoreUI", "SkyLight"])
                 + [.linkedFramework("CoreServices")]
         ),
 

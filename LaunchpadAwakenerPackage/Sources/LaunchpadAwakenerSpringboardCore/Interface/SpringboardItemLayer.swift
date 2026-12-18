@@ -535,6 +535,8 @@ final class SpringboardItemLayer: CALayer {
     /// the icon's resting frame, a folder's whole icon rather than its frosted square, as 15's was on its picture
     /// (`-[ECSBItemLayer layout]`, `0x100020A14`); the iOS one on the icon's rounded square, a folder's frosted square.
     private(set) var statusLabelLayer: CALayer?
+    /// The appearance the badge was last given; a new one recolours it in either style.
+    private var statusLabelAppearance: SpringboardBadgeAppearance?
 
     /// Where the iOS style's badge is laid out against: the rounded square of an application's icon, or the
     /// frosted square that is a folder's.
@@ -542,18 +544,20 @@ final class SpringboardItemLayer: CALayer {
         isFolder ? folderBackdropFrame : Self.iconShapeFrame(forIconFrame: iconFrame)
     }
 
-    /// Shows `label` on the icon in `style`'s badge, or takes the badge away for nil. `appearance` colours a
-    /// replica of the Dock's badge, made when the first label comes, and the iOS style's badge whenever it changes.
+    /// Shows `label` on the icon in `style`'s badge, or takes the badge away for nil. `appearance` colours the badge
+    /// and, when it changes, recolours it in place: the iOS style's, and the replica of the Dock's; the Dock's own
+    /// follows the Dock's settings by itself.
     /// In the iOS style an `animated` badge pops in, crossfades a new label and pops out, as SpringBoard's does;
     /// macOS 15's never animates. A badge of the other style is replaced.
     func setStatusLabel(_ label: String?, style: SpringboardStyle = .launchpad15, appearance: SpringboardBadgeAppearance, animated: Bool = false) {
         let isOfOtherStyle = statusLabelLayer.map { ($0 is SpringboardBadgeLayer) != (style == .ios) } ?? false
-        let isRecoloured = (statusLabelLayer as? SpringboardBadgeLayer).map { $0.appearance != appearance } ?? false
+        let isRecoloured = statusLabelLayer != nil && statusLabelAppearance != appearance
         guard label != statusLabel || isOfOtherStyle || isRecoloured || (label != nil && statusLabelLayer == nil) else { return }
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         defer { CATransaction.commit() }
         statusLabel = label
+        statusLabelAppearance = label == nil ? nil : appearance
         if isOfOtherStyle {
             statusLabelLayer?.removeFromSuperlayer()
             statusLabelLayer = nil
@@ -575,6 +579,7 @@ final class SpringboardItemLayer: CALayer {
                 addStatusLabelLayer(newStatusLabelLayer)
             }
             if let statusLabelLayer {
+                layerFactory.setAppearance(appearance, ofStatusLabelLayer: statusLabelLayer)
                 layerFactory.setStatusLabel(label, of: statusLabelLayer, in: iconFrame)
             }
         case .ios:

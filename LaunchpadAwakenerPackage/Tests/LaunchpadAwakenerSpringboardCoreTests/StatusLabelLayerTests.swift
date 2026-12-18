@@ -161,6 +161,26 @@ struct StatusLabelLayerTests {
         #expect(middleRow.contains { $0.red > 230 && $0.green > 230 && $0.blue > 230 }, "No white text across the middle")
     }
 
+    @Test("a new icon appearance recolours the replica's badge in place, its pill and its text")
+    func recoloursReplicaBadgeWhenAppearanceChanges() throws {
+        let itemLayer = SpringboardItemLayer()
+        itemLayer.configure(with: .application(Self.messages), metrics: Self.metrics, scale: 2)
+        itemLayer.frame = CGRect(origin: .zero, size: Self.metrics.cellSize)
+        itemLayer.setStatusLabel("3", appearance: .standard)
+        let badgeLayer = try #require(itemLayer.statusLabelLayer as? ReplicaStatusLabelLayer)
+        let standardTextImage = try #require(badgeLayer.imageLayer.contents.map { $0 as! CGImage })
+
+        let clearAppearance = SpringboardBadgeAppearance(iconStyle: 2)
+        itemLayer.setStatusLabel("3", appearance: clearAppearance)
+
+        #expect(itemLayer.statusLabelLayer === badgeLayer)
+        #expect(badgeLayer.appearance == clearAppearance)
+        expectGrey(try #require(badgeLayer.backgroundLayer.backgroundColor), 1)
+        let clearTextImage = try #require(badgeLayer.imageLayer.contents.map { $0 as! CGImage })
+        #expect(clearTextImage !== standardTextImage)
+        #expect(clearTextImage.width == standardTextImage.width)
+    }
+
     // MARK: - Folders
 
     @Test("a folder shows the plain sum of its applications' numeric badges, on every page")
@@ -306,6 +326,26 @@ struct StatusLabelLayerTests {
         secondInterface.tearDown()
         #expect(!source.isStarted)
     }
+
+    #if DEBUG
+    @Test("the self-check leaves the badge source to a springboard that is already showing")
+    func selfCheckLeavesSourceToShowingSpringboard() throws {
+        let source = RecordingBadgeSource()
+        let showingInterface = Self.makeInterface()
+        defer { showingInterface.tearDown() }
+        showingInterface.startBadges(from: source)
+        let offScreenInterface = Self.makeInterface()
+
+        SpringboardSelfCheck.logBadgesLater(of: offScreenInterface, from: source)
+        source.send([.label("7", bundleIdentifier: "com.apple.MobileSMS", source: .application)])
+
+        #expect(source.startCount == 1)
+        #expect(try Self.mainItemLayer(of: Self.messages.identifier, in: showingInterface).statusLabel == NumberFormatter.localizedString(from: 7, number: .decimal))
+        offScreenInterface.tearDown()
+        #expect(source.isStarted)
+        #expect(source.stopCount == 0)
+    }
+    #endif
 
     // MARK: - Helpers
 
