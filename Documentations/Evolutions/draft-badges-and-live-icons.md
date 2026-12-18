@@ -64,7 +64,7 @@ Launchpad 里的 App 图标右上角显示红色数字角标（信息、邮件�
 
 ### 推测，待验证
 
-- 独立版怎么知道用户关掉了某个 App 的角标：推测在 `com.apple.ncprefs` 的每个 App 的标志位里，第 4 步查清；查不到时独立版不过滤，并记进已知降级。
+- 独立版怎么知道用户关掉了某个 App 的角标：`com.apple.ncprefs` 的 `apps` 数组里每个 App 的 `flags`，第 0x2 位是「图标标记」（MacBook 上关着角标的信息 `0x233a80008` 没有这一位，开着的提醒事项 `0x232880016` 有）；第 4 步在 26 上核对。
 - `_send_connection_authentication` 重发一次没有副作用：第 3 步在测试机上看 usernoted 与 Dock 的日志。
 - 15 的 Launchpad 里角标的位置与抖动时显不显示：第 5 步读 15.5 的 `ECSBItemLayer` 与 27.2 的 `-[ECStatusLabelLayer layoutForFrame:]` 定下来。
 
@@ -313,11 +313,11 @@ package enum LiveIconRenderer {
    - 行为：`readsStatusLabelOfRunningApplications`；`reportsChangeWithinOneReadInterval`；`treatsEmptyLabelAsNoBadge`；`stopsRereadingOnStop`
    - 验收：测试进程给自己设 `StatusLabel`，经来源读回，改值后一个重读周期内报出变化 → 测试退出码 0；测试 MacBook 上独立版 `--self-check` 的日志列出运行中带角标的 App
    - 证据：`swift test --filter RunningApplicationStatusLabelsTests` → 退出码 0（4 个；把 `stop()` 改成空操作、把读出的角标改错时有 2 个失败），全量退出码 0；独立版构建退出码 0；测试机上的自检并入 C1
-3. **注入版：通知中心的角标** —— `DockNotificationBadges.swift`、`DockNotificationBadgeHooks`、`PayloadEntry.swift`、`DockBadgeSource`、`DockSignatureTests`
+3. **注入版：通知中心的角标**（已完成） —— `DockNotificationBadges.swift`、`DockNotificationBadgeHooks`、`PayloadEntry.swift`、`DockBadgeSource`、`DockSignatureTests`
    - 依赖：步骤 1、2
    - 行为：`recordsBadgeCountsAfterDockHandlesThem`；`asksUsernotedToResendOnLoad`；`skipsResendWhenConnectionIsNil`；`tracksDisabledBundleIdentifiers`；`losesOnlyBadgesWhenSignaturesMismatch`
    - 验收：在 26 与 27 的 Dock 二进制上核对编码（`DockSignatureTests`）；测试 MacBook 部署后重启 Dock，payload 日志出现 `com.apple.mobilesms` 250，usernoted 与 Dock 的日志里没有连接错误
-   - 证据：
+   - 证据：17 个 Dock 构建（26.0–27.2）的 ObjC 元数据编码一致，`DockSignatureTests` 与 `DockNotificationBadgesTests` 退出码 0；MacBook 27.2.1 上注入后日志依次为「Installed 2 hook(s) on the Dock's Notification Center badges」「Asked Notification Center to send every badge again」「badges turned off for 79 application(s)」。具体角标数没观察到：MacBook 上有未读数的信息与电话都关着角标，usernoted 不发
 4. **独立版：通知中心数据库与关掉角标的设置** —— `StandaloneBadgeSource.swift`、`StandaloneSpringboardHost.swift`、`NotificationCenterBadgeDatabaseTests`
    - 依赖：步骤 1、2
    - 行为：`readsBadgeCountsReadOnly`；`rereadsWhenWriteAheadLogChanges`；`appliesUserDisabledBadges`（查不到设置时此条改为记进已知降级）；`reportsNothingWhenDatabaseIsMissing`
@@ -374,3 +374,6 @@ C1. **检查点：两版、两个系统上角标与实时图标都对** —— �
 | 2026-12-18 | 运行中 App 的角标改为界面显示期间每秒重读，不订阅通知 | 第 2 步的小实验证实 LaunchServices 改 `StatusLabel` 时不发通知（26、27 都一样）；全扫一遍只要 5–8 ms |
 | 2026-12-18 | 测试进程先 `NSApplication.shared` 让 LaunchServices 登记它，再给自己设角标；在 GitHub Actions 上跳过 | 不登记就拿不到自己的 ASN；runner 上登记不一定成功 |
 | 2026-12-18 | `RunningApplicationStatusLabels` 直接遵循 `SpringboardBadgeSource`；打开时整组以 `replaceAll` 报出，之后只报变化 | 第 3、4 步的宿主来源合用它 |
+| 2026-12-18 | 连接实例按类扫全局拿，判空先核对 `_connection` 的类型编码再用 `object_getIvar` 按名字读；处理消息的方法实际在主线程，不在主线程时才排到主队列 | `DockAgent` 的那个属性是 Swift ivar、没有 getter；沿用项目读 `_dockForceHiddenReasons` 的做法，不按偏移读 |
+| 2026-12-18 | 不加 `badgesDisabledForIdentifier:` 的 proxy | 关掉角标的集合已由 hook 抄全，加了是死代码 |
+| 2026-12-18 | 通知中心的数量存成不带分隔符的数字 | 文件夹求和要能算进去；显示时是否带千分位由第 5 步定 |
