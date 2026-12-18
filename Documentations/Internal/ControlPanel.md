@@ -81,7 +81,7 @@
 ## 验证
 
 - `LaunchpadAwakenerAppCoreTests`：重装冷却、注入死循环、状态过期、重启 Dock、进程监视器（这五组搬自 DockIconOverride），以及闪退保护、payload 构建识别、横幅顺序、开机启动默认值、退回开关、限时、同时到达的请求、重启时的进程选择与发信号。
-- iOS 风格开关：`LaunchpadAwakenerSharedUITests` 的 `LaunchpadStyleSettingTests` 用临时的偏好域验证打开写 `ios`、关掉删键、读回终端里改的值、不认的值显示为关且读回时不改它。测试机上在两个 App 里各切一次、看 `defaults read com.apple.dock springboard-style` 随之出现与消失，留待功能的检查点做。
+- iOS 风格开关：`LaunchpadAwakenerSharedUITests` 的 `LaunchpadStyleSettingTests` 用临时的偏好域验证打开写 `ios`、关掉删键、读回终端里改的值、不认的值显示为关且读回时不改它。2026-12-18 在测试 MacBook（27.2.1）上点控制面板的开关三次，`defaults read com.apple.dock springboard-style` 依次为 `ios`、没有这个键、`ios`。独立版设置窗口里那一行没在测试机上点过（窗口要从 Dock 菜单打开），它与控制面板共用 `LaunchpadStyleSetting`，只有单元测试。
 - SIP 引导（2026-11-10）：单元测试覆盖 SIP 标志的判断（`csrutil disable` 的 0x7F 与零售机上的 0x6F、只放开一部分、读不出来、开发构建的启动参数）、SIP 排在横幅最前、两种文案，以及安装（解到「应用程序」、不可写时退到下一个、保留已装的、不覆盖同名的别的 App、压缩包里不是独立版时什么都不装、认出已装的那份）。`RunScript.sh` 构建后核对包里有 `Launchpad.zip` 且装着独立版。没有在真机上看过：测试机的 SIP 都关着，要带上面的启动参数在测试机上点一次「Install Launchpad」。
 - 测试机（MacBook，macOS 27.2）上看日志验证过：daemon 从 1.0.0 自动重装成 1.1.0；payload 装上两个 hook、开通道、把端点登记进 daemon；App 退出重开后从注册表找回了 Dock。
 - 真机上的行为（payload 回话、重开 App 后找回 Dock、重启 Dock 后再注入）只能在测试机上看，见项目 `CLAUDE.md`「只在测试机上运行」。
