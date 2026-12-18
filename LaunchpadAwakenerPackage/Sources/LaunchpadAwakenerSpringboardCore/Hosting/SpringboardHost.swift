@@ -35,6 +35,8 @@ package protocol SpringboardHost: AnyObject, Sendable {
     var iconStyle: SpringboardIconStyle? { get }
     /// Deletes applications; nil keeps close boxes out of jiggle mode.
     var applicationUninstaller: (any SpringboardApplicationUninstaller)? { get }
+    /// Reports applications' badges and which applications have them turned off; nil shows no badges.
+    var badgeSource: (any SpringboardBadgeSource)? { get }
 
     /// A full-screen window above every application window, not yet on screen; nil when none can be made.
     func makeWindow(onDisplay displayIdentifier: CGDirectDisplayID) -> (any SpringboardWindow)?
@@ -231,6 +233,17 @@ package protocol SpringboardApplicationUninstaller: AnyObject {
     func uninstall(applicationAt bundleURL: URL, completion: @escaping @MainActor @Sendable (Bool) -> Void)
 }
 
+/// Where the springboard's badges come from: the labels applications set on their Dock tiles, and
+/// Notification Center's counts, reported as ``BadgeLabelUpdate``s that a ``BadgeLabelStore`` merges.
+@MainActor
+package protocol SpringboardBadgeSource: AnyObject {
+    /// Starts reporting: first everything known now, then each change, until ``stop()``. Called when the
+    /// springboard shows.
+    func start(update: @escaping @MainActor (BadgeLabelUpdate) -> Void)
+    /// Stops reporting and drops `update`. Called when the springboard is torn down.
+    func stop()
+}
+
 /// The Dock under an icon dragged out of the springboard, as macOS 15's Launchpad handed a dragged icon to
 /// the Dock (`-[Springboard didDragItem:withEvent:andLayer:]`, 15.5 `0x1000936BC`, and
 /// `didEndDragOfItem:withEvent:andLayer:`, `0x100093AD4`): on the Dock the icon rides above it, dimmed to
@@ -422,8 +435,8 @@ package protocol SpringboardInputMethodClient: AnyObject {
 // MARK: - Until a host is chosen
 
 /// The host until one is chosen, as in unit tests: no window unless a test gives it one, no wallpaper, no
-/// glass, no hosted fields or deletion confirmation, no uninstaller and none of the Dock's resources, a Dock
-/// of the default size that takes no drops, and the replicas of the Dock's layer classes.
+/// glass, no hosted fields or deletion confirmation, no uninstaller, no badges and none of the Dock's
+/// resources, a Dock of the default size that takes no drops, and the replicas of the Dock's layer classes.
 final class DetachedSpringboardHost: SpringboardHost {
     nonisolated init() {}
 
@@ -459,6 +472,10 @@ final class DetachedSpringboardHost: SpringboardHost {
     }
 
     var applicationUninstaller: (any SpringboardApplicationUninstaller)? {
+        nil
+    }
+
+    var badgeSource: (any SpringboardBadgeSource)? {
         nil
     }
 

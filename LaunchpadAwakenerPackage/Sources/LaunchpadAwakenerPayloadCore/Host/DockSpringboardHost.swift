@@ -48,6 +48,10 @@ final class DockSpringboardHost: SpringboardHost {
         DockApplicationUninstaller.isAvailable ? DockSpringboardUninstaller.shared : nil
     }
 
+    var badgeSource: (any SpringboardBadgeSource)? {
+        nil
+    }
+
     func makeWindow(onDisplay displayIdentifier: CGDirectDisplayID) -> (any SpringboardWindow)? {
         DockSpringboardWindow(displayIdentifier: displayIdentifier)
     }

@@ -1,6 +1,6 @@
 # Draft - 补上 macOS 15 的 App 角标与日历、时钟的实时图标
 
-- **状态**: Accepted
+- **状态**: In Progress
 - **作者**: JH
 - **创建日期**: 2026-12-18
 - **最后更新**: 2026-12-18
@@ -303,11 +303,11 @@ package enum LiveIconRenderer {
 
 ## 落地步骤
 
-1. **角标的数据模型与合并规则** —— 改动地图 `BadgeLabels.swift`、`SpringboardHost`（协议与 `DetachedSpringboardHost`）、`BadgeLabelStoreTests`、术语表
+1. **角标的数据模型与合并规则**（已完成） —— 改动地图 `BadgeLabels.swift`、`SpringboardHost`（协议与 `DetachedSpringboardHost`）、`BadgeLabelStoreTests`、术语表
    - 依赖：无
    - 行为：`appliesSourcesInDockOrder`；`hidesEveryLabelOfDisabledApplication`；`matchesBundleIdentifiersCaseInsensitively`；`sumsNumericLabelsForFolder`；`ignoresNonNumericLabelsInFolderSum`；`returnsNoFolderLabelForZero`；`replaceAllDropsLabelsMissingFromTheNewSet`
    - 验收：`queued-build swift test --filter BadgeLabelStoreTests --scratch-path …` → 退出码 0（只有单元测试）
-   - 证据：
+   - 证据：`swift test --filter BadgeLabelStoreTests` → 退出码 0（7 个；先跑时编译失败），全量退出码 0
 2. **运行中 App 的角标（两版共用）** —— `RunningApplicationStatusLabels.swift`、私有接口头文件的 LaunchServices 部分、`RunningApplicationStatusLabelsTests`
    - 依赖：步骤 1
    - 行为：`readsStatusLabelOfRunningApplications`；`reportsChangeWhenStatusLabelChanges`；`treatsEmptyLabelAsNoBadge`；`stopsNotificationsOnStop`
@@ -368,3 +368,6 @@ C1. **检查点：两版、两个系统上角标与实时图标都对** —— �
 | 2026-12-18 | 通知中心的角标注入版走 hook 加重发，独立版读数据库 | usernoted 只认 Dock 的签名，另开连接会顶掉 Dock 的；小实验证实不授权也读得到数据库 |
 | 2026-12-18 | 用户批准，开始实现 | 三份提案一起批准，按地基、角标与实时图标、文件夹的顺序实现 |
 | 2026-12-18 | 实现方式：每步交给 subagent；验收中的界面操作、开 26 虚拟机与 iOS 模拟器获授权 | 用户选择 |
+| 2026-12-18 | 功能分支从 `feature/ios-style-foundation` 切出 | 第 8 步要用地基的开关，地基已合进本地 `main` 但还没推送 |
+| 2026-12-18 | 「纯数字」指去掉首尾空格后全是 ASCII 数字；空字符串当作没有角标；文件夹的和按当前地区带千分位 | 与 15 的 `_recalculateStatusLabel` 只合计数字角标一致 |
+| 2026-12-18 | 两个宿主先各给一个返回 nil 的 `badgeSource`，不用协议扩展给默认值 | 以后漏实现时编译器会报错 |

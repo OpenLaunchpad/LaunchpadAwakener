@@ -45,6 +45,10 @@ final class StandaloneSpringboardHost: SpringboardHost {
         nil
     }
 
+    var badgeSource: (any SpringboardBadgeSource)? {
+        nil
+    }
+
     func makeWindow(onDisplay displayIdentifier: CGDirectDisplayID) -> (any SpringboardWindow)? {
         StandaloneSpringboardWindow(displayIdentifier: displayIdentifier)
     }
