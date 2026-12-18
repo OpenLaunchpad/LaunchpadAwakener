@@ -23,15 +23,17 @@ import QuartzCore
 /// and tint within 0.15 s, from the start. A close while it opens turns everything back from what shows.
 /// With Reduce Motion the panel and the blur behind it only fade.
 ///
-/// The panel's frosting is macOS 15's blur with the panel's corners, in ``backgroundLayer``: a shape that
-/// moves exactly as ``maskLayer``, which clips the pages, does.
+/// The panel is glass, a ``SpringboardGlassLayer`` in ``backgroundLayer`` whose shape rides the same spring as
+/// ``maskLayer``, which clips the pages: the backdrop, the shape and the size's filter inputs move together.
+/// Where the glass cannot be built it is macOS 15's blur with the panel's corners, moving the same way. The
+/// glass has a backdrop group of its own, apart from the main pages' glass, which lies beneath it.
 @MainActor
 final class SpringboardIOSFolderPanel: SpringboardOpenFolder {
     // MARK: Timing
 
-    static let springMass: CGFloat = 1
-    static let springStiffness: CGFloat = 341.51
-    static let springDamping: CGFloat = 36.96
+    nonisolated static let springMass: CGFloat = 1
+    nonisolated static let springStiffness: CGFloat = 341.51
+    nonisolated static let springDamping: CGFloat = 36.96
     /// How long the springboard takes to blur and tint as the folder opens.
     static let springboardCoverInDuration: CFTimeInterval = 0.1
     /// How long the blur and tint take to go as the folder closes, from the start.
@@ -70,8 +72,8 @@ final class SpringboardIOSFolderPanel: SpringboardOpenFolder {
     let pages: SpringboardPagedGrids
     /// As large as the springboard layer and over it, so the metrics' frames hold in it unchanged.
     let folderLayer = CALayer()
-    /// The panel's frosting: 15's blur, clipped to the panel's corners.
-    let backgroundLayer: CALayer
+    /// The panel's glass, as large as the folder layer; its shape is the panel's.
+    let backgroundLayer: SpringboardGlassLayer
     /// Clips the pages and their dots to the panel's shape, which it takes from ``maskLayer``.
     private let maskContainerLayer = CALayer()
     let maskLayer = CALayer()
@@ -103,6 +105,7 @@ final class SpringboardIOSFolderPanel: SpringboardOpenFolder {
         pageIndex: Int = 0,
         isNew: Bool = false,
         reducesMotion: Bool = SpringboardPreferences.reducesMotion,
+        glassComponents: SpringboardGlassLayer.Components = .system,
         itemLayerWasFilled: @escaping (SpringboardItemLayer) -> Void
     ) {
         self.folder = folder
@@ -119,16 +122,17 @@ final class SpringboardIOSFolderPanel: SpringboardOpenFolder {
             pageStride: folderMetrics.panelFrame.width,
             pageFrame: { folderMetrics.pageFrame(at: $0) }
         )
-        backgroundLayer = Self.makeBackgroundLayer()
+        backgroundLayer = Self.makeBackgroundLayer(components: glassComponents)
 
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         folderLayer.frame = metrics.springboardFrame
         folderLayer.masksToBounds = false
-        // Each layer fades on its own: a group would be drawn off screen, where the frosting has nothing
+        // Each layer fades on its own: a group would be drawn off screen, where the glass has nothing
         // behind it to blur.
         folderLayer.allowsGroupOpacity = false
         maskContainerLayer.frame = folderLayer.bounds
+        backgroundLayer.frame = folderLayer.bounds
         maskContainerLayer.mask = maskLayer
         maskLayer.backgroundColor = CGColor(gray: 1, alpha: 1)
         maskLayer.cornerCurve = .continuous
@@ -154,13 +158,13 @@ final class SpringboardIOSFolderPanel: SpringboardOpenFolder {
         showPages(itemLayerWasFilled: itemLayerWasFilled, pageIndex: pageIndex)
     }
 
-    /// macOS 15's blur behind the panel, clipped to its corners: what the glass falls back to.
-    private static func makeBackgroundLayer() -> CALayer {
-        let backgroundLayer = QuartzCorePrivate.makeBackdropLayer()
-        backgroundLayer.filters = QuartzCorePrivate.blurAndSaturationFilters()
-        backgroundLayer.masksToBounds = true
-        backgroundLayer.cornerCurve = .continuous
-        return backgroundLayer
+    /// The backdrop group of the panel's glass, apart from the springboard's.
+    static let glassGroupName = "\(SpringboardGlassLayer.springboardGroupName).folder"
+
+    /// The panel's glass, in the system's appearance; macOS 15's blur with the same corners where it cannot
+    /// be built.
+    private static func makeBackgroundLayer(components: SpringboardGlassLayer.Components) -> SpringboardGlassLayer {
+        SpringboardGlassLayer(appearance: .system, groupName: glassGroupName, components: components)
     }
 
     private func showPages(itemLayerWasFilled: @escaping (SpringboardItemLayer) -> Void, pageIndex: Int) {
@@ -474,7 +478,7 @@ final class SpringboardIOSFolderPanel: SpringboardOpenFolder {
     }
 
     /// SpringBoard's folder spring on `keyPath`, lasting until it settles.
-    static func springAnimation(keyPath: String) -> CASpringAnimation {
+    nonisolated static func springAnimation(keyPath: String) -> CASpringAnimation {
         let animation = CASpringAnimation(keyPath: keyPath)
         animation.mass = springMass
         animation.stiffness = springStiffness
@@ -485,26 +489,31 @@ final class SpringboardIOSFolderPanel: SpringboardOpenFolder {
         return animation
     }
 
-    /// Puts the panel's shape — the frosting and the mask that clips the pages — at `frame`, rounded by
-    /// `cornerRadius`, at once.
+    /// Puts the panel's shape — the glass and the mask that clips the pages — at `frame`, rounded by
+    /// `cornerRadius`, at once. The caller's transaction disables actions.
     private func setShape(frame: CGRect, cornerRadius: CGFloat) {
-        for shapeLayer in [maskLayer, backgroundLayer] {
-            shapeLayer.frame = frame
-            shapeLayer.cornerRadius = cornerRadius
-        }
+        maskLayer.frame = frame
+        maskLayer.cornerRadius = cornerRadius
+        backgroundLayer.shapeFrame = frame
+        backgroundLayer.shapeCornerRadius = cornerRadius
     }
 
-    /// Springs the panel's shape to `end`, from `start` or, when nil, from wherever it shows now.
+    /// Springs the panel's shape to `end`, from `start` or, when nil, from wherever it shows now: the mask
+    /// by its frame and corners, the glass by everything of it that follows the shape.
     private func animateShape(from start: (frame: CGRect, cornerRadius: CGFloat)?, to end: (frame: CGRect, cornerRadius: CGFloat)) {
-        for shapeLayer in [maskLayer, backgroundLayer] {
-            let startCornerRadius = start?.cornerRadius ?? Self.shown(shapeLayer).cornerRadius
-            Self.springFrame(of: shapeLayer, from: start?.frame, to: end.frame)
-            shapeLayer.cornerRadius = end.cornerRadius
-            let cornerRadius = Self.springAnimation(keyPath: "cornerRadius")
-            cornerRadius.fromValue = startCornerRadius
-            cornerRadius.toValue = end.cornerRadius
-            shapeLayer.add(cornerRadius, forKey: Self.cornerRadiusAnimationKey)
-        }
+        let startCornerRadius = start?.cornerRadius ?? Self.shown(maskLayer).cornerRadius
+        Self.springFrame(of: maskLayer, from: start?.frame, to: end.frame)
+        maskLayer.cornerRadius = end.cornerRadius
+        let cornerRadius = Self.springAnimation(keyPath: "cornerRadius")
+        cornerRadius.fromValue = startCornerRadius
+        cornerRadius.toValue = end.cornerRadius
+        maskLayer.add(cornerRadius, forKey: Self.cornerRadiusAnimationKey)
+
+        backgroundLayer.animateShape(
+            from: start.map { SpringboardGlassLayer.Shape(frame: $0.frame, cornerRadius: $0.cornerRadius) },
+            to: SpringboardGlassLayer.Shape(frame: end.frame, cornerRadius: end.cornerRadius),
+            animation: Self.springAnimation(keyPath:)
+        )
     }
 
     /// Springs `layer` to `endFrame` by its position and bounds — each axis on its own — from `startFrame`

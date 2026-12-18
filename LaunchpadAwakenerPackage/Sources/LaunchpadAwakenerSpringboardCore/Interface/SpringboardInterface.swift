@@ -505,12 +505,14 @@ final class SpringboardInterface {
 
     func putIcons(in itemLayer: SpringboardItemLayer) {
         guard let item = itemLayer.item else { return }
+        // Before the thumbnails: the style decides the folder's plate and grid.
+        itemLayer.folderStyle = style
         switch item {
         case .application(let application):
             itemLayer.setApplicationIcon(icon(for: application, side: metrics.iconSide), compositingFilterName: iconProvider.glassCompositingFilterName)
             putClockSecondHand(in: itemLayer, for: application)
         case .folder(let folder):
-            let thumbnailSide = SpringboardItemLayer.thumbnailSide(forIconSide: metrics.iconSide)
+            let thumbnailSide = SpringboardItemLayer.thumbnailSide(forIconSide: metrics.iconSide, style: style)
             itemLayer.setFolderThumbnails((folder.pages.first?.applications ?? []).map { icon(for: $0, side: thumbnailSide) })
         }
         putBadge(in: itemLayer)

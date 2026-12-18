@@ -362,7 +362,7 @@ struct SpringboardGlassLayerTests {
 
 /// Coloured stripes for glass to bend and blur, drawn off screen by Core Animation one point to a pixel.
 @MainActor
-private final class GlassCanvas {
+final class GlassCanvas {
     nonisolated static let width = 400
     nonisolated static let height = 300
 
@@ -463,7 +463,7 @@ private final class GlassCanvas {
 }
 
 /// A rendered canvas. Its rows run the way the root layer's y does, up from the bottom.
-private struct GlassPixels {
+struct GlassPixels {
     /// Blue, green, red, alpha for each pixel.
     let bytes: [UInt8]
 

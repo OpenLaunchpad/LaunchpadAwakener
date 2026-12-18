@@ -322,11 +322,11 @@ iOS 风格下文件夹的开合、面板、标题、翻页与关着的图标都�
    - 行为：`growsPanelFromFolderIconPlateOnEachAxis`；`growsFirstPageIconsFromMiniGridCells`；`usesSpringBoardFolderSpring`；`blursAndTintsSpringboardWithoutScalingIt`；`fadesLabelsAfterDelay`；`reversesOpeningWhenClosedMidway`；`showsOpenWithoutAnimationOnRestore`；`onlyFadesWhenReduceMotionIsOn`；`keepsLaunchpad15PanelInDefaultStyle`
    - 验收：单元测试退出码 0；测试 MacBook 上录下开合，与模拟器的录屏（`/tmp/claude/folder-reference/`）逐帧对照：打开约 0.3 秒、模糊约 0.1 秒到位，合上约 0.15 秒；要你看：两段录屏
    - 证据：`--filter SpringboardIOSFolderAnimationTests` 11 个测试与 15 的两组文件夹动画测试退出码 0，全量 `swift test` 退出码 0，两个 scheme 构建退出码 0；MacBook 注入版录屏逐帧：打开约 0.3 秒、模糊约 0.07–0.1 秒到位、标题约 0.1 秒起淡入，合上约 0.13 秒、模糊同时退去，与模拟器录屏一致；要你看：两段录屏（面板底在第 4 步换成玻璃前几乎看不出）
-4. **玻璃面板与关着的文件夹底板** —— `SpringboardIOSFolderPanel`（玻璃）、`SpringboardItemLayer`、`SpringboardIOSFolderAnimationTests`
+4. **玻璃面板与关着的文件夹底板**（已完成） —— `SpringboardIOSFolderPanel`（玻璃）、`SpringboardItemLayer`、`SpringboardIOSFolderAnimationTests`
    - 依赖：步骤 3，以及提案《iOS 风格开关、液态玻璃、搜索胶囊与飞入动画》第 3 步
    - 行为：`animatesGlassShapeWithPanelSpring`；`drawsFolderIconPlateAsGlass`；`fallsBackToBlurWhenGlassUnavailable`；`keepsPlateGlassUnderJiggleAndDrag`
    - 验收：离屏渲染单元测试退出码 0；要你看：测试 MacBook 与 26 虚拟机上面板与底板的样子
-   - 证据：
+   - 证据：`SpringboardIOSFolderAnimationTests` 等 32 个测试与全量 `swift test` 退出码 0，两个 scheme 构建退出码 0；离屏一页 35 个文件夹：35 块玻璃，整屏重画每帧 0.32 ms（15 为 0.16 ms）；MacBook 注入版截图：底板是玻璃、小格居中，面板是玻璃、背后主页模糊压暗，WindowServer 占用 4.9%（15 为 4.8%）；要你看：26 虚拟机上的样子（并入 C1）
 5. **拖进拖出、悬停打开与新建文件夹** —— `SpringboardInterface+Dragging`、`SpringboardInterface+FolderMaking`、`SpringboardIOSFolderDraggingTests`
    - 依赖：步骤 2、3
    - 行为：`closesFolderWhenDragLeavesIOSPanel`；`carriesDraggedItemToEndOfCurrentDisplayPage`；`writesDropEditAtMappedStoredPosition`；`opensNewFolderWithIOSAnimation`；`springLoadsFolderWithIOSAnimation`；`closesFolderOnClickOverBlurredMainPageIcon`（iOS 风格下主页看得见，点面板外的任何地方都合上，不沿用 15 打开期间点主页图标不合上的规则）
@@ -372,3 +372,6 @@ C1. **检查点：iOS 式文件夹在两版、两个系统上都对** —— 依
 | 2026-12-18 | 背后的「white 0.157 α 0.25」是暗色 | UIKit 的 white 0.157 是深灰；模拟器录屏里背景变暗 |
 | 2026-12-18 | iOS 风格下点面板外的主页图标也合上文件夹，加进第 5 步 | iOS 的主页在背后看得见，点外面就该合上 |
 | 2026-12-18 | 减少动态效果时只淡入淡出，时长 0.25 秒 | 实现者定 |
+| 2026-12-18 | 第 4 步：面板的玻璃用单独的背板组，底板共用主页的组；自搭玻璃加 `animateShape(from:to:animation:)` 让弹簧驱动形状 | 同组背板共用采样的效果没实测，分开更稳；事务给不了弹簧曲线 |
+| 2026-12-18 | 关着的文件夹按 152 点参考底板排 `ECImageGridLayer` 再整体缩放到底板 | Dock 的网格只收整数间距，直接按小格尺寸排会被截断 |
+| 2026-12-18 | 玻璃底板按下变暗用盖一层灰 0.4 乘法混合的图层，不给底板加滤镜 | 离屏实测更接近 15 压暗背景的效果 |

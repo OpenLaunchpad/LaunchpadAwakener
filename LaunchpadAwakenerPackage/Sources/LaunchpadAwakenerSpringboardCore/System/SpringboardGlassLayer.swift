@@ -19,7 +19,8 @@ import QuartzCore
 ///   `sourceSublayerDefinesBounds`, which would size it from the shape, is not on 26.
 /// - Changes to `shapeFrame` and `shapeCornerRadius` move the backdrop, the field and the element
 ///   together, animated by the current transaction as any layer's are; disable actions to set them at
-///   once.
+///   once. For an animation a transaction cannot give, such as a spring, ``animateShape(from:to:animation:)``
+///   adds one made by the caller to everything that follows the shape.
 /// - No highlight: the system shows its only while the window is key, and the springboard's never is.
 /// - When this system cannot build the glass — a class or the filter missing, or a macOS before 26 —
 ///   it shows macOS 15's blur with the same corners instead, and says so in the log once.
@@ -206,6 +207,78 @@ package final class SpringboardGlassLayer: CALayer {
     }
 
     // MARK: - Shape
+
+    /// A shape of the glass: where it is, in this layer, and how round its corners are.
+    package struct Shape: Equatable, Sendable {
+        package var frame: CGRect
+        package var cornerRadius: CGFloat
+
+        package init(frame: CGRect, cornerRadius: CGFloat) {
+            self.frame = frame
+            self.cornerRadius = cornerRadius
+        }
+    }
+
+    /// The key an animation of `keyPath` made by ``animateShape(from:to:animation:)`` goes under, on whichever of
+    /// the glass's layers has that key path.
+    package static func shapeAnimationKey(for keyPath: String) -> String {
+        "SpringboardGlassLayer.\(keyPath)"
+    }
+
+    /// Moves the shape to `end` by animations that `makeAnimation` makes — a spring, say, which a transaction
+    /// cannot give — one for each key path of the glass's layers that follows the shape: the positions and
+    /// bounds of the backdrop, the field and the element, the element's corners, and the filter's inputs
+    /// that depend on the shape's size. They start from `start`, or from what shows now when it is nil, so
+    /// a shape turned back halfway leaves from where it is. The model takes `end` at once. The fallback's
+    /// blur moves the same way, by its position, bounds and corners.
+    package func animateShape(from start: Shape?, to end: Shape, animation makeAnimation: (_ keyPath: String) -> CABasicAnimation) {
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        if let start {
+            shapeFrame = start.frame
+            shapeCornerRadius = start.cornerRadius
+        }
+        let startValues = animatedKeyPaths.map { property in
+            start == nil ? Self.shownValue(of: property.layer, at: property.keyPath) : property.layer.value(forKeyPath: property.keyPath)
+        }
+        shapeFrame = end.frame
+        shapeCornerRadius = end.cornerRadius
+        CATransaction.commit()
+
+        for (property, startValue) in zip(animatedKeyPaths, startValues) {
+            let animation = makeAnimation(property.keyPath)
+            animation.fromValue = startValue
+            animation.toValue = property.layer.value(forKeyPath: property.keyPath)
+            property.layer.add(animation, forKey: Self.shapeAnimationKey(for: property.keyPath))
+        }
+    }
+
+    /// What follows the shape, layer by layer: what ``animateShape(from:to:animation:)`` animates.
+    private var animatedKeyPaths: [(layer: CALayer, keyPath: String)] {
+        guard let glassParts else {
+            return ["position", "bounds", "cornerRadius"].map { (backdropLayer, $0) }
+        }
+        let geometry: [(layer: CALayer, keyPath: String)] = [
+            (glassParts.backdropLayer, "position"), (glassParts.backdropLayer, "bounds"),
+            (glassParts.signedDistanceFieldLayer, "position"), (glassParts.signedDistanceFieldLayer, "bounds"),
+            (glassParts.elementLayer, "position"), (glassParts.elementLayer, "bounds"), (glassParts.elementLayer, "cornerRadius"),
+        ]
+        // The inputs that change with the shape's size are numbers; the filter has those it takes.
+        let filterInputNames = Set((glassParts.backdropLayer.filters?.first as? CAFilter)?.inputKeys ?? [])
+        let numberInputNames = (parameters?.filterInputs ?? [:])
+            .compactMap { inputName, input -> String? in
+                guard case .number = input, filterInputNames.contains(inputName) else { return nil }
+                return inputName
+            }
+            .sorted()
+        return geometry + numberInputNames.map { (glassParts.backdropLayer, "filters.\(Self.filterName).\($0)") }
+    }
+
+    /// `keyPath` of `layer` as it shows now: from its presentation copy, or the layer itself before it has
+    /// been shown.
+    private static func shownValue(of layer: CALayer, at keyPath: String) -> Any? {
+        (layer.presentation() ?? layer).value(forKeyPath: keyPath) ?? layer.value(forKeyPath: keyPath)
+    }
 
     private func layOutShape() {
         guard let glassParts else {
