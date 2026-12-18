@@ -222,6 +222,7 @@ final class SpringboardInterface {
         mainPages = SpringboardPagedGrids(
             metrics: metrics,
             scale: scale,
+            folderStyle: style,
             pageStride: metrics.springboardFrame.width,
             pageFrame: { metrics.pageFrame(at: $0) }
         )
@@ -284,20 +285,17 @@ final class SpringboardInterface {
         }
         return SpringboardPosition(
             mainPageIndex: mainPageIndex,
-            openFolder: SpringboardPosition.OpenFolder(identifier: folderPanel.folder.identifier, pageIndex: folderPanel.pages.currentPageIndex)
+            openFolder: SpringboardPosition.OpenFolder(identifier: folderPanel.folder.identifier, pageIndex: folderPanel.pages.currentPageIndex, pageStyle: style)
         )
     }
 
     /// Shows the page `position` names and opens its folder over it, all without animation, so that the
     /// entrance plays on whichever is in front.
     private func restore(_ position: SpringboardPosition) {
-        let resolution = position.resolved(in: layout)
+        let resolution = position.resolved(in: layout, style: style)
         showMainPages(pageIndex: resolution.mainPageIndex)
         guard let folder = resolution.folder, let folderItemLayer = folderItemLayer(of: folder) else { return }
-        // The resolution clamps the page to the stored pages; an iOS-style panel shows display pages of
-        // nine, as many or more, and clamps to those itself.
-        let folderPageIndex = style == .ios ? position.openFolder?.pageIndex ?? 0 : resolution.folderPageIndex
-        let restoredFolderPanel = makeFolderPanel(for: folder, pageIndex: folderPageIndex)
+        let restoredFolderPanel = makeFolderPanel(for: folder, pageIndex: resolution.folderPageIndex)
         folderPanel = restoredFolderPanel
         restoredFolderPanel.showOpen(over: folderItemLayer, springboardLayer: springboardLayer, containerLayer: containerLayer)
     }
@@ -505,7 +503,8 @@ final class SpringboardInterface {
 
     func putIcons(in itemLayer: SpringboardItemLayer) {
         guard let item = itemLayer.item else { return }
-        // Before the thumbnails: the style decides the folder's plate and grid.
+        // Before the thumbnails: the style decides the folder's plate and grid. The grid already made the
+        // item layer in this style; this covers one made elsewhere.
         itemLayer.folderStyle = style
         switch item {
         case .application(let application):
@@ -849,8 +848,10 @@ final class SpringboardInterface {
         let folderItemLayer = folderItemLayer(of: closingFolder)
         isAnimatingFolder = true
         isClosingFolder = true
-        let finish: @MainActor () -> Void = { [weak self] in
-            guard let self else { return }
+        let finish: @MainActor () -> Void = { [weak self, weak folderPanel] in
+            // Taken away at once while it closed (see ``dismissFolderImmediately()``): another folder may
+            // have opened since, and this close has nothing left to finish.
+            guard let self, let folderPanel, self.folderPanel === folderPanel else { return }
             self.folderPanel = nil
             self.isClosingFolder = false
             // The selection was the folder's; 15 left the main pages with none (`-[ECSBPager hideGroup]`).
@@ -921,18 +922,23 @@ final class SpringboardInterface {
         CATransaction.commit()
     }
 
-    /// Takes an open or opening folder away at once, for a drag cancelled while it opened.
+    /// Takes an open, opening or closing folder away at once, for a drag cancelled while it moved.
     func dismissFolderImmediately() {
         guard let folderPanel else { return }
         let dismissedFolder = folderPanel.folder
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         folderPanel.removeAtOnce(springboardLayer: springboardLayer)
-        folderItemLayer(of: dismissedFolder)?.opacity = 1
+        if let dismissedFolderItemLayer = folderItemLayer(of: dismissedFolder) {
+            // A close under way was crossfading the iOS-style panel into the icon.
+            dismissedFolderItemLayer.removeAnimation(forKey: SpringboardIOSFolderPanel.fadeAnimationKey)
+            dismissedFolderItemLayer.opacity = 1
+        }
         CATransaction.commit()
         folderPanel.pages.tearDown()
         self.folderPanel = nil
         isOpeningFolder = false
+        isClosingFolder = false
         isAnimatingFolder = false
     }
 

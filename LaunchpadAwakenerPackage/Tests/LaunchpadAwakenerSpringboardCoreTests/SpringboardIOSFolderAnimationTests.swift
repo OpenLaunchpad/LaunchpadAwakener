@@ -406,6 +406,218 @@ struct SpringboardIOSFolderAnimationTests {
         #expect(panel.pages.pageGrids.first?.itemLayers.allSatisfy { !$0.showsStatusLabel } == true)
     }
 
+    // MARK: - Taking the panel away at once
+
+    /// The position that restores ``folder`` open on its first display page.
+    private static let folderOpenPosition = SpringboardPosition(
+        mainPageIndex: 0,
+        openFolder: SpringboardPosition.OpenFolder(identifier: folder.identifier, pageIndex: 0, pageStyle: .ios)
+    )
+
+    /// An iOS-style springboard drawn by an off-screen renderer whose time stands still, with its folder
+    /// caught 80 ms into opening.
+    private static func folderCaughtOpening() throws -> (interface: SpringboardInterface, panel: SpringboardIOSFolderPanel, folderItemLayer: SpringboardItemLayer, renderer: CARenderer) {
+        let (rootLayer, renderer) = try makeCommittedRootLayer()
+        rootLayer.speed = 0
+        let interface = makeInterface(rootLayer: rootLayer)
+        commit(renderer)
+        let (panel, folderItemLayer) = try openFolder(in: interface)
+        commit(renderer)
+        rootLayer.timeOffset += 0.08
+        commit(renderer)
+        return (interface, panel, folderItemLayer, renderer)
+    }
+
+    /// Nothing of the panel is left: neither it, nor the blur and tint over the main pages, nor a fade on
+    /// the folder icon, which shows again.
+    private static func expectPanelGone(
+        _ panel: SpringboardIOSFolderPanel,
+        from interface: SpringboardInterface,
+        folderItemLayer: SpringboardItemLayer?,
+        sourceLocation: SourceLocation = #_sourceLocation
+    ) {
+        let springboardLayer = interface.springboardLayer
+        #expect(interface.folderPanel == nil, sourceLocation: sourceLocation)
+        #expect(!interface.isAnimatingFolder, sourceLocation: sourceLocation)
+        #expect(panel.folderLayer.superlayer == nil, sourceLocation: sourceLocation)
+        #expect(springboardBlurRadius(of: springboardLayer) == nil, sourceLocation: sourceLocation)
+        #expect(springboardLayer.animation(forKey: SpringboardIOSFolderPanel.blurAnimationKey) == nil, sourceLocation: sourceLocation)
+        #expect(panel.springboardTintLayer.superlayer == nil, sourceLocation: sourceLocation)
+        #expect(springboardLayer.sublayers?.contains { $0 === panel.springboardTintLayer } != true, sourceLocation: sourceLocation)
+        if let folderItemLayer {
+            #expect(folderItemLayer.opacity == 1, sourceLocation: sourceLocation)
+            #expect(folderItemLayer.animation(forKey: SpringboardIOSFolderPanel.fadeAnimationKey) == nil, sourceLocation: sourceLocation)
+        }
+        // Every icon on the main pages shows.
+        #expect(interface.mainPages.itemLayers.allSatisfy { $0.opacity == 1 }, sourceLocation: sourceLocation)
+    }
+
+    @Test("a folder closed without animation takes its panel, the blur and the tint away, and shows its icon again")
+    func closesAtOnceWithoutLeftovers() throws {
+        let interface = Self.makeInterface(position: Self.folderOpenPosition)
+        defer { interface.tearDown() }
+        let panel = try #require(interface.folderPanel as? SpringboardIOSFolderPanel)
+        let folderItemLayer = try #require(interface.folderItemLayer(of: Self.folder))
+        try #require(Self.springboardBlurRadius(of: interface.springboardLayer) == 9)
+
+        interface.closeFolder(animated: false)
+
+        Self.expectPanelGone(panel, from: interface, folderItemLayer: folderItemLayer)
+    }
+
+    @Test("a folder closed without animation while it still opens leaves nothing of the opening behind")
+    func closesAtOnceWhileOpening() throws {
+        let (interface, panel, folderItemLayer, _) = try Self.folderCaughtOpening()
+        defer { interface.tearDown() }
+        try #require(interface.isAnimatingFolder)
+
+        interface.closeFolder(animated: false)
+
+        Self.expectPanelGone(panel, from: interface, folderItemLayer: folderItemLayer)
+    }
+
+    @Test("a folder taken away while it still opens leaves nothing of the opening behind")
+    func dismissesWhileOpening() throws {
+        let (interface, panel, folderItemLayer, _) = try Self.folderCaughtOpening()
+        defer { interface.tearDown() }
+        try #require(interface.isAnimatingFolder)
+
+        interface.dismissFolderImmediately()
+
+        Self.expectPanelGone(panel, from: interface, folderItemLayer: folderItemLayer)
+    }
+
+    @Test("a folder taken away while it closes leaves no crossfade on its icon")
+    func dismissesWhileClosing() throws {
+        let (rootLayer, renderer) = try Self.makeCommittedRootLayer()
+        rootLayer.speed = 0
+        let interface = Self.makeInterface(position: Self.folderOpenPosition, rootLayer: rootLayer)
+        defer { interface.tearDown() }
+        Self.commit(renderer)
+        let panel = try #require(interface.folderPanel as? SpringboardIOSFolderPanel)
+        let folderItemLayer = try #require(interface.folderItemLayer(of: Self.folder))
+        interface.closeFolder()
+        Self.commit(renderer)
+        rootLayer.timeOffset += 0.08
+        Self.commit(renderer)
+        try #require(interface.isAnimatingFolder)
+        try #require(folderItemLayer.animation(forKey: SpringboardIOSFolderPanel.fadeAnimationKey) != nil)
+
+        interface.dismissFolderImmediately()
+
+        Self.expectPanelGone(panel, from: interface, folderItemLayer: folderItemLayer)
+    }
+
+    @Test("a close cut short by taking the folder away does not finish later over a folder opened since", arguments: [SpringboardStyle.ios, .launchpad15])
+    func dismissedCloseLeavesNextFolderAlone(style: SpringboardStyle) async throws {
+        let (rootLayer, renderer) = try Self.makeCommittedRootLayer()
+        rootLayer.speed = 0
+        let position = SpringboardPosition(
+            mainPageIndex: 0,
+            openFolder: SpringboardPosition.OpenFolder(identifier: Self.folder.identifier, pageIndex: 0, pageStyle: style)
+        )
+        let interface = Self.makeInterface(style: style, position: position, rootLayer: rootLayer)
+        defer { interface.tearDown() }
+        Self.commit(renderer)
+        let folderItemLayer = try #require(interface.folderItemLayer(of: Self.folder))
+        interface.closeFolder()
+        Self.commit(renderer)
+        rootLayer.timeOffset += 0.08
+        Self.commit(renderer)
+        interface.dismissFolderImmediately()
+
+        // The folder opens anew before the cut-short close would have ended; then time runs again.
+        interface.openFolder(Self.folder, from: folderItemLayer)
+        rootLayer.speed = 1
+        let reopenedPanel = try #require(interface.folderPanel)
+        Self.commit(renderer)
+        // Long enough for the cut-short close to have ended, and the new opening with it.
+        for _ in 0 ..< 60 {
+            Self.commit(renderer)
+            try await Task.sleep(for: .milliseconds(10))
+        }
+
+        #expect(interface.folderPanel === reopenedPanel)
+        #expect(interface.isFolderOpen)
+        #expect(reopenedPanel.folderLayer.superlayer === interface.containerLayer)
+        #expect(folderItemLayer.opacity == 0)
+        if let reopenedIOSPanel = reopenedPanel as? SpringboardIOSFolderPanel {
+            #expect(Self.springboardBlurRadius(of: interface.springboardLayer) == 9)
+            #expect(reopenedIOSPanel.springboardTintLayer.superlayer === interface.springboardLayer)
+        }
+    }
+
+    @Test("a stored layout without the open folder takes its panel, the blur and the tint away at once")
+    func removesPanelWhenFolderIsGoneFromLayout() throws {
+        let interface = Self.makeInterface(position: Self.folderOpenPosition)
+        defer { interface.tearDown() }
+        let panel = try #require(interface.folderPanel as? SpringboardIOSFolderPanel)
+        // The folder dissolved: its applications are on the page instead.
+        let layoutWithoutFolder = LaunchpadLayout(pages: [
+            LaunchpadPage(
+                identifier: LaunchpadItemIdentifier(rowIdentifier: 1),
+                items: ([100] + Array(502 ..< 514) + Array(101 ..< 104)).map { .application(Self.application(Int64($0))) }
+            ),
+        ])
+
+        interface.replaceLayout(layoutWithoutFolder)
+
+        Self.expectPanelGone(panel, from: interface, folderItemLayer: nil)
+        #expect(interface.folderItemLayer(of: Self.folder) == nil)
+    }
+
+    // MARK: - Building folder icons
+
+    /// A page of folders only.
+    private static let pageOfFolders = (0 ..< 4).map { folderIndex in
+        let rowIdentifier = Int64(600 + 20 * folderIndex)
+        return LaunchpadItem.folder(LaunchpadFolder(
+            identifier: LaunchpadItemIdentifier(rowIdentifier: rowIdentifier),
+            title: "Folder \(folderIndex)",
+            pages: [
+                LaunchpadFolderPage(
+                    identifier: LaunchpadItemIdentifier(rowIdentifier: rowIdentifier + 1),
+                    applications: (rowIdentifier + 2 ..< rowIdentifier + 6).map { application($0) }
+                ),
+            ]
+        ))
+    }
+
+    @Test("a folder icon is built once, in the showing's style: its plate and thumbnail grid are already that style's when it is filled", arguments: [SpringboardStyle.ios, .launchpad15])
+    func buildsFolderIconOnceInStyle(style: SpringboardStyle) throws {
+        let interface = Self.makeInterface(style: style)
+        defer { interface.tearDown() }
+        var thumbnailGridsByFolder: [LaunchpadItemIdentifier: [ObjectIdentifier]] = [:]
+        var platesAtFill: [CALayer] = []
+
+        interface.mainPages.showPages([Self.pageOfFolders], rowCount: Self.metrics.input.rowCount, pageIndex: 0) { [unowned interface] itemLayer in
+            guard let identifier = itemLayer.item?.identifier else { return }
+            // As the grid fills it, before its icons are put.
+            if let plateLayer = itemLayer.backdropLayer {
+                platesAtFill.append(plateLayer)
+            }
+            let gridAtFill = itemLayer.thumbnailGridLayer.map(ObjectIdentifier.init)
+            interface.putIcons(in: itemLayer)
+            let gridAfterPutting = itemLayer.thumbnailGridLayer.map(ObjectIdentifier.init)
+            thumbnailGridsByFolder[identifier, default: []] += Set([gridAtFill, gridAfterPutting].compactMap(\.self))
+        }
+
+        #expect(thumbnailGridsByFolder.count == Self.pageOfFolders.count)
+        // One thumbnail grid per folder, never thrown away and made again in the other style.
+        #expect(thumbnailGridsByFolder.values.allSatisfy { $0.count == 1 })
+        #expect(platesAtFill.count == Self.pageOfFolders.count)
+        switch style {
+        case .ios:
+            #expect(platesAtFill.allSatisfy { $0 is SpringboardGlassLayer })
+        case .launchpad15:
+            #expect(platesAtFill.allSatisfy { !($0 is SpringboardGlassLayer) && $0.backgroundColor == SpringboardItemLayer.folderBackdropColor })
+        }
+        // The plates the page shows are the ones made as it was filled.
+        let shownPlates = interface.mainPages.itemLayers.compactMap(\.backdropLayer)
+        #expect(shownPlates.count == platesAtFill.count)
+        #expect(zip(shownPlates, platesAtFill).allSatisfy { $0 === $1 })
+    }
+
     // MARK: - Glass
 
     /// A glass that cannot be built here: one of its classes is missing.
@@ -640,7 +852,7 @@ struct SpringboardIOSFolderAnimationTests {
     @Test("a springboard reopening with the folder open shows it open at once, the pages behind blurred and tinted")
     func showsOpenWithoutAnimationOnRestore() throws {
         let interface = Self.makeInterface(
-            position: SpringboardPosition(mainPageIndex: 0, openFolder: SpringboardPosition.OpenFolder(identifier: Self.folder.identifier, pageIndex: 1))
+            position: SpringboardPosition(mainPageIndex: 0, openFolder: SpringboardPosition.OpenFolder(identifier: Self.folder.identifier, pageIndex: 1, pageStyle: .ios))
         )
         defer { interface.tearDown() }
         let panel = try #require(interface.folderPanel as? SpringboardIOSFolderPanel)
@@ -660,6 +872,71 @@ struct SpringboardIOSFolderAnimationTests {
         #expect(panel.springboardTintLayer.opacity == 0.25)
         #expect(interface.springboardLayer.opacity == 1)
         #expect(CATransform3DIsIdentity(interface.springboardLayer.transform))
+    }
+
+    /// Two stored pages, of twenty and five: display pages of applications 0–8, 9–17 and 18–24, so the
+    /// second stored page starts on the third display page.
+    private static let twoPageFolder = LaunchpadFolder(
+        identifier: LaunchpadItemIdentifier(rowIdentifier: 700),
+        title: "Two pages",
+        pages: [
+            LaunchpadFolderPage(identifier: LaunchpadItemIdentifier(rowIdentifier: 701), applications: (710 ..< 730).map { application($0) }),
+            LaunchpadFolderPage(identifier: LaunchpadItemIdentifier(rowIdentifier: 702), applications: (730 ..< 735).map { application($0) }),
+        ]
+    )
+
+    private static func makeTwoPageFolderInterface(style: SpringboardStyle, position: SpringboardPosition = .firstPage) -> SpringboardInterface {
+        let layout = LaunchpadLayout(pages: [
+            LaunchpadPage(identifier: LaunchpadItemIdentifier(rowIdentifier: 1), items: [.application(application(100)), .folder(twoPageFolder)]),
+        ])
+        return SpringboardInterface(layout: layout, metrics: metrics, scale: 2, rootLayer: CALayer(), style: style, backgroundStyle: nil, position: position, applyEdit: { _ in })
+    }
+
+    /// The position of a springboard in `style` left with ``twoPageFolder`` open on its page `pageIndex`.
+    private static func positionLeft(in style: SpringboardStyle, onFolderPage pageIndex: Int) throws -> SpringboardPosition {
+        let interface = makeTwoPageFolderInterface(style: style)
+        defer { interface.tearDown() }
+        let folderItemLayer = try #require(interface.folderItemLayer(of: twoPageFolder))
+        folderItemLayer.layoutIfNeeded()
+        interface.openFolder(twoPageFolder, from: folderItemLayer)
+        let pages = try #require(interface.folderPanel?.pages)
+        pages.turn(toPageAt: pageIndex)
+        try #require(pages.currentPageIndex == pageIndex)
+        return interface.position
+    }
+
+    @Test("a folder left open on a display page reopens in macOS 15's style on the stored page holding that page's first application")
+    func restoresIOSDisplayPageInLaunchpad15Style() throws {
+        // Display page 2 starts with application 18, on the first stored page.
+        let position = try Self.positionLeft(in: .ios, onFolderPage: 2)
+
+        let interface = Self.makeTwoPageFolderInterface(style: .launchpad15, position: position)
+        defer { interface.tearDown() }
+
+        let panel = try #require(interface.folderPanel as? SpringboardFolderPanel)
+        #expect(panel.pages.currentPageIndex == 0)
+    }
+
+    @Test("a folder left open on a stored page reopens in the iOS style on the display page holding that page's first application")
+    func restoresLaunchpad15StoredPageInIOSStyle() throws {
+        // The second stored page starts with application 20, on display page 2.
+        let position = try Self.positionLeft(in: .launchpad15, onFolderPage: 1)
+
+        let interface = Self.makeTwoPageFolderInterface(style: .ios, position: position)
+        defer { interface.tearDown() }
+
+        let panel = try #require(interface.folderPanel as? SpringboardIOSFolderPanel)
+        #expect(panel.pages.currentPageIndex == 2)
+    }
+
+    @Test("a folder left open in the same style reopens on the same page", arguments: [(SpringboardStyle.ios, 2), (.launchpad15, 1)])
+    func restoresFolderPageInSameStyle(style: SpringboardStyle, pageIndex: Int) throws {
+        let position = try Self.positionLeft(in: style, onFolderPage: pageIndex)
+
+        let interface = Self.makeTwoPageFolderInterface(style: style, position: position)
+        defer { interface.tearDown() }
+
+        #expect(interface.folderPanel?.pages.currentPageIndex == pageIndex)
     }
 
     @Test("with Reduce Motion on, the panel and the blur behind it only fade, in and out")

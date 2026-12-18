@@ -107,7 +107,7 @@ iPhone 18 Pro 模拟器（iOS 27.2），打开、合上第 2 页的「Utilities�
 
 ### 改名
 
-点标题改名，与 15 相同。改名框照标题的样子：34 pt Bold、左对齐、圆角 14 的半透明底（白 0.2，与面板同宽，上下各比文字行宽 2 点）；缩小过的长标题进入改名时回到 34 pt，放不下就横向滚动，与 15 相同。托管给输入法辅助进程的配置加上字重与对齐两个字段（可选，缺省为现在的样子），辅助进程照着建框；两边同批部署，旧的辅助进程收到解不开的消息会自行退出（现有机制）。
+点标题改名，与 15 相同。改名框照标题的样子：34 pt Bold、左对齐、圆角 14 的半透明底（白 0.2，与面板同宽，上下各比文字行宽 2 点）；缩小过的长标题进入改名时回到 34 pt，放不下就横向滚动，与 15 相同。托管给输入法辅助进程的配置加上字重与对齐两个字段（可选，缺省为现在的样子），辅助进程照着建框；两个字段可选，旧的辅助进程收到新消息照样解得开、只是忽略它们（照旧的样子建框），新的辅助进程收到旧消息也一样。
 
 ### 非目标
 
@@ -130,17 +130,20 @@ iPhone 18 Pro 模拟器（iOS 27.2），打开、合上第 2 页的「Utilities�
 | `Sources/LaunchpadAwakenerSpringboardCore/Interface/SpringboardInterface.swift` | 修改 | 按样式建面板；开合、`restore`、命中测试经 `SpringboardOpenFolder` | 接入 | 3 |
 | `Sources/LaunchpadAwakenerSpringboardCore/Interface/SpringboardItemLayer.swift` | 修改 | iOS 风格下底板换成 `SpringboardGlassLayer`，小格尺寸按 iOS 换算 | 关着的文件夹图标 | 4 |
 | `Sources/LaunchpadAwakenerSpringboardCore/Interface/SpringboardInterface+Dragging.swift` | 修改 | `evaluateDrag` 用 iOS 面板的矩形；`editForDrop`、`carryDraggedItemIntoOpenFolder` 经 `SpringboardFolderDisplayPages` 换算；拖动时的空页 | 拖进拖出 | 5 |
-| `Sources/LaunchpadAwakenerSpringboardCore/Interface/SpringboardInterface+FolderMaking.swift` | 修改 | 新建文件夹后用 iOS 的开法 | 新建文件夹 | 5 |
+| `Sources/LaunchpadAwakenerSpringboardCore/Interface/SpringboardPagedGrids.swift`、`SpringboardPageGrid.swift`、`SpringboardMetrics.swift` | 修改 | 可选的列数与页码点的居中宽度，默认值不变 | 面板里是 3 列、页码点按面板居中 | 3 |
+| `Sources/LaunchpadAwakenerSpringboardCore/Interface/SpringboardControlLayers.swift`、`SpringboardTypography.swift` | 修改 | 标签层可换字体；加 Bold 34 的文件夹标题字体 | 标题 | 1、3 |
+| `Sources/LaunchpadAwakenerSpringboardCore/System/SpringboardGlassLayer.swift` | 修改 | 加 `animateShape(from:to:animation:)`，让弹簧驱动玻璃的形状 | 事务给不了弹簧曲线 | 4 |
 | `Sources/LaunchpadAwakenerSpringboardCore/Hosting/SpringboardHost.swift` · `SpringboardHostedTextFieldConfiguration` | 修改 | 加字重与对齐 | 改名框照标题的样子 | 6 |
 | `Sources/LaunchpadAwakenerShared/TextInputMessages.swift` · `TextInputFieldConfiguration` | 修改 | 加两个可选字段 | 消息格式 | 6 |
 | `Sources/LaunchpadAwakenerPayloadCore/Host/SpringboardRemoteTextField.swift` | 修改 | 把两个字段传给辅助进程 | 注入版 | 6 |
+| `Sources/LaunchpadAwakenerPayloadCore/Host/TextInputHelperClient.swift` | 修改 | 开始托管的请求带上两个新字段 | 注入版 | 6 |
 | `Sources/LaunchpadAwakenerTextInputCore/TextInputService.swift` | 修改 | 照字重与对齐建 `NSTextField` | 辅助进程 | 6 |
-| `Sources/LaunchpadAwakenerSpringboardCore/Interface/SpringboardRenaming.swift`、`SpringboardFolderPanel.swift`（`SpringboardTitleEditorLayer`） | 修改 | 本地编辑时的字体与对齐跟着配置 | 独立版 | 6 |
+| `Sources/LaunchpadAwakenerSpringboardCore/Interface/SpringboardFolderPanel.swift`（`SpringboardTitleEditorLayer`） | 修改 | 本地编辑时的字体、对齐与圆角底跟着配置 | 独立版 | 6 |
 | `Tests/LaunchpadAwakenerSpringboardCoreTests/SpringboardIOSFolderMetricsTests.swift` | 新增 | 面板尺寸公式、居中、圆角比例、标题与页码点的位置、小格换算 | 第 1 步的行为 | 1 |
 | `Tests/LaunchpadAwakenerSpringboardCoreTests/SpringboardFolderDisplayPagesTests.swift` | 新增 | 切页、换算、交界、满页、拖动时的空页 | 第 2 步的行为 | 2 |
 | `Tests/LaunchpadAwakenerSpringboardCoreTests/SpringboardIOSFolderAnimationTests.swift` | 新增 | 起止几何、弹簧参数、淡入淡出时序、中途反转、恢复、减少动态效果 | 第 3、4 步的行为 | 3、4 |
 | `Tests/LaunchpadAwakenerSpringboardCoreTests/SpringboardIOSFolderDraggingTests.swift` | 新增 | 拖出面板关闭、拖进放在当前显示页末尾、放下的编辑换算正确 | 第 5 步的行为 | 5 |
-| `Tests/LaunchpadAwakenerTextInputCoreTests/`（消息与建框的测试） | 修改 | 新字段的编解码与缺省 | 第 6 步的行为 | 6 |
+| `Tests/LaunchpadAwakenerSpringboardCoreTests/SpringboardIOSFolderRenamingTests.swift`、`Tests/LaunchpadAwakenerTextInputCoreTests/`（消息与建框的测试）、`Tests/LaunchpadAwakenerPayloadCoreTests/TextInputHelperClientTests.swift` | 新增 / 修改 | 新字段的编解码与缺省 | 第 6 步的行为 | 6 |
 | `Documentations/Internal/LaunchpadReplica.md` | 修改 | iOS 式文件夹：几何、显示分页的换算规则、开合时序 | 文档与代码同批 | 1–6 |
 | `Documentations/Glossary.md` | 修改 | 加「显示页」 | 新术语 | 2 |
 
@@ -381,3 +384,7 @@ C1. **检查点：iOS 式文件夹在两版、两个系统上都对**（已完�
 | 2026-12-18 | 悬停打开后，图标碰到面板之前不让位、不翻页，远离半个格宽才算离开 | 照 15 的规则下一次移动就会合上刚打开的文件夹 |
 | 2026-12-19 | 第 6 步由第二个实现者接着做完 | 第一个实现者用量额度用尽，停在写文档，代码改动经复查保留 |
 | 2026-12-19 | 改名的拼音验收留给用户看 | 切输入法的小工具已不在测试机上，重写的工具要先给用户看才能跑 |
+| 2026-12-19 | 改动地图按实际改动对齐；改正旧辅助进程的兼容说明 | 第 1 轮自审发现正文与实现不符 |
+| 2026-12-19 | 记住的文件夹页码带上它属于哪种风格，换风格时换算到含原页第一个 App 的那一页，换不了就开第一页 | 第 1 轮自审：iOS 记的是显示页、15 记的是库里的页 |
+| 2026-12-19 | 格子造出来时就带上文件夹样式，iOS 的底板只建一次 | 第 1 轮自审：每次建页每个文件夹先白建一次 15 的缩略图层 |
+| 2026-12-19 | 合上途中撤掉面板时摘掉图标上的淡入，被打断的合上回调不再动主页与图标（两种面板） | 第 1 轮自审补测试时查出：被打断的回调会关掉紧接着打开的文件夹，15 原来就有 |

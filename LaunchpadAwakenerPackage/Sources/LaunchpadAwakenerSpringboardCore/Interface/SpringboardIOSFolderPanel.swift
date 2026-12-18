@@ -86,6 +86,9 @@ final class SpringboardIOSFolderPanel: SpringboardOpenFolder {
     var reducesMotion: Bool
     /// Set once the panel starts to close, which may be while it is still opening.
     private(set) var isClosing = false
+    /// Set once the panel has been taken away at once; a close it cut short then leaves the springboard
+    /// and the folder icon alone, which may belong to a panel opened since.
+    private var isRemovedAtOnce = false
     let isNew: Bool
 
     var panelFrame: CGRect {
@@ -117,6 +120,7 @@ final class SpringboardIOSFolderPanel: SpringboardOpenFolder {
         pages = SpringboardPagedGrids(
             metrics: metrics,
             scale: scale,
+            folderStyle: .ios,
             columnCount: SpringboardIOSFolderMetrics.columnCount,
             pagerCenteringWidth: folderMetrics.panelFrame.width,
             pageStride: folderMetrics.panelFrame.width,
@@ -379,6 +383,10 @@ final class SpringboardIOSFolderPanel: SpringboardOpenFolder {
         let fadingLayers: [CALayer] = [titleLayer, pages.pagerControlLayer] + shownItemLayers.map(\.labelLayer)
         let finish: @MainActor () -> Void = { [weak self] in
             guard let self else { return }
+            guard !self.isRemovedAtOnce else {
+                completion()
+                return
+            }
             CATransaction.begin()
             CATransaction.setDisableActions(true)
             self.folderLayer.removeFromSuperlayer()
@@ -440,6 +448,7 @@ final class SpringboardIOSFolderPanel: SpringboardOpenFolder {
     }
 
     func removeAtOnce(springboardLayer: CALayer) {
+        isRemovedAtOnce = true
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         folderLayer.removeFromSuperlayer()

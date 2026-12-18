@@ -21,6 +21,8 @@ final class SpringboardPagedGrids {
     private let columnCount: Int?
     /// The width the page dots centre in; the springboard's when nil.
     private let pagerCenteringWidth: CGFloat?
+    /// How the folders on these pages draw their icons.
+    private let folderStyle: SpringboardStyle
 
     private(set) var pageGrids: [SpringboardPageGrid] = []
     private(set) var currentPageIndex = 0
@@ -62,6 +64,7 @@ final class SpringboardPagedGrids {
     init(
         metrics: SpringboardMetrics,
         scale: CGFloat,
+        folderStyle: SpringboardStyle,
         columnCount: Int? = nil,
         pagerCenteringWidth: CGFloat? = nil,
         pageStride: CGFloat,
@@ -69,6 +72,7 @@ final class SpringboardPagedGrids {
     ) {
         self.metrics = metrics
         self.scale = scale
+        self.folderStyle = folderStyle
         self.columnCount = columnCount
         self.pagerCenteringWidth = pagerCenteringWidth
         self.pageStride = pageStride
@@ -103,7 +107,7 @@ final class SpringboardPagedGrids {
         CATransaction.setDisableActions(true)
         pageGrids.forEach { $0.gridLayer.removeFromSuperlayer() }
         pageGrids = itemsByPage.compactMap { pageItems in
-            SpringboardPageGrid(items: pageItems, metrics: metrics, rowCount: rowCount, columnCount: columnCount, scale: scale, itemLayerWasFilled: itemLayerWasFilled)
+            SpringboardPageGrid(items: pageItems, metrics: metrics, rowCount: rowCount, columnCount: columnCount, scale: scale, folderStyle: folderStyle, itemLayerWasFilled: itemLayerWasFilled)
         }
         for (gridIndex, pageGrid) in pageGrids.enumerated() {
             scrollLayer.addSublayer(pageGrid.gridLayer)
@@ -126,6 +130,7 @@ final class SpringboardPagedGrids {
             rowCount: rowCount,
             columnCount: columnCount,
             scale: scale,
+            folderStyle: folderStyle,
             itemLayerWasFilled: itemLayerWasFilled
         ) else { return }
         CATransaction.begin()

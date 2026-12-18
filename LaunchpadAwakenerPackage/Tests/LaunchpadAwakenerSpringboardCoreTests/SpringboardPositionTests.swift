@@ -41,7 +41,7 @@ struct SpringboardPositionTests {
 
     @Test("the first showing opens on the first page with nothing open")
     func firstShowing() {
-        let resolution = SpringboardPosition.firstPage.resolved(in: Self.layout)
+        let resolution = SpringboardPosition.firstPage.resolved(in: Self.layout, style: .launchpad15)
 
         #expect(resolution.mainPageIndex == 0)
         #expect(resolution.folder == nil)
@@ -49,7 +49,7 @@ struct SpringboardPositionTests {
 
     @Test("reopens on the page it was left on")
     func pageLeftOn() {
-        let resolution = SpringboardPosition(mainPageIndex: 2).resolved(in: Self.layout)
+        let resolution = SpringboardPosition(mainPageIndex: 2).resolved(in: Self.layout, style: .launchpad15)
 
         #expect(resolution.mainPageIndex == 2)
         #expect(resolution.folder == nil)
@@ -57,16 +57,16 @@ struct SpringboardPositionTests {
 
     @Test("a page gone since gives way to the last page")
     func pageGoneSince() {
-        let resolution = SpringboardPosition(mainPageIndex: 5).resolved(in: Self.layout)
+        let resolution = SpringboardPosition(mainPageIndex: 5).resolved(in: Self.layout, style: .launchpad15)
 
         #expect(resolution.mainPageIndex == 2)
     }
 
     @Test("reopens with the folder that was open, on the folder's page it was left on")
     func folderLeftOpen() {
-        let position = SpringboardPosition(mainPageIndex: 1, openFolder: SpringboardPosition.OpenFolder(identifier: Self.folderIdentifier, pageIndex: 2))
+        let position = SpringboardPosition(mainPageIndex: 1, openFolder: SpringboardPosition.OpenFolder(identifier: Self.folderIdentifier, pageIndex: 2, pageStyle: .launchpad15))
 
-        let resolution = position.resolved(in: Self.layout)
+        let resolution = position.resolved(in: Self.layout, style: .launchpad15)
 
         #expect(resolution.mainPageIndex == 1)
         #expect(resolution.folder?.identifier == Self.folderIdentifier)
@@ -75,9 +75,9 @@ struct SpringboardPositionTests {
 
     @Test("an open folder that moved since opens over the page it sits on now")
     func folderMovedSince() {
-        let position = SpringboardPosition(mainPageIndex: 0, openFolder: SpringboardPosition.OpenFolder(identifier: Self.folderIdentifier, pageIndex: 0))
+        let position = SpringboardPosition(mainPageIndex: 0, openFolder: SpringboardPosition.OpenFolder(identifier: Self.folderIdentifier, pageIndex: 0, pageStyle: .launchpad15))
 
-        let resolution = position.resolved(in: Self.layout)
+        let resolution = position.resolved(in: Self.layout, style: .launchpad15)
 
         #expect(resolution.mainPageIndex == 1)
         #expect(resolution.folder?.identifier == Self.folderIdentifier)
@@ -85,26 +85,71 @@ struct SpringboardPositionTests {
 
     @Test("an open folder that lost pages since opens on its last page")
     func folderLostPagesSince() {
-        let position = SpringboardPosition(mainPageIndex: 1, openFolder: SpringboardPosition.OpenFolder(identifier: Self.folderIdentifier, pageIndex: 7))
+        let position = SpringboardPosition(mainPageIndex: 1, openFolder: SpringboardPosition.OpenFolder(identifier: Self.folderIdentifier, pageIndex: 7, pageStyle: .launchpad15))
 
-        let resolution = position.resolved(in: Self.layout)
+        let resolution = position.resolved(in: Self.layout, style: .launchpad15)
 
         #expect(resolution.folderPageIndex == 2)
     }
 
     @Test("an open folder gone since leaves only the page it was on")
     func folderGoneSince() {
-        let missingFolder = SpringboardPosition.OpenFolder(identifier: LaunchpadItemIdentifier(rowIdentifier: 99), pageIndex: 1)
+        let missingFolder = SpringboardPosition.OpenFolder(identifier: LaunchpadItemIdentifier(rowIdentifier: 99), pageIndex: 1, pageStyle: .launchpad15)
 
-        let resolution = SpringboardPosition(mainPageIndex: 2, openFolder: missingFolder).resolved(in: Self.layout)
+        let resolution = SpringboardPosition(mainPageIndex: 2, openFolder: missingFolder).resolved(in: Self.layout, style: .launchpad15)
 
         #expect(resolution.mainPageIndex == 2)
         #expect(resolution.folder == nil)
     }
 
+    // MARK: - Switching styles
+
+    /// A folder of two stored pages, twenty applications and five: display pages of applications 0–8,
+    /// 9–17 and 18–24, so the second stored page starts on the third display page.
+    private static let twoPageFolderIdentifier = LaunchpadItemIdentifier(rowIdentifier: 70)
+
+    private static let twoPageFolderLayout = LaunchpadLayout(pages: [
+        LaunchpadPage(identifier: LaunchpadItemIdentifier(rowIdentifier: 1), items: [
+            .folder(LaunchpadFolder(
+                identifier: twoPageFolderIdentifier,
+                title: "Two pages",
+                pages: [
+                    LaunchpadFolderPage(identifier: LaunchpadItemIdentifier(rowIdentifier: 71), applications: (700 ..< 720).map { application($0) }),
+                    LaunchpadFolderPage(identifier: LaunchpadItemIdentifier(rowIdentifier: 72), applications: (720 ..< 725).map { application($0) }),
+                ]
+            )),
+        ]),
+    ])
+
+    private static func folderPageIndex(leftOn pageIndex: Int, in pageStyle: SpringboardStyle, reopenedIn style: SpringboardStyle) -> Int {
+        let position = SpringboardPosition(openFolder: SpringboardPosition.OpenFolder(identifier: twoPageFolderIdentifier, pageIndex: pageIndex, pageStyle: pageStyle))
+        return position.resolved(in: twoPageFolderLayout, style: style).folderPageIndex
+    }
+
+    @Test("a stored page reopens in the iOS style on the display page holding its first application")
+    func storedPageInIOSStyle() {
+        #expect(Self.folderPageIndex(leftOn: 0, in: .launchpad15, reopenedIn: .ios) == 0)
+        #expect(Self.folderPageIndex(leftOn: 1, in: .launchpad15, reopenedIn: .ios) == 2)
+    }
+
+    @Test("a display page reopens in macOS 15's style on the stored page holding its first application")
+    func displayPageInLaunchpad15Style() {
+        #expect(Self.folderPageIndex(leftOn: 0, in: .ios, reopenedIn: .launchpad15) == 0)
+        #expect(Self.folderPageIndex(leftOn: 1, in: .ios, reopenedIn: .launchpad15) == 0)
+        #expect(Self.folderPageIndex(leftOn: 2, in: .ios, reopenedIn: .launchpad15) == 0)
+    }
+
+    @Test("a page the folder no longer has opens on the first page in the other style, the last in the same")
+    func missingPageAcrossStyles() {
+        #expect(Self.folderPageIndex(leftOn: 4, in: .launchpad15, reopenedIn: .ios) == 0)
+        #expect(Self.folderPageIndex(leftOn: 7, in: .ios, reopenedIn: .launchpad15) == 0)
+        #expect(Self.folderPageIndex(leftOn: 7, in: .ios, reopenedIn: .ios) == 2)
+        #expect(Self.folderPageIndex(leftOn: 7, in: .launchpad15, reopenedIn: .launchpad15) == 1)
+    }
+
     @Test("an empty layout opens on the first page")
     func emptyLayout() {
-        let resolution = SpringboardPosition(mainPageIndex: 3).resolved(in: .empty)
+        let resolution = SpringboardPosition(mainPageIndex: 3).resolved(in: .empty, style: .launchpad15)
 
         #expect(resolution.mainPageIndex == 0)
         #expect(resolution.folder == nil)

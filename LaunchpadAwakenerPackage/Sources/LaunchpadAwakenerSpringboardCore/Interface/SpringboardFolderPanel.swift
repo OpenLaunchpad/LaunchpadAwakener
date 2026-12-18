@@ -34,6 +34,9 @@ final class SpringboardFolderPanel: SpringboardOpenFolder {
     private let scale: CGFloat
     /// Set once the panel starts to close, which may be while it is still opening.
     private(set) var isClosing = false
+    /// Set once the panel has been taken away at once; a close it cut short then leaves the folder icon
+    /// alone, which may be under a panel opened since.
+    private var isRemovedAtOnce = false
     /// Whether the folder was made moments before — opened by holding over an application, or by itself
     /// after a quick drop — as 15's `-[ECSBGroup isNewGroup]` was. A drag leaving such a folder one
     /// application dissolves it; any other folder stays until empty.
@@ -58,6 +61,7 @@ final class SpringboardFolderPanel: SpringboardOpenFolder {
         pages = SpringboardPagedGrids(
             metrics: metrics,
             scale: scale,
+            folderStyle: .launchpad15,
             pageStride: folderMetrics.folderFrame.width,
             pageFrame: { folderMetrics.pageFrame(at: $0) }
         )
@@ -323,6 +327,11 @@ final class SpringboardFolderPanel: SpringboardOpenFolder {
         CATransaction.setAnimationDuration(Self.animationDuration)
         CATransaction.setCompletionBlock {
             MainActor.assumeIsolated {
+                // Taken away at once meanwhile: the folder icon may be under a panel opened since.
+                guard !self.isRemovedAtOnce else {
+                    completion()
+                    return
+                }
                 CATransaction.begin()
                 CATransaction.setDisableActions(true)
                 self.folderLayer.removeFromSuperlayer()
@@ -364,6 +373,7 @@ final class SpringboardFolderPanel: SpringboardOpenFolder {
 
     /// Takes the panel away at once and brings the main pages back to full size and opacity.
     func removeAtOnce(springboardLayer: CALayer) {
+        isRemovedAtOnce = true
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         folderLayer.removeFromSuperlayer()

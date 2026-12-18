@@ -237,7 +237,7 @@ struct SpringboardFlyInTests {
     func fliesMainPageInBehindRestoredFolder() throws {
         let (rootLayer, renderer) = try Self.makeCommittedRootLayer()
         let interface = Self.makeInterface(
-            position: SpringboardPosition(mainPageIndex: 1, openFolder: SpringboardPosition.OpenFolder(identifier: Self.folder.identifier, pageIndex: 0)),
+            position: SpringboardPosition(mainPageIndex: 1, openFolder: SpringboardPosition.OpenFolder(identifier: Self.folder.identifier, pageIndex: 0, pageStyle: .ios)),
             rootLayer: rootLayer
         )
         defer { interface.tearDown() }
