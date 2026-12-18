@@ -256,11 +256,15 @@ package struct SpringboardIOSFolderMetrics: Sendable, Equatable {
 }
 
 package struct SpringboardFolderDisplayPages: Sendable, Equatable {
-    package static let itemsPerDisplayPage = 9
-    package init(folder: LaunchpadFolder, addsEmptyPageWhenFull: Bool)
-    package var pages: [[LaunchpadApplication]] { get }
-    /// Where a drop at `slot` of display page `displayPageIndex` goes in the stored folder.
-    package func storedPosition(forDisplayPage displayPageIndex: Int, slot: Int) -> (pageIdentifier: Int64, index: Int)
+    package static let itemsPerDisplayPage = SpringboardIOSFolderMetrics.itemsPerPage   // 9
+    /// `leavingOut` is the application being dragged: the existing edits detach it before inserting.
+    package init(folder: LaunchpadFolder, leavingOut: LaunchpadItemIdentifier? = nil, addsEmptyPageWhenFull: Bool)
+    package var applications: [LaunchpadApplication] { get }      // stored pages flattened in order
+    package var pages: [[LaunchpadApplication]] { get }            // at least one, `[[]]` when empty
+    /// Where a drop at `slot` of display page `displayPageIndex` goes in the stored folder; nil when the folder has no stored page.
+    package func storedPosition(forDisplayPage displayPageIndex: Int, slot: Int, storedItemsPerPage: Int)
+        -> (pageIdentifier: LaunchpadItemIdentifier, index: Int)?
+    package func displayPosition(forStoredPage pageIdentifier: LaunchpadItemIdentifier, index: Int) -> (page: Int, slot: Int)?
 }
 
 @MainActor
@@ -300,11 +304,11 @@ iOS 风格下文件夹的开合、面板、标题、翻页与关着的图标都�
    - 行为：`sizesPanelFromMainGridCells`；`centersPanelInSpringboard`；`scalesCornerRadiusWithPanelWidth`；`placesTitleLeftAlignedAbovePanel`；`placesPageDotsInBottomBand`；`scalesThumbnailCellsFromIconSide`
    - 验收：`queued-build swift test --filter SpringboardIOSFolderMetricsTests` → 退出码 0（只有单元测试）
    - 证据：`queued-build swift test --filter SpringboardIOSFolderMetricsTests` 退出码 0，8 个测试通过（先红：类型不存在）；全量 `swift test` 退出码 0
-2. **显示时分页与编辑换算** —— `SpringboardFolderDisplayPages`、`SpringboardFolderDisplayPagesTests`、术语表
+2. **显示时分页与编辑换算**（已完成） —— `SpringboardFolderDisplayPages`、`SpringboardFolderDisplayPagesTests`、术语表
    - 依赖：无
    - 行为：`flattensStoredPagesInOrder`；`splitsIntoPagesOfNine`；`mapsDisplaySlotToStoredPosition`；`putsBoundaryDropAtEndOfEarlierPage`；`putsBoundaryDropOnLaterPageWhenEarlierIsFull`；`addsEmptyDisplayPageWhileDraggingIntoFullFolder`
    - 验收：单元测试退出码 0（只有单元测试）
-   - 证据：
+   - 证据：`--filter SpringboardFolderDisplayPagesTests` 退出码 0，12 个测试通过（先红：类型不存在），其中 `storesDropWhereItWasShown` 把换算结果经 `LaunchpadStore.moveItem` 写进库再读回核对；全量 `swift test` 退出码 0
 3. **iOS 面板的开与合** —— `SpringboardOpenFolder`、`SpringboardFolderPanel`（遵循）、`SpringboardIOSFolderPanel`、`SpringboardInterface`、`SpringboardIOSFolderAnimationTests`
    - 依赖：步骤 1、2
    - 行为：`growsPanelFromFolderIconPlateOnEachAxis`；`growsFirstPageIconsFromMiniGridCells`；`usesSpringBoardFolderSpring`；`blursAndTintsSpringboardWithoutScalingIt`；`fadesLabelsAfterDelay`；`reversesOpeningWhenClosedMidway`；`showsOpenWithoutAnimationOnRestore`；`onlyFadesWhenReduceMotionIsOn`；`keepsLaunchpad15PanelInDefaultStyle`
@@ -354,3 +358,4 @@ C1. **检查点：iOS 式文件夹在两版、两个系统上都对** —— 依
 | 2026-12-18 | 第 1 步：面板按主网格的页水平居中、在扣掉刘海的主页区域里竖直居中；坐标用 springboard 图层的（原点左下）；标题左右各内缩 15 | 实现者定，Dock 在侧边时面板仍对着页 |
 | 2026-12-18 | 关着的文件夹的小格按底板边长换算，不按图标边长 | Mac 的底板（104 的图标配 84 的底板）比图标小，iOS 的比例是对着整块底板量的 |
 | 2026-12-18 | 主网格只设 2 行或 2 列时面板会超出屏幕，记进后续项 | 非默认设置 |
+| 2026-12-18 | 第 2 步：页标识用 `LaunchpadItemIdentifier`；`storedPosition` 返回可选值并多收库里每页容量；`init` 多收被拖的 App，换算时把它排除，它摘走后空了的库里的页保留 | 现有编辑收的是这个类型、先摘下被拖的 App 再插入；「前一页已满」要按库里的容量判断 |

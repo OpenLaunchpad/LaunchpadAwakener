@@ -223,6 +223,15 @@ payload 注入 macOS 26.0 到 27.2 的 Dock，接管所有「打开 Apps」的�
 
 主网格行数设成 2、或列数设成 2 时，三格高或三格宽的面板会超出 springboard，这种设置下没有另作处理。
 
+**iOS 风格的文件夹：显示页与库里的页。** 布局库里文件夹的页仍和主网格的一页一样大（`appending(_:itemsPerPage:)`、`tidyUp(itemsPerPage:)` 都按主网格的容量），iOS 风格的面板每页只放 9 个，所以面板显示的是[显示页](../Glossary.md#display-page显示页)：`SpringboardFolderDisplayPages`（`SpringboardCore/Interface/`，纯计算）把库里各页的 App 依次排成一列，每 9 个切一页。切换样式、用整理窗口编辑都不动文件夹。规则：
+
+- **切页**：至少一页，空文件夹是一张空页。传 `addsEmptyPageWhenFull: true`（拖动期间）时，最后一页正好满 9 个就在后面多一张空页，好拖到新的一页上。
+- **放下的换算**（`storedPosition(forDisplayPage:slot:storedItemsPerPage:)`）：显示的第 p 页第 k 格是这一列的第 9p + k 个；沿库里各页累加个数，落在某页中间就是那页的那个位置。正好落在两页交界时放进前一页的末尾，前一页已有 `storedItemsPerPage` 个则放进后一页的开头（后一页是空页也一样）。格号先夹到 0…8：越过一页最后一格就是最后一格，和 15 把拖进满页的图标放在最后一格相同；超过最后一个 App 的位置算在它后面。最后一页已满时仍返回它的末尾，由 `tidyUp` 溢出到新页。插进满页的中间也一样交给 `tidyUp` 把末尾挤到下一页，这一列的顺序不变。没有任何库里的页时返回 nil。
+- **拖着的 App 不算在内**：现有的编辑（`LaunchpadStore.moveItem(_:toIndex:onPage:itemsPerPage:)`）先把被拖的 App 摘下再按序号插入，所以文件夹里的拖动用 `init(folder:leavingOut:addsEmptyPageWhenFull:)` 把它排除：显示页、格号与序号都只数其他 App；它摘走后空了的库里的页仍在，照样可以放进去（摘下时不删空页，删空页是 `tidyUp` 的事）。
+- **反过来**：`displayPosition(forStoredPage:index:)` 把库里的页与序号换成显示页与格号。
+
+单元测试 `SpringboardFolderDisplayPagesTests` 除了上面每条，还把换算出的位置真的交给 `LaunchpadStore.moveItem` 写进库，读回来核对顺序与显示时一致、每页不超过容量。
+
 **捏合读原始 DockSwipe 事件，且默认不接管。** 27 的「拇指加三指捏合」由 Spotlight 进程识别，Dock 的手势系统里已经没有它，`sendLaunchAppsBrowsing` 也不在这条路上；但 WindowServer 仍把 DockSwipe 事件送到 Dock 的连接上。payload 在已有的事件 hook 里照 15 的状态机读这些事件，跟手设可见度，松手后跑 15 的 60 Hz 弹簧。Spotlight 也会响应同一组事件，所以只有 `com.apple.spotlight` 的 `trackpadAppBrowseEnabled` 为 NO 时才接管；不要用系统设置里的「更多手势」开关代替，它很可能让 HID 层不再产生捏合事件。
 
 **抖动模式抖的是图标里的一层，不是图标本身。** 15 的图标里有一层 `jitterLayer` 装着图片、标题、文件夹的方圆与缩略图，抖动只给它加两段永远循环、叠加（additive）的关键帧动画：绕中心转 ±0.0353 弧度（约 2°），以及在四个各坐标为 0 或 −1 点的位置之间游走，周期 0.25 秒，起始相位随机且是 0.05 秒的整数倍。复刻照搬这一层（`SpringboardItemLayer.jitterLayer`）：图标本身的 position 与 transform 留给排版、拖动、放大和文件夹动画用，要是把抖动加在图标上，这些隐式动画一跑就会盖掉它。两段动画都设了 Core Animation 的私有属性 `frameInterval = 0.05`，让抖动按每秒 20 下一跳一跳地走，这正是 15 那种生硬感的来源，27.2 的 QuartzCore 里它还在。抖动是「这几页」的状态（`SpringboardPagedGrids.isJiggling`），文件夹开着时归文件夹，与 15 的 `-[ECSBPager setDeleting:]` 一致；页面重建时新格子自动带上。被拖的、正被悬停的、长按中的图标用 `isHeldStill` 暂时不抖，与 15 相同。
@@ -372,6 +381,7 @@ LaunchpadAwakenerPackage/Sources/LaunchpadAwakenerSpringboardCore/
     ├── SpringboardMetrics.swift        # 15.5 的主界面几何（纯计算）
     ├── SpringboardFolderMetrics.swift  # 15.5 的文件夹几何（纯计算）
     ├── SpringboardIOSFolderMetrics.swift # iOS 风格的 3×3 文件夹面板几何（纯计算）
+    ├── SpringboardFolderDisplayPages.swift # iOS 风格文件夹的显示页：库里的页排成一列每 9 个一页，放下位置换算回库里的页与序号（纯计算）
     ├── SpringboardSearch.swift         # 15.5 的搜索规则（纯计算）
     ├── SpringboardPaging.swift         # 15.5 的翻页、方向键与拖动命中规则（纯计算）
     ├── SpringboardPinch.swift          # 15.5 的捏合映射与弹簧（纯计算）
