@@ -30,14 +30,27 @@ struct SystemPrivateInterfaceTests {
         #expect(image.width == image.height)
     }
 
-    /// CalendarUIKit's category on `ISIcon`, there once CalendarUIKit is loaded, as the springboard loads it the
-    /// first time it draws the Calendar's icon. Making the icon draws nothing; ``LiveIconRendererTests`` looks at
-    /// what it draws.
-    @Test func makesACalendarIconForADate() throws {
-        try #require(dlopen("/System/Library/PrivateFrameworks/CalendarUIKit.framework/CalendarUIKit", RTLD_NOW) != nil)
-        let icon = try #require(ISIcon(date: Date(timeIntervalSinceReferenceDate: 34_000_000), calendar: Calendar(identifier: .gregorian), format: 0))
+    /// What the Calendar's icon is composed with, without CalendarUIKit: the canvas IconServices gives a
+    /// descriptor, a system colour for any appearance, the group setters CalendarUIKit uses, and the feature flag
+    /// that picks the look of 27. ``CalendarIconCompositionTests`` looks at what is drawn.
+    @Test func composesTheCalendarsLayers() throws {
+        let specification = try #require(IFIconSpecification.defaultIconSpecification()?.imageSpecification(forSize: CGSize(width: 64, height: 64), scale: 2))
+        #expect(specification.size.width > 0)
+        #expect(specification.size.width == specification.size.height)
+        #expect(specification.scale >= 1)
+        #expect(IFColor(systemColor: 13) != nil)
 
-        #expect(NSStringFromClass(type(of: icon)) == "CUIKIcon")
+        let group = ISIconLayerGroup()
+        group.setTranslucency(0.3)
+        group.setTranslucency(0.5, forAppearance: 1)
+        group.setShadow(0.3, forAppearance: 0)
+        group.setShadowStyle(0, forAppearance: 2)
+        if ISIconLayerGroup.instancesRespond(to: NSSelectorFromString("specularPlacement")) {
+            group.setSpecularPlacement(1)
+        }
+        // A flag every macOS since 26 declares, and one no system declares.
+        _ = _os_feature_enabled_impl("SwiftUI", "Calistoga")
+        #expect(!_os_feature_enabled_impl("LaunchpadAwakener", "NoSuchFeature"))
     }
 
     /// CoreUI's asset catalog reader, which the Clock's hands come out of: the Clock's Dock tile plug-in keeps

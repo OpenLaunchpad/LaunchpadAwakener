@@ -94,9 +94,9 @@ Launchpad 的另一种样式，与默认的「15 的样子」相对：图标打�
 
 ### Live icon（实时图标）
 
-图标随时间变的 App：日历显示今天的星期与日期，时钟显示当前时刻。15 的 Launchpad 靠各 App 的 Dock 图标插件画；复刻不加载插件，两版都在本进程用 IconServices 画（`LiveIconRenderer`；日历要的 CalendarUIKit 第一次画时才加载），所以跟着图标样式变。`SpringboardIconProvider` 按「显示的内容」（日历是哪一天，时钟是几点几分）缓存它们，界面显示期间由 `SpringboardLiveIcons` 在每个整分、换天、改时间、时区或语言变化时让它们重放，图标外观一变就按新样式全部重放，收起时停掉。15 样式下时钟按插件的偏好画秒针、每秒重画；iOS 风格的秒针是叠在图上的一层，连续扫动。画不出时显示 App 自己的静态图标。
+图标随时间变的 App：日历显示今天的星期与日期，时钟显示当前时刻。15 的 Launchpad 靠各 App 的 Dock 图标插件画；复刻不加载插件，两版都在本进程用 IconServices 拼（`LiveIconRenderer`；日历照 CalendarUIKit 的做法自己画星期与日期，不加载 CalendarUIKit），所以跟着图标样式变。`SpringboardIconProvider` 按「显示的内容」（日历是哪一天，时钟是几点几分）缓存它们，界面显示期间由 `SpringboardLiveIcons` 在每个整分、换天、改时间、时区或语言变化时让它们重放，图标外观一变就按新样式全部重放，收起时停掉。15 样式下时钟按插件的偏好画秒针、每秒重画；iOS 风格的秒针是叠在图上的一层，连续扫动。画不出时显示 App 自己的静态图标。
 
-- **主要出现在**：`LaunchpadAwakenerSpringboardCore/System/LiveIconRenderer.swift`、`LaunchpadAwakenerSpringboardCore/Interface/SpringboardLiveIcons.swift`、`LaunchpadAwakenerSpringboardCore/Interface/SpringboardClockSecondHandLayer.swift`、[实现说明](Internal/LaunchpadReplica.md)「日历的实时图标」「时钟的实时图标」、[提案](Evolutions/draft-badges-and-live-icons.md)
+- **主要出现在**：`LaunchpadAwakenerSpringboardCore/System/LiveIconRenderer.swift`、`LaunchpadAwakenerSpringboardCore/System/CalendarIconText.swift`、`LaunchpadAwakenerSpringboardCore/Interface/SpringboardLiveIcons.swift`、`LaunchpadAwakenerSpringboardCore/Interface/SpringboardClockSecondHandLayer.swift`、[实现说明](Internal/LaunchpadReplica.md)「日历的实时图标」「时钟的实时图标」、[提案](Evolutions/draft-badges-and-live-icons.md)
 
 ### Payload channel（payload 通道）
 

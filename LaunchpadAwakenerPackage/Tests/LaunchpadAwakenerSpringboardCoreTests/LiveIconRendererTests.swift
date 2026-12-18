@@ -7,12 +7,13 @@ import QuartzCore
 import Synchronization
 import Testing
 
-/// GitHub's runners render icons, but whether CalendarUIKit draws the day there has not been seen; the tests that
-/// look at what it draws run on the development machines only.
+/// GitHub's runners render icons, but whether IconServices draws the Calendar's composed icon there has not been
+/// seen; the tests that look at what is drawn run on the development machines only.
 private let isContinuousIntegration = ProcessInfo.processInfo.environment["GITHUB_ACTIONS"] != nil
 
-/// The Calendar's live icon: CalendarUIKit draws it for a day, the icon provider caches it by the day and falls
-/// back to the static icon, and a showing asks for it again when the day changes.
+/// The Calendar's live icon: composed for a day as CalendarUIKit composes it (``CalendarIconCompositionTests``), the
+/// icon provider caches it by the day and falls back to the static icon, and a showing asks for it again when the
+/// day changes.
 @Suite("Live icons", .timeLimit(.minutes(1)))
 @MainActor
 struct LiveIconRendererTests {
@@ -131,10 +132,10 @@ struct LiveIconRendererTests {
         )
     }
 
-    // MARK: - CalendarUIKit
+    // MARK: - The Calendar
 
     @Test(
-        "CalendarUIKit draws the Calendar's icon for the day it is given, the same every time",
+        "the Calendar's icon is drawn for the day it is given, the same every time",
         .enabled(if: !isContinuousIntegration, "Not seen on GitHub's runners; see isContinuousIntegration")
     )
     func rendersCalendarForGivenDate() throws {
@@ -166,48 +167,6 @@ struct LiveIconRendererTests {
         #expect(Self.visiblyDifferentByteCount(saturdayImage, sundayImage) > 1000)
     }
 
-    @Test(
-        "CalendarUIKit is loaded the first time the Calendar's icon is drawn, once",
-        .enabled(if: !isContinuousIntegration, "Not seen on GitHub's runners; see isContinuousIntegration")
-    )
-    func loadsCalendarUIKitOnDemand() throws {
-        let descriptor = try #require(IconServicesBridge.makeDescriptor(copying: nil, pointSize: 64, scale: 2))
-        let framework = OnDemandFramework.calendarUIKit()
-        #expect(framework.loadAttemptCount == 0)
-
-        let image = LiveIconRenderer.makeCalendarImage(for: Self.noon(year: 2001, month: 2, day: 3), calendar: Self.testCalendar, descriptor: descriptor, calendarUIKit: framework)
-        _ = LiveIconRenderer.makeCalendarImage(for: Self.noon(year: 2001, month: 2, day: 4), calendar: Self.testCalendar, descriptor: descriptor, calendarUIKit: framework)
-
-        #expect(image != nil)
-        #expect(framework.loadAttemptCount == 1)
-        #expect(framework.load())
-        #expect(dlopen(framework.path, RTLD_NOLOAD) != nil)
-        #expect(ISIcon.instancesRespond(to: OnDemandFramework.calendarIconInitializer))
-    }
-
-    @Test("without CalendarUIKit there is no Calendar icon to draw, and it is looked for once")
-    func drawsNoCalendarIconWithoutCalendarUIKit() throws {
-        let descriptor = try #require(IconServicesBridge.makeDescriptor(copying: nil, pointSize: 64, scale: 2))
-        let missingFramework = OnDemandFramework(
-            path: "/System/Library/PrivateFrameworks/NoSuchFramework.framework/NoSuchFramework",
-            requiredInstanceMethod: OnDemandFramework.calendarIconInitializer,
-            of: ISIcon.self
-        )
-        // A framework that loads but lacks the method counts as missing too.
-        let frameworkWithoutMethod = OnDemandFramework(
-            path: "/System/Library/PrivateFrameworks/IconServices.framework/IconServices",
-            requiredInstanceMethod: NSSelectorFromString("initWithNoSuchMethod:"),
-            of: ISIcon.self
-        )
-
-        for framework in [missingFramework, frameworkWithoutMethod] {
-            #expect(LiveIconRenderer.makeCalendarImage(for: Self.noon(year: 2001, month: 2, day: 3), calendar: Self.testCalendar, descriptor: descriptor, calendarUIKit: framework) == nil)
-            #expect(LiveIconRenderer.makeCalendarImage(for: Self.noon(year: 2001, month: 2, day: 4), calendar: Self.testCalendar, descriptor: descriptor, calendarUIKit: framework) == nil)
-            #expect(framework.loadAttemptCount == 1)
-            #expect(!framework.load())
-        }
-    }
-
     @Test("the Calendar's content is its day, calendar, time zone and language; the time of day does not count")
     func describesCalendarContentByDay() {
         let morning = Self.testCalendar.date(from: DateComponents(year: 2001, month: 2, day: 3, hour: 0, minute: 1))!
@@ -237,7 +196,7 @@ struct LiveIconRendererTests {
 
     // MARK: - The icon provider
 
-    @Test("when CalendarUIKit draws nothing, the Calendar shows its static icon")
+    @Test("when the Calendar's icon of the day is not drawn, the Calendar shows its static icon")
     func fallsBackToStaticIconWhenRenderingFails() async throws {
         let staticImage = UncheckedSendableBox(value: Self.solidImage(gray: 0.5))
         let calendarRequestCount = Mutex(0)
@@ -313,6 +272,52 @@ struct LiveIconRendererTests {
 
         #expect(renderedDates.withLock { $0 } == [firstDay, secondDay])
         #expect(shownImage() === imagesByDate.value[secondDay])
+    }
+
+    @Test("a new day reaches the icon being dragged and the one waiting in the gap a drag left, as well as the pages'")
+    func rerendersDraggedAndPlaceholderIcons() async throws {
+        let firstDay = Self.noon(year: 2001, month: 2, day: 3)
+        let secondDay = Self.noon(year: 2001, month: 2, day: 4)
+        let imagesByDate = UncheckedSendableBox(value: [
+            firstDay: Self.solidImage(gray: 0.1),
+            secondDay: Self.solidImage(gray: 0.2),
+        ])
+        let currentDate = Mutex(firstDay)
+        let provider = SpringboardIconProvider(
+            rendering: SpringboardIconRendering(
+                makeIconImage: { _, _ in nil },
+                makeCalendarImage: { date, _, _ in imagesByDate.value[date] },
+                makeClockImage: { _, _, _, _ in nil }
+            ),
+            now: { currentDate.withLock { $0 } },
+            currentCalendar: { Self.testCalendar }
+        )
+        let layout = LaunchpadLayout(pages: [
+            LaunchpadPage(identifier: LaunchpadItemIdentifier(rowIdentifier: 1), items: [.application(Self.calendarApplication)]),
+        ])
+        let interface = Self.makeInterface(showing: layout, iconProvider: provider)
+        try #require(await Self.nextIcon(from: provider, handingOnTo: interface) != nil)
+        // An icon of the main page a drag that ended in a folder left: on screen, but no longer among the pages'.
+        let placeholderLayer = SpringboardItemLayer()
+        placeholderLayer.configure(with: .application(Self.calendarApplication), metrics: interface.metrics, scale: interface.scale)
+        interface.mainPagePlaceholder = (pageIndex: 0, arrangedLayers: [placeholderLayer])
+        // The Calendar picked up and dragged.
+        let draggedLayer = try #require(interface.mainPages.itemLayers.first)
+        draggedLayer.layoutIfNeeded()
+        let iconFrame = draggedLayer.convert(draggedLayer.iconFrame, to: interface.containerLayer)
+        let start = CGPoint(x: iconFrame.midX, y: iconFrame.midY)
+        _ = interface.handleMouseDown(at: start, timestamp: 0)
+        _ = interface.handleMouseDragged(to: CGPoint(x: start.x + 10, y: start.y), timestamp: 100_000_000_000)
+        let dragSession = try #require(interface.dragSession)
+        let shownImage = { (itemLayer: SpringboardItemLayer) in itemLayer.imageLayer.contents.map { $0 as! CGImage } }
+
+        currentDate.withLock { $0 = secondDay }
+        interface.iconDidBecomeAvailable(forApplicationAt: try #require(Self.calendarApplication.bundleURL))
+        try #require(await Self.nextIcon(from: provider, handingOnTo: interface) != nil)
+
+        #expect(shownImage(dragSession.itemLayer) === imagesByDate.value[secondDay])
+        #expect(shownImage(placeholderLayer) === imagesByDate.value[secondDay])
+        interface.tearDown()
     }
 
     @Test("every change that may change the day is listened for, and the timer wakes just after the next midnight")

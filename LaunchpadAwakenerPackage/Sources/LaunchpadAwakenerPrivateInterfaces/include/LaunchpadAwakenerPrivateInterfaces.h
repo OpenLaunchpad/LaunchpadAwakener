@@ -26,6 +26,11 @@ NS_ASSUME_NONNULL_BEGIN
                                     vibrancy:(NSInteger)vibrancy
     NS_SWIFT_NAME(init(systemColor:appearance:contrast:vibrancy:));
 
+/// A system colour for whatever appearance it is drawn in: CalendarUIKit fills the Calendar's weekday with
+/// system colour 13 in the tinted appearance. In the 26.6 and 27.2.1 dyld shared caches (`initWithSystemColor:`,
+/// `(long long)`); called on 27.2.1 in `SystemPrivateInterfaceTests`.
+- (nullable instancetype)initWithSystemColor:(NSInteger)systemColor NS_SWIFT_NAME(init(systemColor:));
+
 - (nullable instancetype)initWithCGColor:(CGColorRef)color NS_SWIFT_NAME(init(cgColor:));
 
 /// The colour as Core Graphics draws it; a tint colours the standalone app's badges in the tinted styles.
@@ -43,6 +48,27 @@ NS_ASSUME_NONNULL_BEGIN
 @interface IFImage : NSObject
 
 - (instancetype)initWithCGImage:(CGImageRef)image scale:(double)scale NS_SWIFT_NAME(init(cgImage:scale:));
+
+@end
+
+/// The canvas IconServices draws an icon of one size and scale on. In the 26.6 and 27.2.1 dyld shared caches;
+/// read on 27.2.1 in `SystemPrivateInterfaceTests`.
+@interface IFImageSpecification : NSObject
+
+/// In points.
+@property (readonly) CGSize size;
+@property (readonly) double scale;
+
+@end
+
+/// The sizes IconServices draws icons at. CalendarUIKit draws the Calendar's text on the canvas it gives for a
+/// descriptor's size and scale. In the 26.6 and 27.2.1 dyld shared caches.
+@interface IFIconSpecification : NSObject
+
++ (nullable instancetype)defaultIconSpecification NS_SWIFT_NAME(defaultIconSpecification());
+
+- (nullable IFImageSpecification *)imageSpecificationForSize:(CGSize)size scale:(double)scale
+    NS_SWIFT_NAME(imageSpecification(forSize:scale:));
 
 @end
 
@@ -118,6 +144,18 @@ NS_ASSUME_NONNULL_BEGIN
 /// `v24@0:8@16`.
 - (void)setLayers:(NSArray<ISIconLayerElement *> *)layers;
 
+// What the Calendar's icon sets on its groups as well (`-[CUIKIcon prepareImagesForImageDescriptors:]`). In the
+// 26.6 and 27.2.1 dyld shared caches with these types; called on 27.2.1 in `SystemPrivateInterfaceTests`.
+
+- (void)setTranslucency:(double)translucency;
+- (void)setTranslucency:(double)translucency forAppearance:(NSInteger)appearance
+    NS_SWIFT_NAME(setTranslucency(_:forAppearance:));
+- (void)setShadow:(double)shadow forAppearance:(NSInteger)appearance NS_SWIFT_NAME(setShadow(_:forAppearance:));
+- (void)setShadowStyle:(NSInteger)shadowStyle forAppearance:(NSInteger)appearance
+    NS_SWIFT_NAME(setShadowStyle(_:forAppearance:));
+/// Only on 27: 26.6 has no `specularPlacement`. Check `instancesRespondToSelector:` before calling it.
+- (void)setSpecularPlacement:(NSInteger)specularPlacement;
+
 @end
 
 @interface ISIcon (LayeredIcon)
@@ -159,19 +197,12 @@ NS_ASSUME_NONNULL_BEGIN
 
 @end
 
-// MARK: - CalendarUIKit
+// MARK: - libsystem_featureflags
 
-/// The Calendar's icon for a day, which CalendarUIKit adds to `ISIcon`; Calendar's Dock tile plug-in
-/// (`-[CalDockImageView drawRect:]`) draws it with format 0. Returns a `CUIKIcon` that renders like any other
-/// icon. Only there once CalendarUIKit is loaded, which `OnDemandFramework` does the first time the Calendar's icon
-/// is drawn; nothing links it. Checked on 26.6.2 and 27.2.1
-/// (`@40@0:8@16@24q32`).
-@interface ISIcon (CalendarUIKit)
-
-- (nullable instancetype)initWithDate:(NSDate *)date calendar:(NSCalendar *)calendar format:(NSInteger)format
-    NS_SWIFT_NAME(init(date:calendar:format:));
-
-@end
+/// Whether the feature `feature` of `domain` is on, as `os_feature_enabled(domain, feature)` asks: the flags in
+/// `/System/Library/FeatureFlags/Domain/<domain>.plist`. CalendarUIKit gives the Calendar's icon its 27 look only
+/// with SwiftUI's `Calistoga` on. Exported by libSystem on 26.6 and 27.2.1.
+bool _os_feature_enabled_impl(const char *domain, const char *feature);
 
 // MARK: - SkyLight
 

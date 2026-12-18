@@ -348,8 +348,8 @@ struct DockProxySignatureTests {
         expectRequirements(DockNotificationCenterBadgeConnectionAccessImplementation.methodRequirements, toMatch: [
             "_send_connection_authentication": "v16@0:8",
         ])
-        #expect(LiveDockBadgeConnection.connectionIvarName == "_connection")
-        #expect(LiveDockBadgeConnection.connectionIvarTypeEncoding == "@\"NSObject<OS_xpc_object>\"")
+        #expect(LiveDockBadgeConnection.connectionInstanceVariableName == "_connection")
+        #expect(LiveDockBadgeConnection.connectionInstanceVariableTypeEncoding == "@\"NSObject<OS_xpc_object>\"")
     }
 
     /// The methods checked before any hook goes in: the 23 the replica calls, each recorded once, so the

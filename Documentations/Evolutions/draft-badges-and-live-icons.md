@@ -88,7 +88,7 @@ Launchpad 里的 App 图标右上角显示红色数字角标（信息、邮件�
 
 ### 实时图标
 
-- **只做日历与时钟**：两版都用 IconServices 在本进程里画，和其他图标用同一个描述符，所以样式一致。`SpringboardIconProvider` 遇到这两个 bundle ID 时不走普通缓存，改由实时图标的渲染器按「日期」或「时、分」出图，缓存键里带上它。
+- **只做日历与时钟**：两版都用 IconServices 在本进程里画，和其他图标用同一个描述符，所以样式一致。日历照 CalendarUIKit 的 `CUIKIcon` 在 26、27 上的分层自己拼（星期与日期各一个 `ISIconLayerGroup`，叠在 `com.apple.application-icon.calendar.base` 上），任何时候都不加载 CalendarUIKit；保真由与 `CUIKIcon` 逐像素对照的测试守着。`SpringboardIconProvider` 遇到这两个 bundle ID 时不走普通缓存，改由实时图标的渲染器按「日期」或「时、分」出图，缓存键里带上它。
 - **刷新**（时钟出图实测约 31–35 ms，比小实验量的 205 ms 低：小实验是用 NSImage 在 1024 像素上转指针）：
   - 日历在跨午夜、系统时间或时区变化、语言变化时重画。
   - 时钟在每个整分重画表盘与时、分针（一次约 0.2 秒，在渲染队列上做）；系统时间、时区、语言、图标外观变化时也重画，不照插件那样等下一分钟。
@@ -111,7 +111,7 @@ Launchpad 里的 App 图标右上角显示红色数字角标（信息、邮件�
 | `Sources/LaunchpadAwakenerSpringboardCore/Hosting/SpringboardHost.swift` · `SpringboardHost`、`SpringboardBadgeSource` | 修改 / 新增 | 宿主加 `badgeSource`；协议定义开始、停止与回送更新；`DetachedSpringboardHost` 给 nil | 来源归宿主，界面不认识 Dock | 1 |
 | `Sources/LaunchpadAwakenerSpringboardCore/System/RunningApplicationStatusLabels.swift` · `RunningApplicationStatusLabels` | 新增 | 读运行中 App 的 `StatusLabel`，显示期间每秒重读 | 两版共用的 type 0 来源 | 2 |
 | `Sources/LaunchpadAwakenerPrivateInterfaces/include/LaunchpadAwakenerPrivateInterfaces.h` | 修改 | 声明 `_LSCopyRunningApplicationArray`、`_LSCopyApplicationInformationItem`、`_LSScheduleNotificationOnQueueWithBlock`、`_LSModifyNotification`；`ISIcon` 的 `initWithDate:calendar:format:`、`initWithTypeIdentifier:layerGroups:`；`ISIconLayerElement`、`ISIconLayerGroup`、`IFImage`、`+[IFColor white]` | 系统框架导出的私有接口一律在这里声明 | 2、6、7 |
-| `Sources/LaunchpadAwakenerSpringboardCore/System/OnDemandFramework.swift` · `OnDemandFramework` | 新增 | 第一次画日历时在渲染队列上 `dlopen` CalendarUIKit，只试一次；不硬链接 | 硬链接会把三十来个框架随 payload 带进 Dock，并让它们成为加载前提 | 6 |
+| `Sources/LaunchpadAwakenerSpringboardCore/System/CalendarIconText.swift` · `CalendarIconText` | 新增 | 照 CalendarUIKit 的规则排星期与日期的文字（字体、基线、缩字、语言），用 Core Text 画成位图 | 不加载 CalendarUIKit：它会把 AppKit、EventKit 等三十来个框架带进 Dock | 6 |
 | `Sources/LaunchpadAwakenerPayloadCore/Host/DockNotificationBadges.swift` · `DockNotificationBadges`、`DockNotificationCenterBadgeConnection` proxy | 新增 | 拿 Dock 的通知中心连接实例，判空后请它重发；查某个 App 关没关角标；把 hook 抄来的数据转成 `BadgeLabelStore` 的更新 | 注入版的 type 2 来源 | 3 |
 | `Sources/LaunchpadAwakenerPayloadCore/Integration/PayloadHooks.swift` · `DockNotificationBadgeHooks`、`PayloadHooks.badgeDescriptors()` | 新增 | hook `_handleDockBadgeSet:` 与 `_handleDisabledBadgesSet:`，自成一批 | 对不上只失去角标 | 3 |
 | `Sources/LaunchpadAwakenerPayloadCore/PayloadEntry.swift` | 修改 | 在 Dock 栏图标那批之后装角标这一批 | 逐批原子安装 | 3 |
@@ -401,3 +401,6 @@ C1. **检查点：两版、两个系统上角标与实时图标都对**（已完
 | 2026-12-18 | CalendarUIKit 不再硬链接，第一次画日历时才加载，加载不了或不响应那个初始化方法就用静态图标 | 自审发现硬链接会把三十来个框架带进 Dock，违背「payload 要尽量小」 |
 | 2026-12-18 | 时钟指针只按 256 像素见方保留（最大图标 128 点 × 2 倍） | 原图 1024 像素三张约 12 MB 常驻 Dock；256 时与原图最大差 58、肉眼无别 |
 | 2026-12-18 | 15 样式的替身角标随图标外观就地换色；Dock 的真类自己换色 | 自审发现显示期间换图标样式后替身不变色 |
+| 2026-12-18 | 日历改为照 `CUIKIcon` 的分层自己拼，两版都不再加载 CalendarUIKit | 第 2 轮自审发现按需加载在注入版里一预渲染就发生，照样把 AppKit 等带进 Dock；拼出的图与 `CUIKIcon` 在 6 种样式、8 种语言下最大差 5/255 |
+| 2026-12-18 | 新声明（`IFColor initWithSystemColor:`、`IFIconSpecification`、`IFImageSpecification`、`ISIconLayerGroup` 的 translucency / shadow / shadowStyle 按外观、`setSpecularPlacement:`）在 MacBook 27.2.1 与 26.6.2 虚拟机上用 JXA 核对；26 没有 `setSpecularPlacement:`，代码先判断 `specularPlacement` 再调 | 项目规则要求两台测试机上核对 |
+| 2026-12-18 | 已知偏差：星期名连 0.8 倍都放不下时，AppKit 停在 0.8 之上一两步，我们停在 0.8；两边都截断 | 只出现在极窄的画布或很长的星期名 |

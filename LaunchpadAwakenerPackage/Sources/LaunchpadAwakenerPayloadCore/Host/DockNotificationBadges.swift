@@ -179,12 +179,12 @@ protocol DockBadgeConnectionCalls: AnyObject {
 @MainActor
 final class LiveDockBadgeConnection: DockBadgeConnectionCalls {
     /// `NSObject<OS_xpc_object> *_connection`, the Dock's connection to `com.apple.usernoted.dock`.
-    nonisolated static let connectionIvarName = "_connection"
-    nonisolated static let connectionIvarTypeEncoding = "@\"NSObject<OS_xpc_object>\""
+    nonisolated static let connectionInstanceVariableName = "_connection"
+    nonisolated static let connectionInstanceVariableTypeEncoding = "@\"NSObject<OS_xpc_object>\""
 
     /// Held weakly: the Dock owns it.
     private weak var badgeConnection: NSObject?
-    private let connectionIvar: Ivar
+    private let connectionInstanceVariable: Ivar
 
     /// Nil when `badgeConnection` is not the Dock's class, or its method or ivar changed.
     init?(_ badgeConnection: NSObject) {
@@ -194,15 +194,15 @@ final class LiveDockBadgeConnection: DockBadgeConnectionCalls {
         }
         guard
             let connectionClass = object_getClass(badgeConnection),
-            let ivar = class_getInstanceVariable(connectionClass, Self.connectionIvarName),
-            let ivarTypeEncoding = ivar_getTypeEncoding(ivar),
-            String(cString: ivarTypeEncoding) == Self.connectionIvarTypeEncoding
+            let instanceVariable = class_getInstanceVariable(connectionClass, Self.connectionInstanceVariableName),
+            let instanceVariableTypeEncoding = ivar_getTypeEncoding(instanceVariable),
+            String(cString: instanceVariableTypeEncoding) == Self.connectionInstanceVariableTypeEncoding
         else {
-            #log(.error, "-[\(String(cString: object_getClassName(badgeConnection)), privacy: .public) \(Self.connectionIvarName, privacy: .public)] is missing or changed; not asking it to resend the badges")
+            #log(.error, "-[\(String(cString: object_getClassName(badgeConnection)), privacy: .public) \(Self.connectionInstanceVariableName, privacy: .public)] is missing or changed; not asking it to resend the badges")
             return nil
         }
         self.badgeConnection = badgeConnection
-        self.connectionIvar = ivar
+        self.connectionInstanceVariable = instanceVariable
     }
 
     /// The Dock's instance as it is now; nil when it is not built yet or does not match.
@@ -212,7 +212,7 @@ final class LiveDockBadgeConnection: DockBadgeConnectionCalls {
 
     var hasConnection: Bool {
         guard let badgeConnection else { return false }
-        return object_getIvar(badgeConnection, connectionIvar) != nil
+        return object_getIvar(badgeConnection, connectionInstanceVariable) != nil
     }
 
     func sendConnectionAuthentication() {

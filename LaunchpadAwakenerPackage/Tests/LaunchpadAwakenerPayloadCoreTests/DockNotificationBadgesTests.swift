@@ -204,7 +204,7 @@ private enum FakeDockBadgeConnection {
 
     static let className = "DockNotificationCenterBadgeConnection"
     /// Every Dock from 26.0 to 27.2: `NSObject<OS_xpc_object> *_connection`, at offset 16.
-    static let connectionIvarTypeEncoding = "@\"NSObject<OS_xpc_object>\""
+    static let connectionInstanceVariableTypeEncoding = "@\"NSObject<OS_xpc_object>\""
 
     private static let recordedCalls = OSAllocatedUnfairLock<[Call]>(initialState: [])
 
@@ -254,9 +254,9 @@ private enum FakeDockBadgeConnection {
         // A new instance can take the address of one an earlier test let go of; its calls are not this one's.
         let instanceIdentifier = ObjectIdentifier(instance)
         recordedCalls.withLock { calls in calls.removeAll { $0.receiver == instanceIdentifier } }
-        if hasOpenConnection, let ivar = class_getInstanceVariable(registeredClass, "_connection") {
+        if hasOpenConnection, let instanceVariable = class_getInstanceVariable(registeredClass, "_connection") {
             // Any XPC object will do: the fake never sends on it.
-            object_setIvarWithStrongDefault(instance, ivar, xpc_dictionary_create(nil, nil, 0))
+            object_setIvarWithStrongDefault(instance, instanceVariable, xpc_dictionary_create(nil, nil, 0))
         }
         return instance
     }
@@ -292,7 +292,7 @@ private enum FakeDockBadgeConnection {
             "_connection",
             MemoryLayout<UnsafeRawPointer>.size,
             UInt8(MemoryLayout<UnsafeRawPointer>.alignment.trailingZeroBitCount),
-            connectionIvarTypeEncoding
+            connectionInstanceVariableTypeEncoding
         )
 
         let handleDockBadgeSet: @convention(block) (AnyObject, AnyObject?) -> Void = { receiver, message in

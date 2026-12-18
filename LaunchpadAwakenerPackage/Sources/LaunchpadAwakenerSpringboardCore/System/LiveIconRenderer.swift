@@ -7,8 +7,9 @@ import UniformTypeIdentifiers
 ///
 /// macOS 15's Launchpad took them from the applications' Dock tile plug-ins. Both hosts draw them here instead,
 /// with IconServices and the descriptor every other icon is rendered for, so they follow the icon style the
-/// same way. Calendar's plug-in draws its icon with CalendarUIKit's `-[ISIcon initWithDate:calendar:format:]`;
-/// so does this, loading CalendarUIKit the first time (``calendarUIKit``). Clock's plug-in
+/// same way. Calendar's plug-in draws its icon with CalendarUIKit's `CUIKIcon`, which composes a layered icon of
+/// the weekday and the day number over the Calendar's base; this composes the same icon without CalendarUIKit,
+/// which would bring AppKit, SwiftUI, EventKit and MapKit into the Dock. Clock's plug-in
 /// (`ClockDockTile.docktileplugin`) composes a layered icon of its hands over the clock face; so does this, with
 /// the hands out of the plug-in's own asset catalog.
 package enum LiveIconRenderer {
@@ -37,29 +38,81 @@ package enum LiveIconRenderer {
 
     // MARK: - Calendar
 
-    /// CalendarUIKit, which draws the Calendar's icon. Not linked: it would bring some thirty frameworks into the
-    /// Dock with the payload, and make the payload fail to load where it is missing. Loaded the first time the
-    /// Calendar's icon is drawn, on the render queue.
-    package static let calendarUIKit = OnDemandFramework.calendarUIKit()
+    /// The Calendar's icon without its day: the type CalendarUIKit composes the weekday and the day number over.
+    static let calendarBaseTypeIdentifier = "com.apple.application-icon.calendar.base"
 
-    /// The Calendar's icon for the day `date` falls on in `calendar`, rendered for `descriptor`. Blocks while
-    /// `calendarUIKit` loads, the first time, and while IconServices renders, so call it on the render queue. Nil
-    /// when CalendarUIKit is not there or does not draw it; the static icon then stands in.
-    package static func makeCalendarImage(
-        for date: Date,
-        calendar: Calendar,
-        descriptor: NSObject,
-        calendarUIKit: OnDemandFramework = LiveIconRenderer.calendarUIKit
-    ) -> CGImage? {
+    /// The Calendar's icon for the day `date` falls on in `calendar`, rendered for `descriptor`, composed as
+    /// CalendarUIKit's `-[CUIKIcon prepareImagesForImageDescriptors:]` composes it on 26 and 27: the weekday and the
+    /// day number drawn by ``CalendarIconText`` on the canvas IconServices gives the descriptor, each in a layer group
+    /// of its own over ``calendarBaseTypeIdentifier``. Blocks while IconServices renders, so call it on the render
+    /// queue. Nil when the descriptor's appearance is one CalendarUIKit has no colours for, or when IconServices
+    /// draws nothing; the static icon then stands in.
+    package static func makeCalendarImage(for date: Date, calendar: Calendar, descriptor: NSObject) -> CGImage? {
+        guard let descriptor = descriptor as? ISImageDescriptor else { return nil }
+        let canvas = CalendarIconText.Canvas(for: descriptor)
         guard
-            let descriptor = descriptor as? ISImageDescriptor,
-            calendarUIKit.load(),
-            let icon = ISIcon(date: date, calendar: calendar, format: 0)
+            let weekdayImage = CalendarIconText.makeWeekdayImage(for: date, calendar: calendar, canvas: canvas, appearance: descriptor.appearance),
+            let dayNumberImage = CalendarIconText.makeDayNumberImage(for: date, calendar: calendar, canvas: canvas, appearance: descriptor.appearance)
         else {
             return nil
         }
+        let layerGroups = [
+            weekdayLayerGroup(weekdayImage, scale: descriptor.scale),
+            dayNumberLayerGroup(dayNumberImage, scale: descriptor.scale),
+        ]
+        guard let icon = ISIcon(typeIdentifier: calendarBaseTypeIdentifier, layerGroups: layerGroups) else { return nil }
         icon.prepareImages(forImageDescriptors: [descriptor])
         return icon.image(forImageDescriptor: descriptor)?.cgImage
+    }
+
+    /// Whether CalendarUIKit gives the Calendar's icon the look of 27 (`CUIKCalistogaIconEnabled`): IconServices
+    /// places speculars, which 26 does not, and SwiftUI's `Calistoga` feature is on.
+    static let calendarHasPlacedSpecular: Bool = ISIconLayerGroup.instancesRespond(to: NSSelectorFromString("specularPlacement"))
+        && _os_feature_enabled_impl("SwiftUI", "Calistoga")
+
+    /// The day number's group: white in the dark and tinted appearances, translucent, with a specular highlight.
+    private static func dayNumberLayerGroup(_ image: CGImage, scale: Double) -> ISIconLayerGroup {
+        let element = ISIconLayerElement(images: [IFImage(cgImage: image, scale: scale)])
+        element.setOpacity(1)
+        element.setFillColor(IFColor.white, forAppearance: 1)
+        element.setFillColor(IFColor.white, forAppearance: 2)
+        element.setHasEffects(true)
+        let group = ISIconLayerGroup()
+        group.setOpacity(1)
+        group.setHasOverlappingChildSpecularsCombined(false)
+        group.setHasSpecular(true)
+        if calendarHasPlacedSpecular {
+            group.setSpecularPlacement(1)
+            group.setTranslucency(0.2)
+        } else {
+            group.setTranslucency(0.3)
+            group.setTranslucency(0.5, forAppearance: 1)
+            group.setTranslucency(0.5, forAppearance: 2)
+        }
+        group.setShadow(0.5)
+        group.setShadowStyle(1)
+        group.setLayers([element])
+        return group
+    }
+
+    /// The weekday's group: system colour 13 in the tinted appearance, no specular, a lighter shadow in the light one.
+    private static func weekdayLayerGroup(_ image: CGImage, scale: Double) -> ISIconLayerGroup {
+        let element = ISIconLayerElement(images: [IFImage(cgImage: image, scale: scale)])
+        element.setOpacity(1)
+        if let tintedFill = IFColor(systemColor: 13) {
+            element.setFillColor(tintedFill, forAppearance: 2)
+        }
+        element.setHasEffects(true)
+        let group = ISIconLayerGroup()
+        group.setOpacity(1)
+        group.setHasOverlappingChildSpecularsCombined(false)
+        group.setHasSpecular(false)
+        group.setShadow(calendarHasPlacedSpecular ? 0.125 : 0.5)
+        group.setShadow(calendarHasPlacedSpecular ? 0.05 : 0.3, forAppearance: 0)
+        group.setShadowStyle(1)
+        group.setShadowStyle(0, forAppearance: 2)
+        group.setLayers([element])
+        return group
     }
 
     /// Everything the Calendar's icon for `date` depends on, as text: the day in `calendar`, and the calendar,

@@ -471,7 +471,7 @@ final class SpringboardInterface {
         stopBadges()
         liveIcons?.stop()
         liveIcons = nil
-        for itemLayer in badgedItemLayers {
+        for itemLayer in shownItemLayers {
             itemLayer.removeClockSecondHand()
         }
         // A popover another process shows would outlive the springboard.
@@ -543,10 +543,10 @@ final class SpringboardInterface {
     }
 
     /// Puts the icons again into every item showing an application `isShown` picks: the application itself, or a
-    /// folder with it among the thumbnails of its first page.
+    /// folder with it among the thumbnails of its first page — on the pages, in the open folder, being dragged or
+    /// waiting in the gap a drag left.
     private func putIcons(inItemsShowing isShown: (LaunchpadApplication) -> Bool) {
-        let itemLayers = mainPages.itemLayers + (folderPanel?.pages.itemLayers ?? [])
-        for itemLayer in itemLayers {
+        for itemLayer in shownItemLayers {
             switch itemLayer.item {
             case .application(let application) where isShown(application):
                 putIcons(in: itemLayer)
@@ -719,7 +719,7 @@ final class SpringboardInterface {
         let isWholeReport = update.changes.contains { change in
             if case .replaceAll = change { true } else { false }
         }
-        for itemLayer in badgedItemLayers {
+        for itemLayer in shownItemLayers {
             switch itemLayer.item {
             case .application(let application) where changedBundleIdentifiers.contains(application.bundleIdentifier.lowercased()):
                 putBadge(in: itemLayer, animated: !isWholeReport)
@@ -731,9 +731,9 @@ final class SpringboardInterface {
         }
     }
 
-    /// Every icon that may show a badge: the main pages', the open folder's, and one being dragged or waiting in
+    /// Every icon on screen, each once: the main pages', the open folder's, and one being dragged or waiting in
     /// the gap a drag left.
-    private var badgedItemLayers: [SpringboardItemLayer] {
+    private var shownItemLayers: [SpringboardItemLayer] {
         var itemLayers = mainPages.itemLayers + (folderPanel?.pages.itemLayers ?? [])
         if let draggedItemLayer = dragSession?.itemLayer {
             itemLayers.append(draggedItemLayer)
