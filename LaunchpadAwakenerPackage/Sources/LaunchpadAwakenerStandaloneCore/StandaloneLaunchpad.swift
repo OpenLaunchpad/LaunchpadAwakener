@@ -133,6 +133,11 @@ public final class StandaloneLaunchpad {
         } else {
             #log(.error, "Self-check (standalone): no icon style; icons use the default style")
         }
+        let applicationBadges = RunningApplicationStatusLabels.readLabels()
+            .sorted { $0.key < $1.key }
+            .map { bundleIdentifier, label in "\(bundleIdentifier) \(label)" }
+            .joined(separator: ", ")
+        #log(.info, "Self-check (standalone): running applications with a badge: \(applicationBadges.isEmpty ? "none" : applicationBadges, privacy: .public)")
         let libraryConfiguration = host.libraryConfiguration
         #log(.info, "Self-check (standalone): library \(libraryConfiguration.databaseURL.path, privacy: .public), first import from \(libraryConfiguration.legacyDatabaseURL?.path ?? "nothing", privacy: .public)")
         if let window = StandaloneSpringboardWindow(displayIdentifier: displayIdentifier) {

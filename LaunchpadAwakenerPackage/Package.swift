@@ -200,7 +200,8 @@ let package = Package(
                 "LaunchpadAwakenerPrivateInterfaces",
                 .product(name: "OSToolbox", package: "FrameworkToolbox"),
             ],
-            linkerSettings: linkingPrivateFrameworks(["IconServices"])
+            // CoreServices for LaunchServices' C functions, which reach the running applications' badges.
+            linkerSettings: linkingPrivateFrameworks(["IconServices"]) + [.linkedFramework("CoreServices")]
         ),
 
         // Payload side: what runs inside the host process, around the springboard — the Dock's side of

@@ -231,6 +231,18 @@ payload 注入 macOS 26.0 到 27.2 的 Dock，接管所有「打开 Apps」的�
 
 **点 Apps 图标关掉 Launchpad，靠时间先后认出这次点击。** 15 的 Dock 点任何图标都先收起 Launchpad 再执行图标的动作，唯独 Launchpad 图标例外，它自己的动作就是切换。27.2 的 Dock 不告诉 payload 点的是哪个图标，所以点 Dock 一律先收起；而 Apps 图标的动作经 `-[WVExpose exitAndDoWork:]` 排到主队列的下一轮才调 `sendLaunchAppsBrowsing`，那时界面已经收起，于是又被打开，看起来就是「点 Apps 只会打开」。现在点 Dock 收起时记下时刻，此后 0.5 秒内到达的「打开 Apps」请求算作这次点击的，不再打开（`SpringboardEntry`）。没有照 15 按图标类型豁免：那要再依赖 Dock 的命中测试与图标类型两个接口，新构建上多两处可能对不上。代价见「已知降级」。
 
+**运行中 App 的角标：读 LaunchServices 的 `StatusLabel`，显示期间每秒重读，因为它改了不发通知。** App 设 `NSDockTile.badgeLabel` 时，AppKit 除了经 `CoreDockSetProcessLabel` 告诉 Dock，还把它写进自己的 LaunchServices 信息，键是 `StatusLabel`，值形如 `{label = "3"}`，没有特殊权限的进程也读得到别的 App 的。`RunningApplicationStatusLabels`（`SpringboardCore/System/`）是两个宿主共用的这一路角标来源（Dock 的 type 0）：界面显示时先读一遍，作为整组替换报出去；之后每隔 `rereadInterval`（默认 1 秒，测试里注入 50 毫秒）在主线程之外重读，只报变了的；`stop()` 取消重读，之后不再回报。bundle ID 一律转小写，空字符串当作没有角标，同一个 bundle ID 有几个进程时取第一个有角标的。全扫一遍很便宜：本机（27.2.1）185 个进程首次约 22 ms，之后 5–8 ms。
+
+本来打算订阅 LaunchServices 的变化通知，实测走不通。在 27.2.1 与 26.6.2 上订阅 0x100–0x4FF 的全部通知码，再从另一个进程改自己的 `StatusLabel`（直接调 `_LSSetApplicationInformationItem` 与设 `NSApp.dockTile.badgeLabel` 各一次），监听方一条也没收到，`lsappinfo listen +all` 也一样；同一时段别的键（`LSStoppedState`、`LSPersistenceSuppressRelaunchAtLogin`）的 KeyAdded（0x221）照常到达，值也确实写进去了——进程退出时的 death 通知里带着它，`ChangeCount` 每改一次加 1。原因在 launchservicesd 改键的函数里（27.2.1 的 `/System/Library/CoreServices/launchservicesd`，arm64e 切片 `0x10000b08c`）：键不在它自己那张「特殊键」表里时，`+0x4f8` 改完值就在 `+0x4fc` 跳到结尾，只打一条 `Item is not a special type, so just changing value in fInfo`，发 0x220–0x223 的代码在 `+0x564` 之后，走不到。App 启动与退出（0x101、0x102）照常广播，但没用上：全扫已经够便宜，不必另维护一份 App 名单。探针留在开发机的 `/tmp/probes/ls-status-label/`（`probe3.m` 一收一发对照，`probe4.m` 订阅全部通知码，`probe5.m` 全扫计时，`probe6.m` 给自己设 bundle ID 与角标再读回），`/tmp` 重启即清。
+
+用到的四个函数都在 SDK 的 `LaunchServices.tbd` 里，声明在 `LaunchpadAwakenerPrivateInterfaces` 的头文件，`LaunchpadAwakenerSpringboardCore` 因此链接 CoreServices。签名是对着 27.2.1 的反汇编与背后 C++ 函数的 mangled 名读出来的，再用探针在 27.2.1 与 26.6.2 上实际调用过：
+
+- `CFArrayRef _LSCopyRunningApplicationArray(LSSessionID)`：`LSSessionID` 是 `int`，-2 是调用者自己的会话；数组里是 `LSASNRef`。
+- `CFTypeRef _LSCopyApplicationInformationItem(LSSessionID, LSASNRef, CFStringRef key)`：键 `StatusLabel` 与 `CFBundleIdentifier`；应用或键不存在时返回 NULL。
+- `OSStatus _LSSetApplicationInformationItem(LSSessionID, LSASNRef, CFStringRef key, CFTypeRef value, CFDictionaryRef *newInformation)`：只有测试用它给测试进程自己设角标。没在 LaunchServices 登记过的进程返回 -600。
+- `LSASNRef _LSGetCurrentApplicationASN(void)`：没登记过的进程拿到占位的 `{0x0-0x2}`。测试进程要先 `NSApplication.shared` 才算登记——登记成没有 Dock 图标的后台 App；`swift test` 的测试进程没有 bundle ID，测试会给它设一个。这组测试在 CI 上跳过：没人确认过 GitHub 的 runner 会给测试进程登记。
+- 订阅通知的三个函数没用上，签名也记在这里，免得下回重读：`const void *_LSScheduleNotificationOnQueueWithBlock(LSSessionID, CFTypeRef ASN 或 ASN 数组或 NULL, dispatch_queue_t, block)`，block 是 `void (^)(uint32_t code, double time, const void *data, LSASNRef, LSSessionID, const void *notificationIdentifier)`，`data` 是 `CFDictionary`；`OSStatus _LSModifyNotification(const void *identifier, unsigned long addCount, const uint32_t *addCodes, unsigned long removeCount, const uint32_t *removeCodes, CFTypeRef, CFTypeRef)`，通知码 4 字节；`OSStatus _LSUnscheduleNotificationFunction(const void *identifier)`。
+
 **自动注入的两道保护。** 同一个 Dock 进程的注入与 payload 的暂存都只进行一次（App 启动时的注入与进程监视的注入会同时开始）；从交出 payload 起 Dock 连续 3 次在 15 秒内退出（注入途中就崩的也算），就自动关掉自动注入并说明原因，免得一个加载即崩溃的 payload 让 Dock 循环崩溃。
 
 ## 模块结构
@@ -249,13 +261,15 @@ LaunchpadAwakenerPackage/Sources/LaunchpadAwakenerSpringboardCore/
 │   ├── SkyLightBridge.swift            # 连接、窗口层级、键盘焦点、窗口服务器记的 Dock 矩形、让指针穿过的窗口标记
 │   ├── WallpaperSnapshot.swift         # 截壁纸窗口（27 归 WindowManager，26 归 Dock）
 │   ├── SystemPasteboard.swift          # HIServices 的 Pasteboard Manager
-│   └── ApplicationLauncher.swift       # LaunchServices 启动 App
+│   ├── ApplicationLauncher.swift       # LaunchServices 启动 App
+│   └── RunningApplicationStatusLabels.swift # 运行中 App 的角标：读 LaunchServices 的 StatusLabel，显示期间每秒重读
 ├── Data/                               # 布局库
 │   ├── LaunchpadStore*.swift           # 自己的库：读、追加、编辑、整理
 │   ├── LegacyLaunchpadImporter.swift   # 只读导入 15 的库
 │   ├── ApplicationDiscovery.swift      # 扫描应用目录与排除名单
 │   ├── ApplicationDirectoryMonitor.swift # FSEvents
 │   ├── LayoutReconciliation.swift      # 与已安装的 App 对账
+│   ├── BadgeLabels.swift               # 角标：按来源存、照 Dock 的顺序合并、文件夹求和
 │   └── LaunchpadLibrary.swift          # 把以上串起来的 actor；发布布局、接受编辑
 └── Interface/                          # 界面层，按 15.5 的 ECSB* 划分
     ├── LaunchpadServices.swift         # 布局库的单例，配置取自宿主

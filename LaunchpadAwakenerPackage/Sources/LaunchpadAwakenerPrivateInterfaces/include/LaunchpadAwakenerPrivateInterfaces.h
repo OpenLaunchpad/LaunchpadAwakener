@@ -1,7 +1,8 @@
 // The private Objective-C interfaces of system frameworks that the springboard and its hosts call
-// directly. Each class is exported by its framework and the SDK has a stub to link against; the methods
-// are declared exactly as the running system implements them, checked on macOS 26.6.2 and 27.2 (the
-// glass classes on 26.6.2 and 27.2.1).
+// directly, and LaunchServices' private C functions. Each class and function is exported by its framework
+// and the SDK has a stub to link against; they are declared exactly as the running system implements them,
+// checked on macOS 26.6.2 and 27.2 (the glass classes and the LaunchServices functions on 26.6.2 and
+// 27.2.1).
 //
 // Nothing here is checked again at run time: a declaration that stops matching a future macOS calls
 // the method with the wrong signature. Calls into the Dock's own classes, which no framework exports,
@@ -158,5 +159,43 @@ __attribute__((weak_import))
 @property uint32_t contextId;
 
 @end
+
+// MARK: - LaunchServices
+
+// LaunchServices' C functions for the running applications' information, which `lsappinfo` prints. The SDK's
+// LaunchServices.tbd exports them; the signatures were read from the 27.2.1 disassembly and the mangled C++
+// names behind them, and checked by calling them on 27.2.1 and 26.6.2.
+
+CF_IMPLICIT_BRIDGING_ENABLED
+
+/// A login session; `kLSDefaultSessionID`, -2, is the caller's.
+typedef int LSSessionID;
+/// An application LaunchServices knows to be running, as `lsappinfo` prints `ASN:0x0-0x71071:`.
+typedef const struct CF_BRIDGED_TYPE(id) __LSASN *LSASNRef;
+
+/// The applications running in `sessionID`, as `LSASNRef`s.
+CF_RETURNS_RETAINED
+CFArrayRef _Nullable _LSCopyRunningApplicationArray(LSSessionID sessionID);
+
+/// One item of a running application's information, such as `CFBundleIdentifier` or `StatusLabel` — the
+/// dictionary `{label = "3"}` AppKit writes for `NSDockTile.badgeLabel`. Nil when the application or the key
+/// is missing.
+CF_RETURNS_RETAINED
+CFTypeRef _Nullable _LSCopyApplicationInformationItem(LSSessionID sessionID, LSASNRef application, CFStringRef key);
+
+/// Sets one item of a running application's information; 0 on success, -600 for a process LaunchServices
+/// has not checked in. Setting `StatusLabel` sends no change notification: launchservicesd broadcasts only
+/// the keys in its own table of special keys.
+OSStatus _LSSetApplicationInformationItem(LSSessionID sessionID,
+                                          LSASNRef application,
+                                          CFStringRef key,
+                                          CFTypeRef _Nullable value,
+                                          CFDictionaryRef _Nullable * _Nullable newInformation);
+
+/// The calling process. A process that has not checked in with LaunchServices gets a placeholder that
+/// setting an item fails for.
+LSASNRef _Nullable _LSGetCurrentApplicationASN(void);
+
+CF_IMPLICIT_BRIDGING_DISABLED
 
 NS_ASSUME_NONNULL_END

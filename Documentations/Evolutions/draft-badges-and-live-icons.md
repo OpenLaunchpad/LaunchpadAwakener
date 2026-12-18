@@ -45,7 +45,7 @@ Launchpad 里的 App 图标右上角显示红色数字角标（信息、邮件�
 
 ### 不注入时能拿到什么
 
-- **运行中 App 的角标**：`_LSCopyApplicationInformationItem(-2, asn, CFSTR("StatusLabel"))`，值形如 `{label = "3"}`。没有特殊权限的进程读得到别的 App 的值（`lsappinfo -all list` 里有别的 App 的 `StatusLabel`）。变化通知：`_LSScheduleNotificationOnQueueWithBlock(-2, 0, queue, block)` 加 `_LSModifyNotification(id, 1, codes, 0, 0, 0, 0)`，码 0x220 InformationChanged、0x221 KeyAdded、0x222 KeyChanged、0x223 KeyRemoved；`StatusLabel` 不在三个不广播的键里。这几个函数在 SDK 的 `LaunchServices.tbd` 里都有（还有 `_LSCopyRunningApplicationArray`），能直接链接。
+- **运行中 App 的角标**：`_LSCopyApplicationInformationItem(-2, asn, CFSTR("StatusLabel"))`，值形如 `{label = "3"}`。没有特殊权限的进程读得到别的 App 的值（`lsappinfo -all list` 里有别的 App 的 `StatusLabel`）。**改它时不发通知**：小实验在 27.2.1 与 26.6.2 上订阅了 0x100–0x4FF 的全部通知码，再从另一个进程改自己的 `StatusLabel`（`_LSSetApplicationInformationItem` 与 `NSApp.dockTile.badgeLabel` 各一次），一条也没收到，`lsappinfo listen +all` 也没有；同时别的键照常广播。原因在 launchservicesd 改键的函数里（27.2.1 `0x10000b08c`）：不在「特殊键」表里的键只改值、打日志 `Item is not a special type, so just changing value in fInfo` 就返回，不发 0x220–0x223。Dock 拿这类角标走的是 AppKit 的 `CoreDockSetProcessLabel`（MIG），我们用不了。App 启动与退出的通知（0x101、0x102）照常广播。全扫一遍运行中的进程读 `StatusLabel`，本机 185 个进程首次约 22 ms、之后 5–8 ms。这几个函数在 SDK 的 `LaunchServices.tbd` 里都有（还有 `_LSCopyRunningApplicationArray`），能直接链接，签名与探针见实现说明。
 - **通知中心的数据库**：`~/Library/Group Containers/group.com.apple.usernoted/db2/db`，表 `app(app_id, identifier, badge)`，identifier 全小写，存所有 App 的数量，不管在不在 Dock、有没有运行。
 - **usernoted 的 XPC 不行**：`com.apple.usernoted.dock` 核对对端签名标识必须是 `com.apple.dock`（usernoted `0x1000f7c8c`）。
 - **插件的角标（type 1）**：App Store、系统设置的角标属于这一类，普通 App 只能自己加载插件，可行性没验证。
@@ -74,7 +74,7 @@ Launchpad 里的 App 图标右上角显示红色数字角标（信息、邮件�
 
 - **合并规则照 Dock**：每个 App 最多三份角标（运行中 App 自己设的、插件的、通知中心的），按这个顺序取第一个非空的；用户关掉了该 App 的角标就一份都不显示。文件夹的角标是里面各 App 的纯数字角标之和，没有数字的不算，和为 0 不显示，与 15 的 `-[LPGroup _recalculateStatusLabel]` 相同。这套规则放在 SpringboardCore 的数据层，两个宿主共用。
 - **宿主只负责送数据**：`SpringboardHost` 加一个可选的角标来源，开始后把「某个来源下，某个 App 的角标变成了什么」与「哪些 App 关掉了角标」送给界面；界面收起时停掉。
-- **运行中 App 的角标两版共用**：读 LaunchServices 的 `StatusLabel`，并订阅它的变化通知。注入版也走这条，不去读 Dock 格子上的 type 0：两条路的结果相同，共用一份代码。
+- **运行中 App 的角标两版共用**：读 LaunchServices 的 `StatusLabel`；改它时不发通知，所以界面显示期间每秒重读一次（打开时先读一次），只报出变了的。注入版也走这条，不去读 Dock 格子上的 type 0：两条路的结果相同，共用一份代码。
 - **通知中心的角标分宿主**：
   - 注入版 hook `DockNotificationCenterBadgeConnection` 的 `_handleDockBadgeSet:` 与 `_handleDisabledBadgesSet:`，先交给 Dock 原来的实现，再把 bundle ID 与数量、关掉的集合抄进自己的表；payload 加载后对现有实例调一次 `_send_connection_authentication`，让 usernoted 把全部角标重发一遍。这两个 hook 自成一批（`badgeDescriptors()`），对不上只失去角标。消息在 XPC 队列上来，抄完转回主线程。
   - 独立版只读打开通知中心的数据库，界面显示时读一次，并监视 `db-wal` 的变化重读。
@@ -109,7 +109,7 @@ Launchpad 里的 App 图标右上角显示红色数字角标（信息、邮件�
 |---|---|---|---|---|
 | `Sources/LaunchpadAwakenerSpringboardCore/Data/BadgeLabels.swift` · `BadgeLabelSource`、`BadgeLabelStore` | 新增 | 三种来源的枚举；按 bundle ID（小写）存每个来源的角标与关掉的集合，给出单个 App 的角标与文件夹的和 | 合并规则两版共用，可单元测试 | 1 |
 | `Sources/LaunchpadAwakenerSpringboardCore/Hosting/SpringboardHost.swift` · `SpringboardHost`、`SpringboardBadgeSource` | 修改 / 新增 | 宿主加 `badgeSource`；协议定义开始、停止与回送更新；`DetachedSpringboardHost` 给 nil | 来源归宿主，界面不认识 Dock | 1 |
-| `Sources/LaunchpadAwakenerSpringboardCore/System/RunningApplicationStatusLabels.swift` · `RunningApplicationStatusLabels` | 新增 | 读运行中 App 的 `StatusLabel` 并订阅变化 | 两版共用的 type 0 来源 | 2 |
+| `Sources/LaunchpadAwakenerSpringboardCore/System/RunningApplicationStatusLabels.swift` · `RunningApplicationStatusLabels` | 新增 | 读运行中 App 的 `StatusLabel`，显示期间每秒重读 | 两版共用的 type 0 来源 | 2 |
 | `Sources/LaunchpadAwakenerPrivateInterfaces/include/LaunchpadAwakenerPrivateInterfaces.h` | 修改 | 声明 `_LSCopyRunningApplicationArray`、`_LSCopyApplicationInformationItem`、`_LSScheduleNotificationOnQueueWithBlock`、`_LSModifyNotification`；`ISIcon` 的 `initWithDate:calendar:format:`、`initWithTypeIdentifier:layerGroups:`；`ISIconLayerElement`、`ISIconLayerGroup`、`IFImage`、`+[IFColor white]` | 系统框架导出的私有接口一律在这里声明 | 2、6、7 |
 | `Package.swift` | 修改 | SpringboardCore 链接 CalendarUIKit（`linkingPrivateFrameworks`） | 日历的分类在 CalendarUIKit 里 | 6 |
 | `Sources/LaunchpadAwakenerPayloadCore/Host/DockNotificationBadges.swift` · `DockNotificationBadges`、`DockNotificationCenterBadgeConnection` proxy | 新增 | 拿 Dock 的通知中心连接实例，判空后请它重发；查某个 App 关没关角标；把 hook 抄来的数据转成 `BadgeLabelStore` 的更新 | 注入版的 type 2 来源 | 3 |
@@ -129,7 +129,7 @@ Launchpad 里的 App 图标右上角显示红色数字角标（信息、邮件�
 | `Sources/LaunchpadAwakenerSpringboardCore/Interface/SpringboardBadgeLayer.swift` · `SpringboardBadgeLayer` | 新增 | iOS 风格的角标：尺寸、配色、弹簧缩放与交叉淡化 | iOS 风格的外观 | 8 |
 | `Sources/LaunchpadAwakenerSpringboardCore/Interface/SpringboardClockSecondHandLayer.swift` · `SpringboardClockSecondHandLayer` | 新增 | iOS 风格下叠在时钟上的秒针，60 秒一圈的重复旋转，颜色随样式 | 不每秒重画整张图 | 8 |
 | `Tests/LaunchpadAwakenerSpringboardCoreTests/BadgeLabelStoreTests.swift` | 新增 | 合并顺序、关掉角标、文件夹求和、大小写 | 第 1 步的行为 | 1 |
-| `Tests/LaunchpadAwakenerSpringboardCoreTests/RunningApplicationStatusLabelsTests.swift` | 新增 | 测试进程给自己设 `StatusLabel` 后能读回、能收到变化 | 第 2 步的行为 | 2 |
+| `Tests/LaunchpadAwakenerSpringboardCoreTests/RunningApplicationStatusLabelsTests.swift` | 新增 | 测试进程给自己设 `StatusLabel` 后能读回，下一次重读报出变化 | 第 2 步的行为 | 2 |
 | `Tests/LaunchpadAwakenerPayloadCoreTests/DockSignatureTests.swift` | 修改 | 记下新调用与 hook 的编码 | 项目约定 | 3、5 |
 | `Tests/LaunchpadAwakenerStandaloneCoreTests/NotificationCenterBadgeDatabaseTests.swift` | 新增 | 用临时目录里按同样表结构建的库，测读取与 `db-wal` 变化 | 第 4 步的行为 | 4 |
 | `Tests/LaunchpadAwakenerSpringboardCoreTests/StatusLabelLayerTests.swift` | 新增 | 等价图层的宽度、位置，离屏 `CARenderer` 比对像素 | 第 5 步的行为 | 5 |
@@ -151,7 +151,7 @@ LaunchpadAwakenerSpringboardCore
 +   SpringboardBadgeSource       start(update:), stop()
 ~   SpringboardLayerFactory      + makeStatusLabelLayer, setStatusLabel
   System/
-+   RunningApplicationStatusLabels.swift   LaunchServices StatusLabel + change notifications
++   RunningApplicationStatusLabels.swift   LaunchServices StatusLabel, reread every second while shown
 +   LiveIconRenderer.swift                 Calendar (ISIcon initWithDate:) / Clock (ISIconLayerGroup hands)
   Interface/
 ~   SpringboardItemLayer         + statusLabelLayer (in jitterLayer, outside imageGroupLayer)
@@ -308,11 +308,11 @@ package enum LiveIconRenderer {
    - 行为：`appliesSourcesInDockOrder`；`hidesEveryLabelOfDisabledApplication`；`matchesBundleIdentifiersCaseInsensitively`；`sumsNumericLabelsForFolder`；`ignoresNonNumericLabelsInFolderSum`；`returnsNoFolderLabelForZero`；`replaceAllDropsLabelsMissingFromTheNewSet`
    - 验收：`queued-build swift test --filter BadgeLabelStoreTests --scratch-path …` → 退出码 0（只有单元测试）
    - 证据：`swift test --filter BadgeLabelStoreTests` → 退出码 0（7 个；先跑时编译失败），全量退出码 0
-2. **运行中 App 的角标（两版共用）** —— `RunningApplicationStatusLabels.swift`、私有接口头文件的 LaunchServices 部分、`RunningApplicationStatusLabelsTests`
+2. **运行中 App 的角标（两版共用）**（已完成） —— `RunningApplicationStatusLabels.swift`、私有接口头文件的 LaunchServices 部分、`RunningApplicationStatusLabelsTests`
    - 依赖：步骤 1
-   - 行为：`readsStatusLabelOfRunningApplications`；`reportsChangeWhenStatusLabelChanges`；`treatsEmptyLabelAsNoBadge`；`stopsNotificationsOnStop`
-   - 验收：测试进程给自己设 `StatusLabel`，经来源读回并收到变化 → 测试退出码 0；测试 MacBook 上独立版 `--self-check` 的日志列出运行中带角标的 App
-   - 证据：
+   - 行为：`readsStatusLabelOfRunningApplications`；`reportsChangeWithinOneReadInterval`；`treatsEmptyLabelAsNoBadge`；`stopsRereadingOnStop`
+   - 验收：测试进程给自己设 `StatusLabel`，经来源读回，改值后一个重读周期内报出变化 → 测试退出码 0；测试 MacBook 上独立版 `--self-check` 的日志列出运行中带角标的 App
+   - 证据：`swift test --filter RunningApplicationStatusLabelsTests` → 退出码 0（4 个；把 `stop()` 改成空操作、把读出的角标改错时有 2 个失败），全量退出码 0；独立版构建退出码 0；测试机上的自检并入 C1
 3. **注入版：通知中心的角标** —— `DockNotificationBadges.swift`、`DockNotificationBadgeHooks`、`PayloadEntry.swift`、`DockBadgeSource`、`DockSignatureTests`
    - 依赖：步骤 1、2
    - 行为：`recordsBadgeCountsAfterDockHandlesThem`；`asksUsernotedToResendOnLoad`；`skipsResendWhenConnectionIsNil`；`tracksDisabledBundleIdentifiers`；`losesOnlyBadgesWhenSignaturesMismatch`
@@ -371,3 +371,6 @@ C1. **检查点：两版、两个系统上角标与实时图标都对** —— �
 | 2026-12-18 | 功能分支从 `feature/ios-style-foundation` 切出 | 第 8 步要用地基的开关，地基已合进本地 `main` 但还没推送 |
 | 2026-12-18 | 「纯数字」指去掉首尾空格后全是 ASCII 数字；空字符串当作没有角标；文件夹的和按当前地区带千分位 | 与 15 的 `_recalculateStatusLabel` 只合计数字角标一致 |
 | 2026-12-18 | 两个宿主先各给一个返回 nil 的 `badgeSource`，不用协议扩展给默认值 | 以后漏实现时编译器会报错 |
+| 2026-12-18 | 运行中 App 的角标改为界面显示期间每秒重读，不订阅通知 | 第 2 步的小实验证实 LaunchServices 改 `StatusLabel` 时不发通知（26、27 都一样）；全扫一遍只要 5–8 ms |
+| 2026-12-18 | 测试进程先 `NSApplication.shared` 让 LaunchServices 登记它，再给自己设角标；在 GitHub Actions 上跳过 | 不登记就拿不到自己的 ASN；runner 上登记不一定成功 |
+| 2026-12-18 | `RunningApplicationStatusLabels` 直接遵循 `SpringboardBadgeSource`；打开时整组以 `replaceAll` 报出，之后只报变化 | 第 3、4 步的宿主来源合用它 |
