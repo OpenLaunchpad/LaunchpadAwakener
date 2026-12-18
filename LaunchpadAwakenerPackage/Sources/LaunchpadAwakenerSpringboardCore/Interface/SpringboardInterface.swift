@@ -282,28 +282,51 @@ final class SpringboardInterface {
 
     /// Sets how far shown the springboard is, without animation: the whole thing fades with it while the
     /// pages shrink from 1.05 to their size (`-[LPSpringboard _animateToVisibility:]`, 15.5 `0x1000B209C`).
-    func setVisibility(_ visibility: Double) {
+    /// A pinch drives it frame by frame in both styles; the iOS style's own mapping of a pinch is still to
+    /// come, so it fades and scales as 15 does for now.
+    func setVisibility(_ visibility: Double, reducesMotion: Bool = SpringboardPreferences.reducesMotion) {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         containerLayer.opacity = Float(min(max(visibility, 0), 1))
-        if !SpringboardPreferences.reducesMotion {
+        if !reducesMotion {
             let gridScale = SpringboardPinch.gridScale(forVisibility: visibility)
             scalingLayer.transform = CATransform3DMakeScale(gridScale, gridScale, 1)
         }
         CATransaction.commit()
     }
 
-    /// 15's entrance: from hidden, fade in while the pages shrink from 1.05, ease-in
-    /// (`-[Springboard performEnterAnimation:]`, `0x10002E1C8`).
-    func animateEntrance(duration: CFTimeInterval) {
-        setVisibility(0)
+    /// Plays the entrance from hidden. 15's: fade in while the pages shrink from 1.05, ease-in
+    /// (`-[Springboard performEnterAnimation:]`, `0x10002E1C8`). The iOS style's fades in the same way, but
+    /// instead of shrinking the pages flies the icons of the page in front in from around the screen (see
+    /// ``SpringboardFlyIn``); a folder reopened over them still shrinks from 1.05 as in 15. With Reduce
+    /// Motion both only fade.
+    func animateEntrance(duration: CFTimeInterval, reducesMotion: Bool = SpringboardPreferences.reducesMotion) {
+        setVisibility(0, reducesMotion: reducesMotion)
+        let fliesIn = style == .ios && !reducesMotion
+        // The icons fly in place of the pages shrinking; an open folder over them still shrinks.
+        let scaledLayer: CALayer? = fliesIn && folderPanel == nil ? nil : scalingLayer
+        if fliesIn, scaledLayer == nil {
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            springboardLayer.transform = CATransform3DIdentity
+            CATransaction.commit()
+        }
+        // Every layer here is new: the start has to be committed before anything animates from it.
         CATransaction.flush()
         CATransaction.begin()
         CATransaction.setAnimationDuration(duration)
         CATransaction.setAnimationTimingFunction(CAMediaTimingFunction(name: .easeIn))
         containerLayer.opacity = 1
-        scalingLayer.transform = CATransform3DIdentity
+        scaledLayer?.transform = CATransform3DIdentity
         CATransaction.commit()
+        if fliesIn, let pageGrid = mainPages.currentPageGrid, let iconAreaLayer = pageGrid.itemLayers.first?.superlayer {
+            SpringboardFlyIn.animateEntrance(
+                of: pageGrid.itemLayers,
+                in: iconAreaLayer,
+                blurring: pageGrid.gridLayer,
+                screenSize: metrics.input.screenSize
+            )
+        }
     }
 
     /// 15's exit: fade out while the pages grow to 1.05, ease-out (`-[Springboard performExitAnimation:]`,

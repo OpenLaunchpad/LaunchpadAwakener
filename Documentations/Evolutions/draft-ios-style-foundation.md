@@ -104,10 +104,11 @@
 ### 打开与收起的飞入飞出
 
 - **打开**：
-  - 图标区（`mainPages.scrollLayer`，只当前页可见）的 `sublayerTransform` 设透视 m34 = −1/5082.2，消失点在图标区中心。
+  - 当前页里图标的直接父图层（页网格里装图标的那一层）的 `sublayerTransform` 设透视 m34 = −1/5082.2，消失点在那一层 bounds 的中心。普通 `CALayer` 会把子图层压平到 z = 0，透视放在更外层，图标的 `zPosition` 就不产生纵深。
   - 当前页每个图标挂两段叠加的 `CASpringAnimation`：一段是 `transform` 的平移，从 (P − C)·0.7 到 0，阻尼比 1、response 0.36；一段是 `zPosition`，从 10000 到 0，阻尼比 0.82，response 0.42 + (min(d/R, 1))³/1.4。
   - C 是图标区中心往上 16 pt。R 按屏幕换算：iPad 13 寸（1376 pt 长边）用 666，Mac 上取 666 × 长边 / 1376。
-  - 图标区的高斯模糊半径随散开值从 6 降到 0。
+  - 当前页网格的高斯模糊半径随散开值从 6 降到 0（追加在网格已有的滤镜之后，撤时按名字只撤它）；别的页不加，省去离屏绘制。
+  - 所有弹簧结束后撤掉透视与模糊；那时图标上若已有新的纵深动画（再次打开），留给它。
   - 背景照 15 淡入，时长不变。
 - **收起**：反过来。平移从 0 到 (P − C)·0.7；`zPosition` 从 0 到 10000，response 0.42 − (min(d/R, 1))³/1.4，至少 0.12；模糊从 0 到 10，图标区不透明度按 s² 降。等所有弹簧到达稳定时长（`settlingDuration`，最长截到 0.6 秒）再收尾。
 - **弹簧参数的换算**：response 与阻尼比换成 Core Animation 的弹簧：mass 1，stiffness (2π/response)²，damping 4π·阻尼比/response。
@@ -194,7 +195,7 @@ SpringboardController.show
         ├─ .launchpad15: scalingLayer 1.05 → 1, containerLayer opacity 0 → 1   (unchanged)
         └─ .ios:
              containerLayer opacity 0 → 1 (background, as 15)
-             scrollLayer.sublayerTransform.m34 = −1/5082.2, blur 6 → 0
+             current page: items' parent sublayerTransform.m34 = −1/5082.2, grid blur 6 → 0
              for item in current page:
                SpringboardFlyIn.parameters(item.position, center, screen)
                + additive spring transform.translation (P − C)·0.7 → 0   ζ 1, response 0.36
@@ -222,8 +223,8 @@ collapsed (.ios)                          expanded (.ios, focused or typing)
 ```text
   springboardLayer : CALayer
     noResultsLayer : CATextLayer
-    mainPages.scrollLayer : CALayer                 ~ .ios: sublayerTransform m34, blur filter
-      page grids (ECGridLayer / replica)
+    mainPages.scrollLayer : CALayer
+~     page grids (ECGridLayer / replica)          .ios, current page: blur filter; items' parent: sublayerTransform m34
         SpringboardItemLayer                       ~ .ios: fly-in springs (transform, zPosition)
     mainPages.pagerControlLayer : CALayer
 ~   searchFieldLayer : SpringboardSearchFieldLayer          .launchpad15 (unchanged)
@@ -350,11 +351,11 @@ package struct SpringboardFlyIn {
    - 行为：`sizesCollapsedCapsuleFromTextAndLoupe`；`expandsToSearchFieldWidthWhenFocused`；`expandsWhenTypingStartsAnywhere`；`collapsesWhenClearedAndUnfocused`；`hostsTextFieldAtExpandedGeometry`；`keepsLaunchpad15FieldInDefaultStyle`
    - 验收：单元测试退出码 0；测试 MacBook 上开关打开后 `--self-check`（独立版）日志写出胶囊的收起与展开 frame 与玻璃是否建成；要你看：胶囊的样子、点进去展开、输入法能用
    - 证据：`swift test --filter SpringboardSearchCapsuleTests` → 退出码 0（7 个），全量退出码 0；两个 scheme 的 `RunScript.sh --no-launch` 退出码 0；测试机上的 `--self-check` 与看界面并入 C1
-5. **打开时的飞入** —— `SpringboardFlyIn`、`SpringboardInterface.animateEntrance`、`SpringboardFlyInTests`
+5. **打开时的飞入**（已完成） —— `SpringboardFlyIn`、`SpringboardInterface.animateEntrance`、`SpringboardFlyInTests`
    - 依赖：步骤 1
    - 行为：`spreadsItemsAboutCenterRaisedBy16Points`；`delaysOuterItemsByDistance`；`convertsResponseAndDampingToCoreAnimationSpring`；`animatesOnlyCurrentPage`；`fadesOnlyWhenReduceMotionIsOn`；`keepsLaunchpad15EntranceInDefaultStyle`
    - 验收：单元测试退出码 0；要你看：测试 MacBook 上录屏（`screencapture -v`）逐帧对照模拟器解锁的录屏，图标从外围收拢、外圈晚到
-   - 证据：
+   - 证据：`swift test --filter SpringboardFlyInTests` → 退出码 0（临时关掉飞入时 4 个行为测试失败），全量退出码 0；两个 scheme 的 `RunScript.sh --no-launch` 退出码 0；测试机上的录屏对照并入 C1
 6. **收起时的飞出与捏合** —— `SpringboardFlyIn`、`SpringboardInterface.animateExit` / `setVisibility`、`SpringboardFlyInTests`
    - 依赖：步骤 5
    - 行为：`fliesItemsOutAndFadesBySquareOfSpread`；`clampsExitResponseAtMinimum`；`finishesHidingAfterLongestSettlingDuration`；`mapsPinchVisibilityToSpreadWithoutDepth`；`reversesCleanlyWhenReopenedWhileClosing`
@@ -397,3 +398,5 @@ C1. **检查点：iOS 风格的地基在两版、两个系统上都能用** —�
 | 2026-12-18 | 胶囊图层的 frame 一直是展开后的 250×30，只让玻璃形状、放大镜与占位文字动；里面套 15 那个 25 高的框上下居中 | 托管框的位置与大小和 15 完全一样，辅助进程不用改 |
 | 2026-12-18 | 展开后放大镜离左边 11.5、占位文字移到 15 的文字起点；占位文字用白色 60% 不透明 | 与收起时的内缩一致；15 的 36% 在玻璃上太淡 |
 | 2026-12-18 | 所有自搭玻璃共用一个 group 名 `com.MxIris.LaunchpadAwakener.glass`，明暗每次打开读 `AppleInterfaceStyle` | 文件夹的玻璃以后共用 |
+| 2026-12-18 | 透视放在当前页图标的直接父图层上，模糊放在当前页的网格上，而不是整个图标区 | 普通 `CALayer` 把子图层压平到 z = 0，放在外层 `zPosition` 不产生纵深；只模糊当前页省离屏绘制 |
+| 2026-12-18 | 第 5 步只做进场；iOS 风格下捏合暂时沿用 15 的整体淡入与缩放，第 6 步改成按散开值映射 | 按落地步骤拆分 |
