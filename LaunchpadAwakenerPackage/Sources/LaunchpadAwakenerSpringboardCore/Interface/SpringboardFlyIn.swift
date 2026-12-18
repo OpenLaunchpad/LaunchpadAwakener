@@ -20,14 +20,16 @@ import QuartzCore
 /// from 0 towards the eye with a response that shrinks with the distance instead, to no less than 0.12 s, so
 /// the outer icons leave first; the icon area blurs up to 10 points and fades by the square of the spread
 /// (`0x224D14798`). Unlike SpringBoard's, the depth stops halfway to the eye (``exitZPosition``), so an
-/// icon grows to twice its size at most and never passes behind the eye. A pinch sets the spread itself,
-/// frame by frame, with the depth left at 0.
+/// icon grows to twice its size at most and never passes behind the eye. The springboard goes when its
+/// fade ends, as 15's does, while the slowest springs are still settling: by then nothing of them shows.
+/// A pinch sets the spread itself, frame by frame, with the depth left at 0.
 ///
 /// The grid sets every icon's frame itself, with actions disabled, so the springs go on what it never
 /// sets: an additive translation of the icon's `transform` and an additive `zPosition`, the icon's own
 /// values staying identity and 0. Flying in, they end at 0 and are removed once they have settled; flying
 /// out, they hold where they end until the springboard is gone. Jiggle's shakes stay on the icon's
-/// `jitterLayer`, and a drag or a hover still sets the icon's own `transform`.
+/// `jitterLayer`, and a hover still sets the icon's own `transform`; an icon picked up while still flying
+/// in stops flying (``stopFlying(_:)``), so that it follows the pointer.
 package struct SpringboardFlyIn {
     /// How one icon moves: where its spread starts and how its depth springs.
     package struct ItemMotion: Equatable {
@@ -59,8 +61,6 @@ package struct SpringboardFlyIn {
     /// The icon area's blur at spread 0 flying in, and flying out.
     static let entranceBlurRadius: CGFloat = 6
     static let exitBlurRadius: CGFloat = 10
-    /// The longest the springboard stays up flying out, however long its springs take to settle.
-    static let maximumExitDuration: CFTimeInterval = 0.6
     static let zDampingRatio: CGFloat = 0.82
     static let baseZResponse: CFTimeInterval = 0.42
     static let minimumExitZResponse: CFTimeInterval = 0.12
@@ -124,13 +124,6 @@ extension SpringboardFlyIn {
         let elapsed = max(time, 0)
         return end + (start - end) * CGFloat((1 + angularFrequency * elapsed) * exp(-angularFrequency * elapsed))
     }
-
-    /// How long after flying out starts the springboard may go: once its longest spring has settled, but
-    /// no later than 0.6 s — by then the icons have long faded out, and the depth springs that settle
-    /// latest would only keep the window up.
-    package static func exitFinishDelay(forLongestSettlingDuration longestSettlingDuration: CFTimeInterval) -> CFTimeInterval {
-        min(max(longestSettlingDuration, 0), maximumExitDuration)
-    }
 }
 
 // MARK: - Animating
@@ -140,8 +133,10 @@ extension SpringboardFlyIn {
     static let depthAnimationKey = "SpringboardFlyIn.depth"
     static let blurAnimationKey = "SpringboardFlyIn.blur"
     static let opacityAnimationKey = "SpringboardFlyIn.opacity"
-    static let blurFilterName = "gaussianBlur"
-    static let blurRadiusKeyPath = "filters.gaussianBlur.inputRadius"
+    /// The fly-in's blur goes by a name of its own, not the `gaussianBlur` a Gaussian blur gets from its
+    /// type, so that a blur the grid has of its own is neither animated nor taken off with it.
+    static let blurFilterName = "springboardFlyInBlur"
+    static let blurRadiusKeyPath = "filters.\(blurFilterName).inputRadius"
     /// How many steps the page's fade by the square of the spread is drawn in.
     static let opacityKeyframeCount = 40
 
@@ -168,13 +163,15 @@ extension SpringboardFlyIn {
         )
     }
 
-    /// The low-quality Gaussian blur iOS puts on its icon container, at radius 0; nil if the system has none.
+    /// The low-quality Gaussian blur iOS puts on its icon container, at radius 0, named ``blurFilterName``;
+    /// nil if the system has none.
     static func makeBlurFilter() -> CAFilter? {
         guard
             let filterType = QuartzCorePrivate.stringConstant(named: "kCAFilterGaussianBlur"),
             let filter = CAFilter(type: filterType),
             filter.inputKeys.contains("inputRadius")
         else { return nil }
+        filter.setValue(blurFilterName, forKey: "name")
         filter.setValue(0, forKey: "inputRadius")
         if filter.inputKeys.contains("inputQuality") {
             filter.setValue("low", forKey: "inputQuality")
@@ -264,9 +261,6 @@ extension SpringboardFlyIn {
     /// unblurred and opaque. Flying in, the springs end there and are removed once settled, and then the
     /// perspective and the blur come off too, unless something else has started meanwhile. Flying out, they
     /// hold where they end until the springboard is torn down.
-    ///
-    /// - Returns: The longest of the springs' settling durations.
-    @discardableResult
     @MainActor
     static func animate(
         _ direction: Direction,
@@ -275,7 +269,7 @@ extension SpringboardFlyIn {
         page pageLayer: CALayer,
         screenSize: CGSize,
         fromCurrentState: Bool
-    ) -> CFTimeInterval {
+    ) {
         let flyIn = SpringboardFlyIn(iconAreaBounds: iconAreaLayer.bounds, screenSize: screenSize)
         let isEntering = direction == .entering
         let motions = itemLayers.map { flyIn.motion(forItemAt: cellCenter(of: $0), isEntering: isEntering) }
@@ -309,7 +303,6 @@ extension SpringboardFlyIn {
             }
         }
 
-        var settlingDurations: [CFTimeInterval] = []
         if hasBlur {
             let blur = springAnimation(keyPath: blurRadiusKeyPath, response: spreadResponse, dampingRatio: spreadDampingRatio)
             blur.fromValue = startBlurRadius
@@ -318,7 +311,6 @@ extension SpringboardFlyIn {
                 holdingItsEnd(blur)
             }
             pageLayer.add(blur, forKey: blurAnimationKey)
-            settlingDurations.append(blur.duration)
         }
         if abs(startOpacity - endOpacity) > 1e-6 {
             let fade = opacityAnimation(from: startOpacity, to: endOpacity)
@@ -326,7 +318,6 @@ extension SpringboardFlyIn {
                 holdingItsEnd(fade)
             }
             pageLayer.add(fade, forKey: opacityAnimationKey)
-            settlingDurations.append(fade.duration)
         } else {
             pageLayer.removeAnimation(forKey: opacityAnimationKey)
         }
@@ -351,10 +342,22 @@ extension SpringboardFlyIn {
             }
             itemLayer.add(translation, forKey: translationAnimationKey)
             itemLayer.add(depth, forKey: depthAnimationKey)
-            settlingDurations.append(contentsOf: [translation.duration, depth.duration])
         }
         CATransaction.commit()
-        return settlingDurations.max() ?? 0
+    }
+
+    /// Takes the springs of a flight off one icon, leaving it where its own values put it: an icon picked
+    /// up while still flying in would otherwise stay offset from the pointer until they settled.
+    ///
+    /// - Returns: Whether it was flying. Until the next commit its presentation still shows the flight, so
+    ///   an implicit animation started now would set out from there.
+    @discardableResult
+    @MainActor
+    static func stopFlying(_ itemLayer: CALayer) -> Bool {
+        let wasFlying = itemLayer.animation(forKey: translationAnimationKey) != nil || itemLayer.animation(forKey: depthAnimationKey) != nil
+        itemLayer.removeAnimation(forKey: translationAnimationKey)
+        itemLayer.removeAnimation(forKey: depthAnimationKey)
+        return wasFlying
     }
 
     /// Takes the perspective and the blur off once the icons have flown in, unless a new flight or a pinch

@@ -548,7 +548,7 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
         <li><strong>一个偏好键，两个 App 共用</strong>：<code>com.apple.dock</code> 域的 <code>springboard-style</code>，值为 <code>ios</code> 时是 iOS 风格，其他或没有时是 15。和其他 <code>springboard-*</code> 键放在一起，注入版的 Dock 与独立版都已经读这个域，下次打开就生效，不需要经 payload 通道传。键名与取值定义在不依赖任何东西的 <code>LaunchpadAwakenerShared</code>，App 与界面层都从这里取。</li>
         <li><strong>两个 App 各加一行</strong>：
           <ul>
-            <li>注入版控制面板「Launchpad」一节加「iOS style」开关，副标题「Glass folders and search, iOS animations. Takes effect the next time Launchpad opens.」；SIP 开着、只装独立版时这一行同样显示。</li>
+            <li>注入版控制面板「Launchpad」一节加「iOS style」开关，副标题「Glass search field and iOS animations. Takes effect the next time Launchpad opens.」；SIP 开着、只装独立版时这一行同样显示。</li>
             <li>独立版设置窗口加「iOS Style:」开关。</li>
             <li>两边经同一个 <code>LaunchpadStyleSetting</code> 读写，界面每次出现时从偏好读回，终端里改的值也能看到。关掉时删掉这个键，不在 Dock 的偏好里留痕迹。</li>
           </ul>

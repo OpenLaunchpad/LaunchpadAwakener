@@ -87,7 +87,7 @@ final class ControlPanelViewController: XiblessViewController<XiblessView> {
     private let dockAppsIconSwitch = NSSwitch()
     private lazy var dockAppsIconRow = FormRowView(title: "Use the Launchpad icon for Apps", subtitle: "", accessoryView: dockAppsIconSwitch)
     private let launchpadStyleSwitch = NSSwitch()
-    private lazy var launchpadStyleRow = FormRowView(title: "iOS style", subtitle: "Glass folders and search, iOS animations. Takes effect the next time Launchpad opens.", accessoryView: launchpadStyleSwitch)
+    private lazy var launchpadStyleRow = FormRowView(title: "iOS style", subtitle: "Glass search field and iOS animations. Takes effect the next time Launchpad opens.", accessoryView: launchpadStyleSwitch)
     private let dockBuildStatusView = StatusIndicatorView()
     private lazy var dockBuildRow = FormRowView(title: "Dock build", accessoryView: dockBuildStatusView)
     private let organizeButton = ControlPanelViewController.makeButton(title: "Organize…", controlSize: .regular)

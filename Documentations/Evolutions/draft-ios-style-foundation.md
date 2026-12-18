@@ -7,7 +7,7 @@
 - **所属愿景**: [iOS 风格的 Launchpad](../Visions/IOSStyleLaunchpad.md)
 - **关联提案**: [补上 macOS 15 的 App 角标与日历、时钟的实时图标](draft-badges-and-live-icons.md)（第 8 步用本提案的开关）、[iOS 式文件夹](draft-ios-style-folders.md)（用本提案的开关与玻璃）
 - **实现分支 / PR**: `feature/ios-style-foundation`
-- **配套文档**: 待定 —— 落地时登记实现说明的链接
+- **配套文档**: 实现说明 [Launchpad 复刻](../Internal/LaunchpadReplica.md)（「iOS 风格」各段、「自搭玻璃：参数从哪来」、验证里的「iOS 风格在测试机上」）、[独立版](../Internal/StandaloneLaunchpad.md)、[控制面板](../Internal/ControlPanel.md)
 - **网页版**: 同目录同名的 `.html`
 
 ## 摘要
@@ -79,7 +79,7 @@
 
 - **一个偏好键，两个 App 共用**：`com.apple.dock` 域的 `springboard-style`，值为 `ios` 时是 iOS 风格，其他或没有时是 15。和其他 `springboard-*` 键放在一起，注入版的 Dock 与独立版都已经读这个域，下次打开就生效，不需要经 payload 通道传。键名与取值定义在不依赖任何东西的 `LaunchpadAwakenerShared`，App 与界面层都从这里取。
 - **两个 App 各加一行**：
-  - 注入版控制面板「Launchpad」一节加「iOS style」开关，副标题「Glass folders and search, iOS animations. Takes effect the next time Launchpad opens.」；SIP 开着、只装独立版时这一行同样显示。
+  - 注入版控制面板「Launchpad」一节加「iOS style」开关，副标题「Glass search field and iOS animations. Takes effect the next time Launchpad opens.」（文件夹的玻璃在另一份提案里，落地时再补进副标题）；SIP 开着、只装独立版时这一行同样显示。
   - 独立版设置窗口加「iOS Style:」开关。
   - 两边经同一个 `LaunchpadStyleSetting` 读写，界面每次出现时从偏好读回，终端里改的值也能看到。关掉时删掉这个键，不在 Dock 的偏好里留痕迹。
 - **界面层的分支**：`SpringboardPreferences.style` 返回 `SpringboardStyle`（`.launchpad15` 或 `.ios`），在每次 `show` 时读一次，存在这次的 `SpringboardInterface` 里；显示期间改开关不影响已经开着的界面。
@@ -110,7 +110,7 @@
   - 当前页网格的高斯模糊半径随散开值从 6 降到 0（追加在网格已有的滤镜之后，撤时按名字只撤它）；别的页不加，省去离屏绘制。
   - 所有弹簧结束后撤掉透视与模糊；那时图标上若已有新的纵深动画（再次打开），留给它。
   - 背景照 15 淡入，时长不变。
-- **收起**：反过来。平移从 0 到 (P − C)·0.7；`zPosition` 从 0 到视点距离的一半（5082.2 / 2 ≈ 2541，图标最多放大到 2 倍、不越过视点），response 0.42 − (min(d/R, 1))³/1.4，至少 0.12；模糊从 0 到 10，图标区不透明度按 s² 降。等所有弹簧到达稳定时长（`settlingDuration`，最长截到 0.6 秒）再收尾。
+- **收起**：反过来。平移从 0 到 (P − C)·0.7；`zPosition` 从 0 到视点距离的一半（5082.2 / 2 ≈ 2541，图标最多放大到 2 倍、不越过视点），response 0.42 − (min(d/R, 1))³/1.4，至少 0.12；模糊从 0 到 10，图标区不透明度按 s² 降。背景淡完（收起时长，默认 0.25 秒）就收尾：这时整层已全透明，后面的弹簧看不见，不等它们，免得透明的全屏窗口挡住点击。飞入途中开始拖动的图标立即停飞，跟着指针走。
 - **弹簧参数的换算**：response 与阻尼比换成 Core Animation 的弹簧：mass 1，stiffness (2π/response)²，damping 4π·阻尼比/response。
 - **只动当前页**：别的页不可见，不加动画。
 - **开着的文件夹**：打开时如果要恢复一个开着的文件夹（`restore`），文件夹照 15 淡入，主页的图标照样飞入。
@@ -303,7 +303,8 @@ package struct SpringboardFlyIn {
 ```
 
 - **R 的换算**：R = 666 × max(屏宽, 屏高) / 1376。
-- **收尾时刻**：所有弹簧的 `settlingDuration` 取最大值，截到 0.6 秒；界面在那之后 `finishHiding`。
+- **收尾时刻**：容器的淡出结束（收起时长）就 `finishHiding`，与 15 相同。
+- **飞入的模糊滤镜**：专用名字 `springboardFlyInBlur`，键路径由它拼出，网格原有的同类滤镜不受影响。
 - **背板的外扩**：滤镜边距取参数表里的 `marginWidth` 对应的点数；`shapeFrame` 变化时背板 frame 等于形状外扩这个边距。
 
 ## 影响
@@ -358,7 +359,7 @@ package struct SpringboardFlyIn {
    - 证据：`swift test --filter SpringboardFlyInTests` → 退出码 0（临时关掉飞入时 4 个行为测试失败），全量退出码 0；两个 scheme 的 `RunScript.sh --no-launch` 退出码 0；测试机上的录屏对照并入 C1
 6. **收起时的飞出与捏合**（已完成） —— `SpringboardFlyIn`、`SpringboardInterface.animateExit` / `setVisibility`、`SpringboardFlyInTests`
    - 依赖：步骤 5
-   - 行为：`fliesItemsOutAndFadesBySquareOfSpread`；`clampsExitResponseAtMinimum`；`finishesHidingAfterLongestSettlingDuration`；`mapsPinchVisibilityToSpreadWithoutDepth`；`reversesCleanlyWhenReopenedWhileClosing`
+   - 行为：`fliesItemsOutAndFadesBySquareOfSpread`；`clampsExitResponseAtMinimum`；`finishesHidingWhenContainerFadeEnds`；`mapsPinchVisibilityToSpreadWithoutDepth`；`reversesCleanlyWhenReopenedWhileClosing`
    - 验收：单元测试退出码 0；要你看：测试 MacBook 上点空白处收起、捏合打开与收起的录屏
    - 证据：`swift test --filter SpringboardFlyInTests` → 退出码 0（14 个；界面层退回 15 做法时 4 个失败），全量连跑两次退出码 0；两个 scheme 的 `RunScript.sh --no-launch` 退出码 0；录屏并入 C1
 
@@ -368,10 +369,23 @@ C1. **检查点：iOS 风格的地基在两版、两个系统上都能用**（�
 
 ## 实测结果
 
-实现后填写。
+- **完整验证**：`queued-build swift test`（全量）退出码 0，SpringboardCore 415 个、其余各组全部通过；两个 scheme 的 `RunScript.sh --no-launch` 退出码 0，切片 `x86_64 arm64 arm64e`。
+- **测试机**（C1，详见实现说明「iOS 风格在测试机上」）：
+
+| 项目 | MacBook 27.2.1 | 26.6.2 虚拟机 |
+|---|---|---|
+| 开关写偏好 | 控制面板切三次，`defaults read` 依次为 `ios`、无、`ios` | 没测 |
+| 玻璃建成（自检） | 是，胶囊 62×30 / 250×30 | 是 |
+| 飞入 | 约 0.4 秒，外圈最后到（60 帧录屏） | 截图正常，录屏没录成 |
+| 收起 | 修前两三帧就没了，修后约 0.13 秒边放大边淡出 | 没录 |
+| 搜索胶囊 | 点进去展开、打「safari」出结果 | 截图里有玻璃胶囊 |
+| 注入版 | 没验：开发版的 daemon 不回话 | 只换 payload 注入，23 个签名全吻合 |
+
+- **没做的验证**：MacBook 上注入版（daemon 卡住，与本分支无关）；独立版设置窗口里的开关（要从 Dock 菜单打开）。
 
 ## 后续项
 
+- **全量测试里偶发失败的一条**：`DockAppsIconHostTests` 的「an executable that cannot run puts the cannot-open slash…」在负载高时失败过一次，单独跑与重跑都通过；与本分支无关，留给单独排查。
 - **运行时取玻璃参数**：独立版可以离屏建一个隐藏的 `NSGlassEffectView`，按目标尺寸把滤镜的输入拷过来，参数就跟着系统走；注入版没有 AppKit，要由 App 取好经 payload 通道送进去。先用内置的表，系统升级后玻璃明显不对再做。
 
 ## 决策日志
@@ -404,3 +418,7 @@ C1. **检查点：iOS 风格的地基在两版、两个系统上都能用**（�
 | 2026-12-18 | 捏合时网格不透明度取 v²、模糊取 10·(1 − v)，容器照 15 取 v；打开途中开始捏合时平移、模糊、不透明度交给手指，纵深弹簧自己落回 0 | 照收起的规则映射；纵深不跟手 |
 | 2026-12-18 | 「收起途中再打开」的原地掉头只在界面层成立：控制器仍照旧先收尾、再新建界面 | 复用正在收起的界面要改窗口、焦点与 Dock 显隐，超出本提案；日常走得到的「打开途中收起」与「捏合放弃后飞出」都能掉头 |
 | 2026-12-18 | 飞出的纵深终点从 SpringBoard 的 10000 改成视点距离的一半（约 2541） | C1 在测试机上录到收起时图标 0.03–0.1 秒就越过视点消失、越过前放大到盖满全屏：iOS 的飞出发生在锁屏盖下来时，被锁屏挡住；Launchpad 收起时露出的是桌面，照抄就一闪而过 |
+| 2026-12-18 | 收尾时刻改为容器淡完（收起时长）即收，不再等最长弹簧 | 自审发现：容器 0.25 秒已全透明，多等的 0.35 秒里透明的全屏窗口会吃掉点击 |
+| 2026-12-18 | 飞入的模糊滤镜用专用名字；飞入途中开始拖动的图标立即撤掉飞行动画，放大也不带动画 | 自审发现：按类型名会误撤网格自带的模糊；残留的叠加动画让被拖的图标偏离指针 |
+| 2026-12-18 | 控制面板副标题先不提玻璃文件夹 | 本分支没有文件夹的玻璃，单独合入时说明要与实际一致 |
+| 2026-12-18 | 实现完成，待用户看过后收尾 | 自审两轮后还要第三轮，结果写在报告里 |

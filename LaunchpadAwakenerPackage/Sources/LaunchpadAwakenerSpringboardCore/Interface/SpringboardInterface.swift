@@ -369,8 +369,9 @@ final class SpringboardInterface {
     /// Plays the exit, then calls `completion` unless an entrance has turned it round meanwhile. 15's: fade
     /// out while the pages grow to 1.05, ease-out (`-[Springboard performExitAnimation:]`, `0x1000303C4`).
     /// The iOS style's fades out the same way, but instead of growing the pages flies the icons of the page
-    /// in front out from wherever they are, and finishes once its springs have settled, after 0.6 s at the
-    /// latest (see ``SpringboardFlyIn``); an open folder over them still grows to 1.05. With Reduce Motion
+    /// in front out from wherever they are (see ``SpringboardFlyIn``); an open folder over them still grows
+    /// to 1.05. It finishes when the fade ends, as 15's does: the springs still settling by then no longer
+    /// show, and an invisible window over the whole screen would only swallow clicks. With Reduce Motion
     /// both only fade.
     func animateExit(
         duration: CFTimeInterval,
@@ -404,9 +405,8 @@ final class SpringboardInterface {
         CATransaction.commit()
         guard fliesOut else { return }
 
-        var longestSettlingDuration: CFTimeInterval = 0
         if let pageGrid = mainPages.currentPageGrid, let iconAreaLayer = pageGrid.itemLayers.first?.superlayer {
-            longestSettlingDuration = SpringboardFlyIn.animate(
+            SpringboardFlyIn.animate(
                 .exiting,
                 of: pageGrid.itemLayers,
                 in: iconAreaLayer,
@@ -415,9 +415,7 @@ final class SpringboardInterface {
                 fromCurrentState: true
             )
         }
-        // The background's fade is not cut short either.
-        let finishDelay = max(SpringboardFlyIn.exitFinishDelay(forLongestSettlingDuration: longestSettlingDuration), duration)
-        scheduleExitFinish(finishDelay, finish)
+        scheduleExitFinish(duration, finish)
     }
 
     /// Ends whatever is in progress as the springboard starts to go: a drag is cancelled, a new name

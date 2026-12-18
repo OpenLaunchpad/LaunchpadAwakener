@@ -98,7 +98,7 @@ struct SpringboardGlassLayerTests {
 
     @Test("animates the shape and the backdrop together, with the transaction's duration")
     func animatesShapeAndBackdropInOneTransaction() throws {
-        let canvas = GlassCanvas()
+        let canvas = try GlassCanvas()
         let start = CGRect(x: 20, y: 20, width: 70, height: 70)
         let end = CGRect(x: 100, y: 80, width: 150, height: 120)
         let glassLayer = Self.makeGlassLayer(shapeFrame: start, cornerRadius: 18)
@@ -142,7 +142,7 @@ struct SpringboardGlassLayerTests {
 
     @Test("does not animate when the transaction disables actions")
     func movesAtOnceWithActionsDisabled() throws {
-        let canvas = GlassCanvas()
+        let canvas = try GlassCanvas()
         let glassLayer = Self.makeGlassLayer()
         canvas.rootLayer.addSublayer(glassLayer)
         let renderer = try canvas.makeRenderer()
@@ -314,7 +314,7 @@ struct SpringboardGlassLayerTests {
     @Test("draws the glass over what lies beneath it, and nothing around it")
     func rendersOverWhatLiesBeneath() throws {
         let plain = try GlassCanvas().renderPlain()
-        let canvas = GlassCanvas()
+        let canvas = try GlassCanvas()
         let shapeFrame = CGRect(x: 100, y: 80, width: 150, height: 120)
         canvas.rootLayer.addSublayer(Self.makeGlassLayer(shapeFrame: shapeFrame))
 
@@ -327,7 +327,7 @@ struct SpringboardGlassLayerTests {
     @Test("draws the glass shrunk with a scale transform on a layer around it")
     func rendersUnderScaleTransform() throws {
         let plain = try GlassCanvas().renderPlain()
-        let canvas = GlassCanvas()
+        let canvas = try GlassCanvas()
         let shapeFrame = CGRect(x: 100, y: 80, width: 150, height: 120)
         let containerLayer = CALayer()
         containerLayer.frame = canvas.rootLayer.bounds
@@ -347,7 +347,7 @@ struct SpringboardGlassLayerTests {
     @Test("the blur it falls back to also draws over what lies beneath it")
     func rendersFallback() throws {
         let plain = try GlassCanvas().renderPlain()
-        let canvas = GlassCanvas()
+        let canvas = try GlassCanvas()
         var withoutFilter = SpringboardGlassLayer.Components.system
         withoutFilter.filterType = "noSuchGlassFilter"
         let shapeFrame = CGRect(x: 100, y: 80, width: 150, height: 120)
@@ -371,13 +371,13 @@ private final class GlassCanvas {
     private let commandQueue: MTLCommandQueue
     private let texture: MTLTexture
 
-    init() {
-        device = MTLCreateSystemDefaultDevice()!
-        commandQueue = device.makeCommandQueue()!
+    init() throws {
+        device = try #require(MTLCreateSystemDefaultDevice())
+        commandQueue = try #require(device.makeCommandQueue())
         let textureDescriptor = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .bgra8Unorm, width: Self.width, height: Self.height, mipmapped: false)
         textureDescriptor.usage = [.renderTarget, .shaderRead]
         textureDescriptor.storageMode = .shared
-        texture = device.makeTexture(descriptor: textureDescriptor)!
+        texture = try #require(device.makeTexture(descriptor: textureDescriptor))
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         rootLayer.frame = CGRect(x: 0, y: 0, width: Self.width, height: Self.height)

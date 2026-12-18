@@ -145,7 +145,7 @@ struct SpringboardFlyInTests {
         #expect(abs(SpringboardFlyIn.perspective - -1 / 5082.2) < 1e-12)
         // The icon area clears from a blur of 6 with the spread.
         let blur = try #require(pageGrid.gridLayer.animation(forKey: SpringboardFlyIn.blurAnimationKey) as? CASpringAnimation)
-        #expect(blur.keyPath == "filters.gaussianBlur.inputRadius")
+        #expect(blur.keyPath == "filters.\(SpringboardFlyIn.blurFilterName).inputRadius")
         #expect(blur.fromValue as? CGFloat == 6)
         #expect(blur.toValue as? CGFloat == 0)
         Self.expectSpring(blur, response: 0.36, dampingRatio: 1)
@@ -315,7 +315,7 @@ struct SpringboardFlyInTests {
     }
 
     private static func blurRadius(of layer: CALayer) -> CGFloat? {
-        let blurFilter = (layer.filters ?? []).compactMap { $0 as? NSObject }.first { $0.value(forKey: "name") as? String == "gaussianBlur" }
+        let blurFilter = (layer.filters ?? []).compactMap { $0 as? NSObject }.first { $0.value(forKey: "name") as? String == SpringboardFlyIn.blurFilterName }
         return (blurFilter?.value(forKey: "inputRadius") as? NSNumber).map { CGFloat($0.doubleValue) }
     }
 
@@ -379,7 +379,7 @@ struct SpringboardFlyInTests {
         #expect(iconAreaLayer.sublayerTransform.m34 == SpringboardFlyIn.perspective)
 
         let blur = try #require(Self.blurAnimation(of: pageGrid.gridLayer))
-        #expect(blur.keyPath == "filters.gaussianBlur.inputRadius")
+        #expect(blur.keyPath == "filters.\(SpringboardFlyIn.blurFilterName).inputRadius")
         #expect(blur.fromValue as? CGFloat == 0)
         #expect(blur.toValue as? CGFloat == 10)
         Self.expectSpring(blur, response: 0.36, dampingRatio: 1)
@@ -436,12 +436,8 @@ struct SpringboardFlyInTests {
         #expect(halfway.startTranslation == flyIn.motion(forItemAt: CGPoint(x: flyIn.center.x + radius / 2, y: flyIn.center.y), isEntering: true).startTranslation)
     }
 
-    @Test("the springboard goes once the longest spring has settled, after 0.6 s at the latest, and not with 15's fade")
-    func finishesHidingAfterLongestSettlingDuration() throws {
-        #expect(SpringboardFlyIn.exitFinishDelay(forLongestSettlingDuration: 0.45) == 0.45)
-        #expect(SpringboardFlyIn.exitFinishDelay(forLongestSettlingDuration: 0.6) == 0.6)
-        #expect(SpringboardFlyIn.exitFinishDelay(forLongestSettlingDuration: 1.3) == 0.6)
-
+    @Test("the springboard goes as soon as the whole has faded out, as 15's does, not once the springs have settled")
+    func finishesHidingWhenContainerFadeEnds() throws {
         let (rootLayer, renderer) = try Self.makeCommittedRootLayer()
         let interface = Self.makeInterface(rootLayer: rootLayer)
         defer { interface.tearDown() }
@@ -456,23 +452,22 @@ struct SpringboardFlyInTests {
             isFinished = true
         }
 
+        // The springs still fly as before, most of them well past the fade…
         let pageGrid = try #require(interface.mainPages.currentPageGrid)
-        var settlingDurations = try pageGrid.itemLayers.flatMap { itemLayer in
-            [try #require(Self.translationAnimation(of: itemLayer)).settlingDuration, try #require(Self.depthAnimation(of: itemLayer)).settlingDuration]
-        }
-        settlingDurations.append(try #require(Self.blurAnimation(of: pageGrid.gridLayer)).settlingDuration)
-        settlingDurations.append(try #require(Self.opacityAnimation(of: pageGrid.gridLayer)).duration)
-        let longestSettlingDuration = try #require(settlingDurations.max())
-        // Once, after the longest spring, capped at 0.6 s; later than 15's fade of 0.25 s.
+        let longestSettlingDuration = try pageGrid.itemLayers.map { itemLayer in
+            max(try #require(Self.translationAnimation(of: itemLayer)).settlingDuration, try #require(Self.depthAnimation(of: itemLayer)).settlingDuration)
+        }.max() ?? 0
+        #expect(longestSettlingDuration > 0.25)
+        // …but nothing of them shows once the container has faded out: an invisible window over the whole
+        // screen would swallow clicks meanwhile. Once, when the fade of 0.25 s ends.
         let scheduledFinish = try #require(scheduledFinishes.first)
         #expect(scheduledFinishes.count == 1)
-        #expect(abs(scheduledFinish.delay - min(longestSettlingDuration, 0.6)) < 1e-9)
-        #expect(scheduledFinish.delay > 0.25)
+        #expect(scheduledFinish.delay == 0.25)
         #expect(!isFinished)
         scheduledFinish.finish()
         #expect(isFinished)
 
-        // A fade set longer than the springs is not cut short.
+        // A fade set longer is waited for too.
         scheduledFinishes.removeAll()
         let slowInterface = Self.makeInterface(rootLayer: rootLayer)
         defer { slowInterface.tearDown() }
@@ -605,7 +600,7 @@ struct SpringboardFlyInTests {
         let exitBlur = try #require(Self.blurAnimation(of: pageGrid.gridLayer))
         #expect(abs(try #require(exitBlur.fromValue as? CGFloat) - midEntrance.blurRadius) <= 0.3)
         // One blur, not one from each direction.
-        #expect((pageGrid.gridLayer.filters ?? []).count { ($0 as? NSObject)?.value(forKey: "name") as? String == "gaussianBlur" } == 1)
+        #expect((pageGrid.gridLayer.filters ?? []).count { ($0 as? NSObject)?.value(forKey: "name") as? String == SpringboardFlyIn.blurFilterName } == 1)
         // The container fades out from where it had faded in to.
         let containerFadeOut = try #require(interface.containerLayer.animation(forKey: "opacity") as? CABasicAnimation)
         #expect(abs(Double(try #require(containerFadeOut.fromValue as? Float)) - Double(midEntrance.containerOpacity)) < 0.1)
@@ -651,6 +646,44 @@ struct SpringboardFlyInTests {
         #expect(scheduledFinishes.count == 1)
         scheduledFinishes.forEach { $0() }
         #expect(!exitFinished)
+    }
+
+    @Test("an icon picked up while still flying in stops flying and follows the pointer; the others fly on")
+    func stopsFlyingDraggedIcon() throws {
+        let (rootLayer, renderer) = try Self.makeCommittedRootLayer()
+        let interface = Self.makeInterface(rootLayer: rootLayer)
+        defer { interface.tearDown() }
+        Self.setClock(of: rootLayer, to: 100, committing: renderer)
+        interface.animateEntrance(duration: 0.25, reducesMotion: false)
+        Self.commit(renderer)
+        Self.setClock(of: rootLayer, to: 100.08, committing: renderer)
+        let pageGrid = try #require(interface.mainPages.currentPageGrid)
+        let itemLayer = try #require(pageGrid.itemLayers.last)
+        #expect(Self.hasFlyInAnimation(itemLayer))
+
+        itemLayer.layoutIfNeeded()
+        let iconFrame = itemLayer.convert(itemLayer.iconFrame, to: interface.containerLayer)
+        let start = CGPoint(x: iconFrame.midX, y: iconFrame.midY)
+        interface.beginDrag(
+            of: itemLayer,
+            context: .main,
+            pageIndex: 0,
+            itemIndex: pageGrid.itemLayers.count - 1,
+            startLocation: start,
+            location: CGPoint(x: start.x + 10, y: start.y),
+            timestamp: 1_000_000
+        )
+        #expect(interface.dragSession?.itemLayer === itemLayer)
+
+        // Nothing of the flight is left to offset it from the pointer…
+        #expect(!Self.hasFlyInAnimation(itemLayer))
+        Self.commit(renderer)
+        let shownLayer = try #require(itemLayer.presentation())
+        #expect(shownLayer.position == itemLayer.position)
+        #expect(shownLayer.zPosition == itemLayer.zPosition)
+        #expect(shownLayer.transform.m41 == itemLayer.transform.m41 && shownLayer.transform.m42 == itemLayer.transform.m42)
+        // …while the rest of the page still flies in.
+        #expect(pageGrid.itemLayers.dropLast().allSatisfy { Self.hasFlyInAnimation($0) })
     }
 
     // MARK: - Cleaning up after flying in
@@ -708,6 +741,47 @@ struct SpringboardFlyInTests {
         #expect(CATransform3DIsIdentity(iconAreaLayer.sublayerTransform))
         #expect(Self.blurRadius(of: pageGrid.gridLayer) == nil)
         #expect(pageGrid.gridLayer.filters == nil)
+    }
+
+    @Test("a Gaussian blur the grid already has is neither borrowed nor taken off: the fly-in's blur has a name of its own")
+    func leavesGridsOwnGaussianBlurAlone() async throws {
+        let (rootLayer, renderer) = try Self.makeCommittedRootLayer()
+        let interface = Self.makeInterface(rootLayer: rootLayer)
+        defer { interface.tearDown() }
+        Self.setClock(of: rootLayer, to: 100, committing: renderer)
+        let pageGrid = try #require(interface.mainPages.currentPageGrid)
+        let iconAreaLayer = try #require(pageGrid.itemLayers.first?.superlayer)
+        // A blur of the grid's own, under the name a Gaussian blur gets from its type.
+        let ownBlur = try #require(SpringboardFlyIn.makeBlurFilter() as NSObject?)
+        ownBlur.setValue("gaussianBlur", forKey: "name")
+        ownBlur.setValue(3, forKey: "inputRadius")
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        pageGrid.gridLayer.filters = [ownBlur]
+        CATransaction.commit()
+        Self.commit(renderer)
+        func ownBlurRadius() -> CGFloat? {
+            let filter = (pageGrid.gridLayer.filters ?? []).compactMap { $0 as? NSObject }.first { $0.value(forKey: "name") as? String == "gaussianBlur" }
+            return (filter?.value(forKey: "inputRadius") as? NSNumber).map { CGFloat($0.doubleValue) }
+        }
+
+        // Flying in, the fly-in adds a blur of its own after it and animates that one.
+        interface.animateEntrance(duration: 0.25, reducesMotion: false)
+        Self.commit(renderer)
+        #expect(SpringboardFlyIn.blurFilterName != "gaussianBlur")
+        #expect(pageGrid.gridLayer.filters?.count == 2)
+        #expect(ownBlurRadius() == 3)
+        #expect(Self.blurAnimation(of: pageGrid.gridLayer)?.keyPath == "filters.\(SpringboardFlyIn.blurFilterName).inputRadius")
+
+        // Once settled, only the fly-in's own comes off.
+        Self.runClock(of: rootLayer, committing: renderer)
+        try await Self.deliverCompletions(drawingWith: renderer) {
+            CATransform3DIsIdentity(iconAreaLayer.sublayerTransform)
+        }
+        #expect(CATransform3DIsIdentity(iconAreaLayer.sublayerTransform))
+        #expect(Self.blurRadius(of: pageGrid.gridLayer) == nil)
+        #expect(pageGrid.gridLayer.filters?.count == 1)
+        #expect(ownBlurRadius() == 3)
     }
 
     @Test("an entrance cut short by closing and opening again leaves the perspective and the blur to the new flight until that one settles")
