@@ -29,7 +29,7 @@ payload 注入 macOS 26.0 到 27.2 的 Dock，接管所有「打开 Apps」的�
 
 **payload 里不用 AppKit，也不用 `Bundle.module`。** 27.2 的 Dock 不链接 AppKit，字体一律用 Core Text 建，显示器信息用 CoreGraphics 和 Dock 自己的 `DisplayDescriptor`。SwiftPM 生成的 `Bundle.module` 找不到资源时直接 `fatalError`，在注入的框架里就是让 Dock 崩溃，所以 15.5 的 `LaunchPadLayout.plist` 只放在测试资源里，排除名单与默认首页以 Swift 常量随 payload 发布，由测试逐项核对。界面贴图（`ecsb_*`、`ectl_*`）在运行时从 Dock.app 里读，26 与 27 的 Dock.app 都带着这些文件。
 
-**调 Dock 内部方法一律先校验签名。** 系统框架导出的私有类（IconServices、QuartzCore 等）在 `LaunchpadAwakenerPrivateInterfaces` 的头文件里声明后直接调用，不在运行时核对；Dock 不导出任何类，它的调用与 hook 都经 FrameworkToolbox 的 ObjCRuntimeToolbox，选择子与类型编码一律由 Swift 声明推出、参数类型经编译器检查，代码里没有手写的编码：三个 hook 都是 `@RuntimeClassHook`；类名固定的类写成 `@RuntimeClassProxy` 协议，构造写成 `init?(…)`、类方法写成 `static func`、卸载的回调写成 `@escaping @convention(block)` 参数；经环境对象拿到的 Swift 类（`IconAppearance`、卸载器等）类名随版本变（环境对象在 26.6.2 叫 `Environment`，27.2 叫 `_TtC8DockCore11Environment`），写成 `@RuntimeObjectProxy` 协议，按对象自己的类核对。`DockHostInterface.requiredMethods` 汇总了界面层要调的 23 个 Dock 方法（各 proxy 的 `methodRequirements`，构造方法也在内），任何一个的类型编码与 Dock 不符，就整批不装 hook；`DockSignatureTests` 在开发机上把推出的编码与 27.2 元数据核对。经对象拿到的类在第一次遇到时校验，失败就降级。两个容易错的地方：`EC*` 类的 `scaleFactor` 都是 `float`（编码 `f`），proxy 里写成 `CGFloat` 编码就对不上；头文件里的 ivar 偏移是编译期的值，运行时会滑动，要用 `ivar_getOffset`。
+**调 Dock 内部方法一律先校验签名。** 系统框架导出的私有类（IconServices、QuartzCore 等）在 `LaunchpadAwakenerPrivateInterfaces` 的头文件里声明后直接调用，不在运行时核对；Dock 不导出任何类，它的调用与 hook 都经 FrameworkToolbox 的 ObjCRuntimeToolbox，选择子与类型编码一律由 Swift 声明推出、参数类型经编译器检查，代码里没有手写的编码：所有 hook 都是 `@RuntimeClassHook`；类名固定的类写成 `@RuntimeClassProxy` 协议，构造写成 `init?(…)`、类方法写成 `static func`、卸载的回调写成 `@escaping @convention(block)` 参数；经环境对象拿到的 Swift 类（`IconAppearance`、卸载器等）类名随版本变（环境对象在 26.6.2 叫 `Environment`，27.2 叫 `_TtC8DockCore11Environment`），写成 `@RuntimeObjectProxy` 协议，按对象自己的类核对。`DockHostInterface.requiredMethods` 汇总了界面层要调的 23 个 Dock 方法（各 proxy 的 `methodRequirements`，构造方法也在内），任何一个的类型编码与 Dock 不符，就整批不装 hook；`DockSignatureTests` 在开发机上把推出的编码与 27.2 元数据核对。经对象拿到的类在第一次遇到时校验，失败就降级。两个容易错的地方：`EC*` 类的 `scaleFactor` 都是 `float`（编码 `f`），proxy 里写成 `CGFloat` 编码就对不上；头文件里的 ivar 偏移是编译期的值，运行时会滑动，要用 `ivar_getOffset`。
 
 **每页一个 Dock 的 `ECGridLayer`，内容变了就换一个新的。** `ECGridLayer` 只在初始化时问一次条目数，之后没有入口能改；15.5 的 `ECSBGridLayer` 是直接改父类 ivar 来增删图标的。这里选择页内条目一变就重建整页网格，代价可以忽略（一页最多几十个图层）。另外三点：`-[ECGridLayer layout]` 不是 `layoutSublayers`，Core Animation 不会自动调，要宿主调用；数据源被弱引用，由 `SpringboardPageGrid` 持有；`makeLayerForLayer:` 在协议上是可选的，实际必须实现。
 
@@ -243,6 +243,12 @@ payload 注入 macOS 26.0 到 27.2 的 Dock，接管所有「打开 Apps」的�
 - `LSASNRef _LSGetCurrentApplicationASN(void)`：没登记过的进程拿到占位的 `{0x0-0x2}`。测试进程要先 `NSApplication.shared` 才算登记——登记成没有 Dock 图标的后台 App；`swift test` 的测试进程没有 bundle ID，测试会给它设一个。这组测试在 CI 上跳过：没人确认过 GitHub 的 runner 会给测试进程登记。
 - 订阅通知的三个函数没用上，签名也记在这里，免得下回重读：`const void *_LSScheduleNotificationOnQueueWithBlock(LSSessionID, CFTypeRef ASN 或 ASN 数组或 NULL, dispatch_queue_t, block)`，block 是 `void (^)(uint32_t code, double time, const void *data, LSASNRef, LSSessionID, const void *notificationIdentifier)`，`data` 是 `CFDictionary`；`OSStatus _LSModifyNotification(const void *identifier, unsigned long addCount, const uint32_t *addCodes, unsigned long removeCount, const uint32_t *removeCodes, CFTypeRef, CFTypeRef)`，通知码 4 字节；`OSStatus _LSUnscheduleNotificationFunction(const void *identifier)`。
 
+**通知中心的角标（注入版）：hook Dock 收消息的两个方法，先交给 Dock，再抄一份；payload 加载后请 usernoted 重发一遍。** usernoted 经 `com.apple.usernoted.dock` 把每个 App 的角标数（`message_type` 1，`bundle_identifier` 与 `badge_count`，0 表示清掉）和「关掉角标的 App」集合（`message_type` 2，`bundle_identifiers`）发给 Dock；它只认签名为 `com.apple.dock` 的对端，也只给当前唯一的那条连接发，payload 另开连接会把 Dock 自己的顶掉。Dock 收到后只把数量交给 Dock 栏里匹配的格子，不留按 bundle ID 的表。所以 `DockNotificationBadgeHooks`（`PayloadCore/Integration/PayloadHooks.swift`）替换 `-[DockNotificationCenterBadgeConnection _handleDockBadgeSet:]` 与 `_handleDisabledBadgesSet:`：先 `callOriginal` 让 Dock 照常处理，再把 XPC 字典里的 bundle ID（转小写）与数量、关掉的集合抄进 `DockNotificationBadges`（`PayloadCore/Host/`）。Dock 的这条连接在 26.0 到 27.2 的每个构建里都以主队列为目标队列，所以两个处理方法都跑在主线程上；hook 在收到消息的线程上读出字典，只把普通的值交给主 actor，不在主线程时才排到主队列。数量存成不带分隔符的十进制数字，文件夹才加得起来；Dock 自己显示时用 `NSNumberFormatter` 的十进制样式（带千分位）。
+
+hook 装好后，payload 在主队列上对 Dock 现有的实例调一次 `_send_connection_authentication`：usernoted 每收到一次认证，就先回发关掉角标的集合，再把角标 ≥ 1 的所有 App 逐个发一遍，Dock 在 payload 到来之前早就收过的也就都补上了。这个方法不看 `_connection` 是不是 nil 就往上发，nil 时 Dock 会崩，所以先按名字读这个 ivar（先在对象自己的类上核对类型编码是 `@"NSObject<OS_xpc_object>"`，不按偏移读），nil 就不发；实例本身按类从 `__DATA,__common` 里认出来（`DockBarReference.notificationCenterBadgeConnection`，26.0 到 27.2 每个构建都在这一节，27.2 是 `0x100329BB0`，26.6.2 是 `0x100487FE8`），找不到也不发。这两种情形都不用补：实例没建或连接没开，说明 Dock 还没认证，等它认证时 usernoted 发来的一切都会经过已经装好的 hook。重发只做一次。
+
+`DockBadgeSource`（`PayloadCore/Host/`）是注入版交给界面的角标来源（`DockSpringboardHost.badgeSource`，整个 Dock 进程只有一个）：开始时启动 `RunningApplicationStatusLabels`，再把已经抄到的关掉集合与全部数量一次报出去，之后每有变化就报一次，停止时两边都停。两个 hook 自成一批（`PayloadHooks.badgeDescriptors()`），在 Dock 栏图标那批之后原子安装；对不上时整批不装、留一条日志，界面只显示运行中 App 自己设的角标。用到的两个方法、`_send_connection_authentication` 与 `_connection` 的编码在 26.0 到 27.2 的 17 个 Dock 二进制的 Objective-C 元数据里完全相同（`v24@0:8@16`、`v16@0:8`），记在 `DockSignatureTests`。
+
 **自动注入的两道保护。** 同一个 Dock 进程的注入与 payload 的暂存都只进行一次（App 启动时的注入与进程监视的注入会同时开始）；从交出 payload 起 Dock 连续 3 次在 15 秒内退出（注入途中就崩的也算），就自动关掉自动注入并说明原因，免得一个加载即崩溃的 payload 让 Dock 循环崩溃。
 
 ## 模块结构
@@ -312,7 +318,9 @@ LaunchpadAwakenerPackage/Sources/LaunchpadAwakenerPayloadCore/
 │   ├── DockSpringboardWindow.swift     # 全屏窗口、27/29 层、键盘焦点
 │   ├── DockGlobalScanner.swift         # 扫宿主数据段，按持有的对象的类认出全局
 │   ├── DockHostInterface.swift         # 签名清单与校验；WALayerKitWindow 的 proxy 与 init
-│   ├── DockBarReference.swift          # 经全局变量拿 DockBar 与 DockGlobals
+│   ├── DockBarReference.swift          # 经全局变量拿 DockBar、DockGlobals、DragController 与通知中心角标的连接
+│   ├── DockNotificationBadges.swift    # 通知中心的角标：hook 抄来的数量与关掉的集合；请 usernoted 重发
+│   ├── DockBadgeSource.swift           # 注入版的角标来源：运行中 App 的角标加通知中心的
 │   ├── DockGlassMaterial.swift         # Dock 自己的液态玻璃（Cmd-Tab 切换器那套控制器）
 │   ├── DockEnvironment.swift           # Dock 所在的屏、方向、厚度、刘海、图标样式；DockBar 与 DisplayDescriptor 的 proxy
 │   ├── DockLayerFactory.swift          # ECGridLayer、ECImageGridLayer、ECTextLayer、ECShadowTextLayer、材质
@@ -537,7 +545,7 @@ Found DockCore.DockGlobals in __DATA,__common, 1 slot(s)
 ssh JH@192.168.50.13 '/usr/bin/log show --last 5m --predicate '"'"'subsystem == "com.MxIris.LaunchpadAwakener"'"'"''
 ```
 
-`Checked N Dock method(s), 0 mismatch(es)` 加 `Installed 2 hook(s)` 就是好的；随后的 `Installed 1 optional hook(s)` 是显示期间把 Dock 留在原屏的那一个，换成 `Optional hooks not installed` 时只是少了这一项。有 mismatch，或者两行 `Found …` 里缺了一行，才进入下一节。
+`Checked N Dock method(s), 0 mismatch(es)` 加 `Installed 2 hook(s)` 就是好的；随后的 `Installed 1 optional hook(s)` 是显示期间把 Dock 留在原屏的那一个，换成 `Optional hooks not installed` 时只是少了这一项。通知中心的角标那批装好时是 `Installed 2 hook(s) on the Dock's Notification Center badges`，接着一行 `Asked Notification Center to send every badge again`（Dock 还没建好连接时换成 `… it will send every badge when it authenticates`）；装不上时是 `The hooks on the Dock's Notification Center badges are not installed: …`，只是少了通知中心的角标。有 mismatch，或者两行 `Found …` 里缺了一行，才进入下一节。
 
 拖到 Dock 用到的 18 个方法另成一批核对（`DockDropTarget.requiredMethods`），对上时是 info 级的 `The Dock's drag events match`，不符时只停用这一项，默认级别多一行 `The Dock lacks …; nothing dragged onto the Dock is kept there`，同样照下一节核对。它要的 `DragController` 第一次拖到 Dock 时才扫，找到时日志是 `Found DragController in __DATA,__common, 1 slot(s)`。
 

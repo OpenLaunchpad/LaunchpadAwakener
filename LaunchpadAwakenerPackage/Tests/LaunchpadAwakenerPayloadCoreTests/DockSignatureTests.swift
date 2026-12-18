@@ -90,6 +90,20 @@ struct PayloadHookSignatureTests {
         )
     }
 
+    /// Notification Center's badges, as the Dock handles them. The same encodings in every Dock from 26.0 to
+    /// 27.2, read from each build's Objective-C metadata; the argument is the XPC dictionary usernoted sent.
+    @Test func notificationCenterBadgeHooksMatchTheDock() {
+        let descriptors = DockNotificationBadgeHooks.descriptors()
+
+        #expect(descriptors.map(\.className) == ["DockNotificationCenterBadgeConnection", "DockNotificationCenterBadgeConnection"])
+        #expect(Set(descriptors.map { NSStringFromSelector($0.selector) }) == ["_handleDockBadgeSet:", "_handleDisabledBadgesSet:"])
+        for descriptor in descriptors {
+            #expect(descriptor.isInstanceMethod)
+            #expect(ObjCTypeEncodingNormalization.matches(descriptor.expectedTypeEncoding, "v24@0:8@16"))
+        }
+        #expect(PayloadHooks.badgeDescriptors().count == 2)
+    }
+
     /// Three batches, not two. A Dock that changed its icon setter must still keep the Dock on its display,
     /// and a Dock that changed `forceDockOntoDisplay:` must still be able to show the Launchpad icon.
     @Test("the Apps tile's icon is a batch of its own")
@@ -306,6 +320,17 @@ struct DockProxySignatureTests {
             "axFrame": "{CGRect={CGPoint=dd}{CGSize=dd}}16@0:8",
         ])
         #expect(DockDropTarget.requiredMethods.count == 18)
+    }
+
+    /// Asking usernoted to resend every badge, checked on first use: a mismatch only skips the resend. The
+    /// same from 26.0 to 27.2, as is the ivar it sends on, which is read by name and type before every resend.
+    @Test func notificationCenterBadgeConnection() {
+        #expect(DockNotificationCenterBadgeConnectionAccessImplementation.runtimeClassName == "DockNotificationCenterBadgeConnection")
+        expectRequirements(DockNotificationCenterBadgeConnectionAccessImplementation.methodRequirements, toMatch: [
+            "_send_connection_authentication": "v16@0:8",
+        ])
+        #expect(LiveDockBadgeConnection.connectionIvarName == "_connection")
+        #expect(LiveDockBadgeConnection.connectionIvarTypeEncoding == "@\"NSObject<OS_xpc_object>\"")
     }
 
     /// The methods checked before any hook goes in: the 23 the replica calls, each recorded once, so the

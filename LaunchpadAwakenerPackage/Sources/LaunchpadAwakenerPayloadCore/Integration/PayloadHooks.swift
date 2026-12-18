@@ -24,8 +24,8 @@ import LaunchpadAwakenerSpringboardCore
 ///    the encoding from that one declaration, and installation compares the encoding with the live
 ///    method, so a wrong type refuses the whole batch instead of corrupting registers at call time.
 ///    `host` is the receiver; `callOriginal(…)` forwards to the Dock's own implementation.
-/// 4. Add the container's `descriptors()` to ``descriptors()`` below — or to ``optionalDescriptors()``
-///    when the springboard can do without what it does — and its expected encoding to
+/// 4. Add the container's `descriptors()` to ``descriptors()`` below — or, when the springboard can do without
+///    what it does, to a batch of its own beside ``optionalDescriptors()`` — and its expected encoding to
 ///    `PayloadHookSignatureTests`, which checks it against the value read from the Dock.
 ///
 /// A method in the alloc, copy, mutableCopy, new or init family that returns an object cannot be
@@ -70,6 +70,13 @@ public enum PayloadHooks {
     /// ones it tried and what the Dock has instead.
     public static func dockAppsIconDescriptors() -> [RuntimeMethodHook.Descriptor] {
         DockTileIconHooks.descriptors()
+    }
+
+    /// Notification Center's badges, copied as the Dock receives them: a batch of its own, apart from the other
+    /// two, so that a Dock whose badge handlers changed loses only these badges — the running applications' own
+    /// still show.
+    public static func badgeDescriptors() -> [RuntimeMethodHook.Descriptor] {
+        DockNotificationBadgeHooks.descriptors()
     }
 }
 
@@ -256,5 +263,36 @@ struct DockTileIconHooksWithoutCompositingFilter {
     func setImage(_ image: AnyObject?, preferredGlassBackgroundStyle: Int) {
         let substituteImage = DockAppsIconOverride.substituteImage(for: host, replacing: image)
         callOriginal(substituteImage ?? image, preferredGlassBackgroundStyle)
+    }
+}
+
+/// usernoted sends the Dock every application's badge count and the set of applications whose badges the user turned
+/// off, over a connection only the Dock may hold; the Dock hands each count to its tiles and keeps no table
+/// (`-[DockNotificationCenterBadgeConnection _handleDockBadgeSet:]`, 27.2 `0x1000AE13C`). Both handlers run first,
+/// untouched, and what they were sent is then copied into ``DockNotificationBadges``.
+///
+/// `message` is the XPC dictionary, typed as an object because that is how the Dock declares it. The handlers run
+/// on the main queue, which the Dock's connection targets on every build from 26.0 to 27.2; the message is read
+/// where it arrives, and only plain values move to the main actor.
+@RuntimeClassHook("DockNotificationCenterBadgeConnection")
+struct DockNotificationBadgeHooks {
+    /// `message_type` 1: `bundle_identifier` and `badge_count`, 0 removing the badge.
+    @RuntimeMethodReplacement("_handleDockBadgeSet:")
+    func handleDockBadgeSet(_ message: AnyObject?) {
+        callOriginal(message)
+        guard let badgeCount = DockNotificationBadgeMessage.badgeCount(in: message) else { return }
+        DockNotificationBadges.onMainActor { badges in
+            badges.recordBadgeCount(badgeCount.count, bundleIdentifier: badgeCount.bundleIdentifier)
+        }
+    }
+
+    /// `message_type` 2: `bundle_identifiers`, every application whose badges are turned off.
+    @RuntimeMethodReplacement("_handleDisabledBadgesSet:")
+    func handleDisabledBadgesSet(_ message: AnyObject?) {
+        callOriginal(message)
+        guard let bundleIdentifiers = DockNotificationBadgeMessage.disabledBundleIdentifiers(in: message) else { return }
+        DockNotificationBadges.onMainActor { badges in
+            badges.recordDisabledBundleIdentifiers(bundleIdentifiers)
+        }
     }
 }

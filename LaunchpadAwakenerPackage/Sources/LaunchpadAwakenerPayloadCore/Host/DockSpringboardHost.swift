@@ -4,9 +4,11 @@ import QuartzCore
 import LaunchpadAwakenerSpringboardCore
 
 /// The springboard's host inside the Dock: the Dock's own window, layer classes, glass and uninstaller,
-/// the text input helper for the fields and the deletion confirmation, and the Dock's preferences domain.
+/// the text input helper for the fields and the deletion confirmation, the badges, and the Dock's preferences
+/// domain.
 ///
-/// Holds no state of its own; everything is read from the Dock as it is asked for.
+/// Holds no state of its own; everything is read from the Dock as it is asked for, and the badges are kept by
+/// ``DockBadgeSource/shared``.
 final class DockSpringboardHost: SpringboardHost {
     nonisolated init() {}
 
@@ -48,8 +50,9 @@ final class DockSpringboardHost: SpringboardHost {
         DockApplicationUninstaller.isAvailable ? DockSpringboardUninstaller.shared : nil
     }
 
+    /// One source for the life of the Dock, so that whatever started it is what stops it.
     var badgeSource: (any SpringboardBadgeSource)? {
-        nil
+        DockBadgeSource.shared
     }
 
     func makeWindow(onDisplay displayIdentifier: CGDirectDisplayID) -> (any SpringboardWindow)? {

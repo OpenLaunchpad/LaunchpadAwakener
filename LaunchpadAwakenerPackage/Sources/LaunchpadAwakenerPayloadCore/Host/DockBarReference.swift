@@ -22,12 +22,16 @@ enum DockBarReference {
     private static weak var cachedDockBar: NSObject?
     private static weak var cachedDockGlobals: NSObject?
     private static weak var cachedDragController: NSObject?
+    private static weak var cachedNotificationCenterBadgeConnection: NSObject?
 
     /// Runtime name of the Dock's dock bar. The same on macOS 26 and 27.
     nonisolated static let dockBarClassName = "DockBar"
 
     /// Runtime name of the Dock's drag controller. The same on macOS 26 and 27.
     nonisolated static let dragControllerClassName = "DragController"
+
+    /// Runtime name of the Dock's connection to Notification Center's badges. The same on macOS 26 and 27.
+    nonisolated static let notificationCenterBadgeConnectionClassName = "DockNotificationCenterBadgeConnection"
 
     /// Runtime names of the Dock's globals object, in the order they are tried.
     ///
@@ -75,6 +79,21 @@ enum DockBarReference {
         )
         cachedDragController = resolvedDragController
         return resolvedDragController
+    }
+
+    /// The Dock's `DockNotificationCenterBadgeConnection`; nil when it cannot be found or is not built yet.
+    ///
+    /// A global of its own in `__DATA,__common` on every Dock from 26.0 to 27.2 (27.2 `0x100329BB0`, 26.6.2
+    /// `0x100487FE8`), holding the instance directly; the agent's Swift ivar of the same name has no getter. Only
+    /// asking usernoted to resend the badges needs it, so it is not part of ``reachability``.
+    static var notificationCenterBadgeConnection: NSObject? {
+        if let cachedNotificationCenterBadgeConnection { return cachedNotificationCenterBadgeConnection }
+        let resolvedConnection = findGlobalObject(
+            ofAnyClassNamed: [notificationCenterBadgeConnectionClassName],
+            in: DockGlobalScanner.mainExecutablePointerSlotRegions()
+        )
+        cachedNotificationCenterBadgeConnection = resolvedConnection
+        return resolvedConnection
     }
 
     /// Which of the globals the replica needs can be reached at this moment.

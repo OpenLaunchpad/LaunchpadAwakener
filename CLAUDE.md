@@ -174,7 +174,7 @@ daemon 必须带 arm64e 切片才能注入 Dock 这类 arm64e 系统进程 —�
 
 安装是原子的：任何一个描述符校验失败，整批都不装，payload 保持加载但什么也不做，并留一条日志。**不要为了让 hook 装上而放宽校验** —— 装了一半的宿主进程混合运行着 hook 过和没 hook 过的行为，那是谁都没设计过的状态。
 
-Launchpad 离了也能用的功能，hook 各自成一批：主批装好之后逐批原子安装，对不上只失去那一项、留一条日志，「没有它」是事先想好的状态。现在有两批——`optionalDescriptors()`（显示期间把 Dock 留在原屏）与 `dockAppsIconDescriptors()`（Apps 格子显示 Launchpad 的图标）。**再加这类功能就再开一批，不要并进已有的批**：并进去就等于让两项功能同生共死。打开 Launchpad 与接管事件的 hook 只能放主批。
+Launchpad 离了也能用的功能，hook 各自成一批：主批装好之后逐批原子安装，对不上只失去那一项、留一条日志，「没有它」是事先想好的状态。现在有三批——`optionalDescriptors()`（显示期间把 Dock 留在原屏）、`dockAppsIconDescriptors()`（Apps 格子显示 Launchpad 的图标）与 `badgeDescriptors()`（抄下 Dock 收到的通知中心角标）。**再加这类功能就再开一批，不要并进已有的批**：并进去就等于让两项功能同生共死。打开 Launchpad 与接管事件的 hook 只能放主批。
 
 ## 两条注入路径
 

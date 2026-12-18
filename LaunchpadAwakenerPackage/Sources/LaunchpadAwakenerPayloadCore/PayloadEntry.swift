@@ -111,6 +111,26 @@ public enum PayloadEntry {
         }
     }
 
+    /// Installs the hooks that copy Notification Center's badges as the Dock receives them, as a batch of their
+    /// own; returns how many went in. Once they are in, usernoted is asked on the main actor to send every badge
+    /// again (``DockNotificationBadges/startReceiving(resendingThrough:)``). A Dock whose handlers no longer match
+    /// keeps them as they are, and the springboard shows the running applications' own badges only.
+    static func installBadgeHooks(_ badgeHooks: [RuntimeMethodHook.Descriptor]) -> Int {
+        do {
+            try RuntimeMethodHook.installAtomically(badgeHooks)
+        } catch {
+            logger.error("The hooks on the Dock's Notification Center badges are not installed: \(String(describing: error), privacy: .public); the springboard shows the applications' own badges only")
+            return 0
+        }
+        logger.notice("Installed \(badgeHooks.count, privacy: .public) hook(s) on the Dock's Notification Center badges")
+        DispatchQueue.main.async {
+            MainActor.assumeIsolated {
+                DockNotificationBadges.shared.startReceiving(resendingThrough: LiveDockBadgeConnection.current)
+            }
+        }
+        return badgeHooks.count
+    }
+
     private static func installHooks() -> HookInstallation {
         let hooks = PayloadHooks.descriptors()
 
@@ -127,6 +147,7 @@ public enum PayloadEntry {
             // method check above it — is exactly what gets looked up after a system upgrade.
             logger.notice("Installed \(hooks.count, privacy: .public) hook(s)")
             let optionalHookCount = installOptionalHooks() + installDockAppsIconHooks()
+                + installBadgeHooks(PayloadHooks.badgeDescriptors())
             let missingVisibilityMembers = LiveDockVisibility.missingMembers()
             if missingVisibilityMembers.isEmpty {
                 logger.info("The Dock's visibility controller matches: the Dock is kept on screen, and slides away for an open folder")
