@@ -548,8 +548,15 @@ final class SpringboardItemLayer: CALayer {
     /// and, when it changes, recolours it in place: the iOS style's, and the replica of the Dock's; the Dock's own
     /// follows the Dock's settings by itself.
     /// In the iOS style an `animated` badge pops in, crossfades a new label and pops out, as SpringBoard's does;
-    /// macOS 15's never animates. A badge of the other style is replaced.
-    func setStatusLabel(_ label: String?, style: SpringboardStyle = .launchpad15, appearance: SpringboardBadgeAppearance, animated: Bool = false) {
+    /// macOS 15's never animates. A badge of the other style is replaced. macOS 15's badge comes from `layerFactory`,
+    /// the host's unless a test hands over another.
+    func setStatusLabel(
+        _ label: String?,
+        style: SpringboardStyle = .launchpad15,
+        appearance: SpringboardBadgeAppearance,
+        animated: Bool = false,
+        layerFactory: any SpringboardLayerFactory = SpringboardHostSystem.layerFactory
+    ) {
         let isOfOtherStyle = statusLabelLayer.map { ($0 is SpringboardBadgeLayer) != (style == .ios) } ?? false
         let isRecoloured = statusLabelLayer != nil && statusLabelAppearance != appearance
         guard label != statusLabel || isOfOtherStyle || isRecoloured || (label != nil && statusLabelLayer == nil) else { return }
@@ -573,9 +580,13 @@ final class SpringboardItemLayer: CALayer {
         }
         switch style {
         case .launchpad15:
-            let layerFactory = SpringboardHostSystem.layerFactory
             if statusLabelLayer == nil {
-                guard let newStatusLabelLayer = layerFactory.makeStatusLabelLayer(scaleFactor: Float(contentsScale), appearance: appearance) else { return }
+                guard let newStatusLabelLayer = layerFactory.makeStatusLabelLayer(scaleFactor: Float(contentsScale), appearance: appearance) else {
+                    // No badge to show it on: hold no label either, so that nothing counts this icon as showing one.
+                    statusLabel = nil
+                    statusLabelAppearance = nil
+                    return
+                }
                 addStatusLabelLayer(newStatusLabelLayer)
             }
             if let statusLabelLayer {

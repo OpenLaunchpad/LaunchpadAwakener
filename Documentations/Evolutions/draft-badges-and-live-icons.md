@@ -53,6 +53,7 @@ Launchpad 里的 App 图标右上角显示红色数字角标（信息、邮件�
 ### 日历与时钟
 
 - **日历有现成接口**：日历的插件在 `Calendar.app/Contents/Resources/Calendar.docktileplugin`，`-[CalDockImageView drawRect:]` 调 `[[ISIcon alloc] initWithDate:calendar:format:0]`。这是 CalendarUIKit 给 `ISIcon` 加的分类（`@40@0:8@16@24q32`，26.6 的 cache 里也有），返回 `CUIKIcon`，按 `ISImageDescriptor` 的外观、变体与着色出图。iOS 的 SpringBoard 用的是同一个生成器（`CUIKDefaultIconGenerator`）。
+- **日历图标的分层**（27.2.1 与 26.6 的 `-[CUIKIcon prepareImagesForImageDescriptors:]`，两版绘制代码一致）：`initWithTypeIdentifier:@"com.apple.application-icon.calendar.base" layerGroups:`，星期与日期各一个 `ISIconLayerGroup`，文字由 AppKit 画成 Generic RGB 位图；日期用 `.SFSoftNumeric-Regular`，星期用 semibold 系统字体、放不下时缩到 0.8 倍。只有 27 且 `SwiftUI/Calistoga` 开着时走 27 的样子（日期组高光位置 1、半透明 0.2），否则日期组半透明 0.3（深色与着色 0.5）。
 - **时钟要自己拼**：`ClockDockTile.docktileplugin` 的做法——从插件的 Assets.car 取 `HourHand`、`MinuteHand`（1024×1024，黑色，以图片中心为轴）与 `Secondhand`；用 `NSAffineTransform` 把整张图顺时针转好，`[[IFImage alloc] initWithCGImage:scale:2.0]` 包成 `ISIconLayerElement`（`initWithImages:`，`@24@0:8@16`；`setOpacity:` 0.95；外观 1、2 的 `setOpacity:forAppearance:` 1.0 与 `setFillColor:forAppearance:` `[IFColor white]`；`setHasEffects:YES`），每根指针一个 `ISIconLayerGroup`（`setOpacity:1`、`setHasOverlappingChildSpecularsCombined:NO`、`setHasSpecular:NO`、`setShadow:0.125`、`setShadowStyle:1`、`setLayers:`），按时、分、秒的顺序交给 `-[ISIcon initWithTypeIdentifier:@"com.apple.application-icon.clock.base"[.<数字系统>] layerGroups:]`（`@32@0:8@16@24`）。角度：时针 (h mod 12)·π/6 + m·π/360，分针 m·π/30 + s·π/1800，秒针 s·π/30。默认每分钟整点重画一次；`com.apple.clock.docktile.showSecondHand` 打开时每秒一次，这个键默认没有。插件自己有两处毛病：秒针分支取的是分针的图与角度，外观变化后要等下一分钟才重画——复刻不照抄。
 - **iOS 的时钟**（iOS 27.2 `SBHClockApplicationIconImageView`）：表盘同样是 `com.apple.application-icon.clock.base`，指针用路径画。秒针连续扫动，角度 (秒 + 小数秒)/30·π；display link 首选 10 fps。秒针颜色：浅、深外观为橙色，透明与着色浅色为白，着色深色为着色乘白 0.745。
 - **iOS 的角标**（iOS 27.2 `SBIconBadgeView`）：26×26 的圆，右缘伸出图标右缘 11 pt、上缘高出图标顶 11 pt；宽 = max(文字宽 + 12, 26)；字体 system 16 regular，单个字符用等宽数字；数字经十进制 `NSNumberFormatter`，带千分位，没有「99+」，文字最宽 65 pt，超出时中间截断。颜色：浅、深外观底 `systemRed` 字白；透明底白字黑 0.65；着色浅色底是着色亮度 −0.5 再混 90% 白，字是着色亮度 −0.5；着色深色底是着色加亮度 0.1，字黑 0.55。出现与消失是 0.01 ↔ 1 的缩放，0.34071 秒、阻尼比 0.9 的弹簧；数字变化时交叉淡化。
@@ -110,7 +111,7 @@ Launchpad 里的 App 图标右上角显示红色数字角标（信息、邮件�
 | `Sources/LaunchpadAwakenerSpringboardCore/Data/BadgeLabels.swift` · `BadgeLabelSource`、`BadgeLabelStore` | 新增 | 三种来源的枚举；按 bundle ID（小写）存每个来源的角标与关掉的集合，给出单个 App 的角标与文件夹的和 | 合并规则两版共用，可单元测试 | 1 |
 | `Sources/LaunchpadAwakenerSpringboardCore/Hosting/SpringboardHost.swift` · `SpringboardHost`、`SpringboardBadgeSource` | 修改 / 新增 | 宿主加 `badgeSource`；协议定义开始、停止与回送更新；`DetachedSpringboardHost` 给 nil | 来源归宿主，界面不认识 Dock | 1 |
 | `Sources/LaunchpadAwakenerSpringboardCore/System/RunningApplicationStatusLabels.swift` · `RunningApplicationStatusLabels` | 新增 | 读运行中 App 的 `StatusLabel`，显示期间每秒重读 | 两版共用的 type 0 来源 | 2 |
-| `Sources/LaunchpadAwakenerPrivateInterfaces/include/LaunchpadAwakenerPrivateInterfaces.h` | 修改 | 声明 `_LSCopyRunningApplicationArray`、`_LSCopyApplicationInformationItem`、`_LSScheduleNotificationOnQueueWithBlock`、`_LSModifyNotification`；`ISIcon` 的 `initWithDate:calendar:format:`、`initWithTypeIdentifier:layerGroups:`；`ISIconLayerElement`、`ISIconLayerGroup`、`IFImage`、`+[IFColor white]` | 系统框架导出的私有接口一律在这里声明 | 2、6、7 |
+| `Sources/LaunchpadAwakenerPrivateInterfaces/include/LaunchpadAwakenerPrivateInterfaces.h` | 修改 | 声明 LaunchServices 的 `_LSCopyRunningApplicationArray`、`_LSCopyApplicationInformationItem`（测试另用 `_LSSetApplicationInformationItem`、`_LSGetCurrentApplicationASN`）；IconServices / IconFoundation 的 `initWithTypeIdentifier:layerGroups:`、`ISIconLayerElement`、`ISIconLayerGroup`（含按外观的 translucency / shadow / shadowStyle 与 `setSpecularPlacement:`）、`IFImage`、`IFColor`（`white`、`initWithSystemColor:`、`cgColor`）、`IFIconSpecification`、`IFImageSpecification`；CoreUI 的 `CUICatalog`、`CUINamedImage`；SkyLight 的图标外观通知；libSystem 的 `_os_feature_enabled_impl` | 系统框架导出的私有接口一律在这里声明 | 2、5、6、7 |
 | `Sources/LaunchpadAwakenerSpringboardCore/System/CalendarIconText.swift` · `CalendarIconText` | 新增 | 照 CalendarUIKit 的规则排星期与日期的文字（字体、基线、缩字、语言），用 Core Text 画成位图 | 不加载 CalendarUIKit：它会把 AppKit、EventKit 等三十来个框架带进 Dock | 6 |
 | `Sources/LaunchpadAwakenerPayloadCore/Host/DockNotificationBadges.swift` · `DockNotificationBadges`、`DockNotificationCenterBadgeConnection` proxy | 新增 | 拿 Dock 的通知中心连接实例，判空后请它重发；查某个 App 关没关角标；把 hook 抄来的数据转成 `BadgeLabelStore` 的更新 | 注入版的 type 2 来源 | 3 |
 | `Sources/LaunchpadAwakenerPayloadCore/Integration/PayloadHooks.swift` · `DockNotificationBadgeHooks`、`PayloadHooks.badgeDescriptors()` | 新增 | hook `_handleDockBadgeSet:` 与 `_handleDisabledBadgesSet:`，自成一批 | 对不上只失去角标 | 3 |
@@ -152,7 +153,8 @@ LaunchpadAwakenerSpringboardCore
 ~   SpringboardLayerFactory      + makeStatusLabelLayer, setStatusLabel
   System/
 +   RunningApplicationStatusLabels.swift   LaunchServices StatusLabel, reread every second while shown
-+   LiveIconRenderer.swift                 Calendar (ISIcon initWithDate:) / Clock (ISIconLayerGroup hands)
++   LiveIconRenderer.swift                 Calendar (ISIconLayerGroup text) / Clock (ISIconLayerGroup hands)
++   CalendarIconText.swift                 weekday / day text laid out as CalendarUIKit does (Core Text)
   Interface/
 ~   SpringboardItemLayer         + statusLabelLayer (in jitterLayer, outside imageGroupLayer)
 ~   SpringboardIconProvider      Calendar / Clock → LiveIconRenderer
@@ -163,7 +165,7 @@ LaunchpadAwakenerSpringboardCore
 
 LaunchpadAwakenerPayloadCore
   Host/
-+   DockNotificationBadges.swift      proxy: _send_connection_authentication, badgesDisabledForIdentifier:
++   DockNotificationBadges.swift      proxy: _send_connection_authentication
 ~   DockLayerFactory.swift            + ECStatusLabelLayer, ECStatusLabelDescription proxies
 ~   DockSpringboardHost.swift         + DockBadgeSource
   Integration/PayloadHooks.swift
@@ -328,11 +330,11 @@ package enum LiveIconRenderer {
    - 行为：`placesBadgeAsLaunchpad15Did`（位置读自 15.5 与 27.2，结论写进实现说明）；`replicaMatchesDockColorsForEachIconStyle`；`showsFolderSumOnFolderIcon`；`hidesBadgeDuringFolderThumbnailAnimation`；`keepsBadgeOutOfImageGroupBlending`
    - 验收：离屏 `CARenderer` 画出等价图层与预期像素比对 → 测试退出码 0；要你看：测试 MacBook 上 Launchpad 里信息图标的「250」与 Dock 栏里的角标同色同字
    - 证据：离屏 `CARenderer` 读到替身胶囊 (235, 54, 44) 带白字，`StatusLabelLayerTests` 等与全量 `swift test` 退出码 0；4 个 Dock 方法的编码在 17 个构建（26.0–27.2）里一致；两个 scheme 构建退出码 0；`-[IFColor cgColor]` 在 MacBook 27.2.1 与 26.6.2 虚拟机上用 JXA 读到 `^{CGColor=}16@0:8`。上屏对照并入 C1
-6. **日历的实时图标**（已完成） —— `LiveIconRenderer`（日历）、`SpringboardIconProvider`、`SpringboardLiveIcons`（日期变化）、`Package.swift`、私有接口头文件、`LiveIconRendererTests`
+6. **日历的实时图标**（已完成） —— `LiveIconRenderer`（日历）、`CalendarIconText`、`SpringboardIconProvider`、`SpringboardLiveIcons`（日期变化）、私有接口头文件、`LiveIconRendererTests`、`CalendarIconCompositionTests`
    - 依赖：无
-   - 行为：`rendersCalendarForGivenDate`；`rendersDifferentImagesForDifferentDays`；`rerendersAfterDayChangeWhileShown`；`fallsBackToStaticIconWhenRenderingFails`
+   - 行为：`rendersCalendarForGivenDate`；`rendersDifferentImagesForDifferentDays`；`rerendersAfterDayChangeWhileShown`；`fallsBackToStaticIconWhenRenderingFails`；`drawsCalendarWithoutCalendarUIKit`；`matchesCalendarUIKitInEveryStyle`；`namesWeekdayAsCalendarUIKitDoes`；`numbersDayInCalendarLanguage`；`coloursWeekdayByRegion`
    - 验收：单元测试退出码 0；测试 MacBook 上 `--self-check` 日志写出「calendar icon for 2026-12-…」
-   - 证据：`LiveIconRendererTests` 与全量 `swift test` 退出码 0；`initWithDate:calendar:format:` 在 MacBook 27.2.1 与 26.6.2 虚拟机上都是 `@40@0:8@16@24q32`；MacBook 独立版自检「calendar icon for 2026-12-18, 256×256 pixels in 76 ms」
+   - 证据：全量 `swift test` 退出码 0；拼出的日历与 `CUIKIcon` 在 6 种样式、8 种语言共 156 张图上任一通道最大差 5/255；payload 与独立版的 `otool -L`、`dyld_info -dependents` 里没有 CalendarUIKit；MacBook 独立版自检「calendar icon for 2026-12-18, 256×256 pixels in 12 ms」
 7. **时钟的实时图标**（已完成） —— `LiveIconRenderer`（时钟）、`SpringboardLiveIcons`（整分定时器与通知）、`LiveIconRendererTests`
    - 依赖：步骤 6
    - 行为：`composesHourAndMinuteHandsIntoClockFace`；`rendersDifferentImagesForDifferentMinutes`；`schedulesNextRenderOnMinuteBoundary`；`rerendersOnClockTimeZoneLocaleAndAppearanceChange`；`stopsTimersOnTearDown`；`readsShowSecondHandPreferenceInDefaultStyle`
@@ -351,7 +353,7 @@ C1. **检查点：两版、两个系统上角标与实时图标都对**（已完
 ## 实测结果
 
 - **测试机**：见 C1 的证据。注入版 MacBook 上要先绕过开发版登录项记录的问题（见提案《iOS 风格开关…》决策日志）。
-- **出图耗时**：日历 76 ms、时钟 31 ms（MacBook）；虚拟机里第一次约 0.7 秒。
+- **出图耗时**：日历 12 ms、时钟 10 ms（MacBook 独立版自检，自己拼日历之后）；虚拟机里第一次约 0.7 秒（改拼之前量的）。
 
 ## 后续项
 
@@ -360,6 +362,7 @@ C1. **检查点：两版、两个系统上角标与实时图标都对**（已完
 - **实时图标画不出时每次都留 error 日志**：时钟每分钟一条；画不出的情况罕见，先不节流。
 - **全量测试里偶发超时的一条**：`ApplicationDiscoveryTests` 的「sixteen discoveries at once all finish」在一次全量运行中 30 秒超时，前后都通过；注释说超时意味着死锁，与本提案无关，留给单独排查。
 - **iOS 秒针中心的小圆点**：SpringBoard 里它的尺寸没读出来，先不画。
+- **显示期间换图标样式要上屏看一次**：复刻在外观通知后等一轮主队列就向宿主读样式；Dock 若更晚才更新自己的样式，这次显示期间图标停在旧样式。没有证据表明会发生，要在测试机上切换样式时核对。
 
 ## 决策日志
 
@@ -404,3 +407,6 @@ C1. **检查点：两版、两个系统上角标与实时图标都对**（已完
 | 2026-12-18 | 日历改为照 `CUIKIcon` 的分层自己拼，两版都不再加载 CalendarUIKit | 第 2 轮自审发现按需加载在注入版里一预渲染就发生，照样把 AppKit 等带进 Dock；拼出的图与 `CUIKIcon` 在 6 种样式、8 种语言下最大差 5/255 |
 | 2026-12-18 | 新声明（`IFColor initWithSystemColor:`、`IFIconSpecification`、`IFImageSpecification`、`ISIconLayerGroup` 的 translucency / shadow / shadowStyle 按外观、`setSpecularPlacement:`）在 MacBook 27.2.1 与 26.6.2 虚拟机上用 JXA 核对；26 没有 `setSpecularPlacement:`，代码先判断 `specularPlacement` 再调 | 项目规则要求两台测试机上核对 |
 | 2026-12-18 | 已知偏差：星期名连 0.8 倍都放不下时，AppKit 停在 0.8 之上一两步，我们停在 0.8；两边都截断 | 只出现在极窄的画布或很长的星期名 |
+| 2026-12-18 | 注入版的图标样式也带上 Dock 描述符的着色色 | 第 3 轮自审发现注入版着色样式下 iOS 角标退回红底、秒针用灰色；独立版本来就带 |
+| 2026-12-18 | 15 样式下宿主建不出角标图层时不记标签 | 第 3 轮自审发现自检会把没显示的角标计进去；文件夹合计直接从角标表算，不受影响 |
+| 2026-12-18 | 「显示期间换样式时 Dock 晚更新」登记为不修、记进后续项 | 第 3 轮自审的推测，没有证据 |

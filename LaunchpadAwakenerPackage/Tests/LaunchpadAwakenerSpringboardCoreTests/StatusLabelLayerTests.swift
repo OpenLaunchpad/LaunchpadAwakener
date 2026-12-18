@@ -181,6 +181,25 @@ struct StatusLabelLayerTests {
         #expect(clearTextImage.width == standardTextImage.width)
     }
 
+    // MARK: - Without the Dock's badge
+
+    @Test("where the host cannot make 15's badge, the icon holds no label, so nothing counts it as showing one")
+    func holdsNoLabelWithoutABadgeLayer() throws {
+        let itemLayer = SpringboardItemLayer()
+        itemLayer.configure(with: .application(Self.messages), metrics: Self.metrics, scale: 2)
+        itemLayer.frame = CGRect(origin: .zero, size: Self.metrics.cellSize)
+
+        itemLayer.setStatusLabel("3", appearance: .standard, layerFactory: LayerFactoryWithoutStatusLabels())
+
+        #expect(itemLayer.statusLabelLayer == nil)
+        #expect(itemLayer.statusLabel == nil)
+
+        // Once a badge can be made, the same label shows.
+        itemLayer.setStatusLabel("3", appearance: .standard, layerFactory: ReplicaSpringboardLayerFactory())
+        #expect(itemLayer.statusLabelLayer is ReplicaStatusLabelLayer)
+        #expect(itemLayer.statusLabel == "3")
+    }
+
     // MARK: - Folders
 
     @Test("a folder shows the plain sum of its applications' numeric badges, on every page")
@@ -461,4 +480,53 @@ struct RenderedBadgePixels {
             return Pixel(red: Int(bytes[offset + 2]), green: Int(bytes[offset + 1]), blue: Int(bytes[offset]))
         }
     }
+}
+
+/// The replica layers, except that 15's badge cannot be made, as in a Dock whose `ECStatusLabelLayer` does not match.
+private struct LayerFactoryWithoutStatusLabels: SpringboardLayerFactory {
+    private let replicaFactory = ReplicaSpringboardLayerFactory()
+
+    func makePageGridLayer(source: SpringboardGridSource, rowCount: Int, columnCount: Int, scaleFactor: Float) -> CALayer? {
+        replicaFactory.makePageGridLayer(source: source, rowCount: rowCount, columnCount: columnCount, scaleFactor: scaleFactor)
+    }
+
+    func layoutPageGridLayer(_ gridLayer: CALayer) {
+        replicaFactory.layoutPageGridLayer(gridLayer)
+    }
+
+    func makeThumbnailGridLayer(source: SpringboardThumbnailSource, rowCount: Int, columnCount: Int, spacing: UInt, scaleFactor: Float) -> CALayer? {
+        replicaFactory.makeThumbnailGridLayer(source: source, rowCount: rowCount, columnCount: columnCount, spacing: spacing, scaleFactor: scaleFactor)
+    }
+
+    func layoutThumbnailGridLayer(_ gridLayer: CALayer) {
+        replicaFactory.layoutThumbnailGridLayer(gridLayer)
+    }
+
+    func invalidateThumbnailGridLayer(_ gridLayer: CALayer, source: SpringboardThumbnailSource) {
+        replicaFactory.invalidateThumbnailGridLayer(gridLayer, source: source)
+    }
+
+    func scrollThumbnailGridLayer(_ gridLayer: CALayer, toAvailableSpace: Bool) {
+        replicaFactory.scrollThumbnailGridLayer(gridLayer, toAvailableSpace: toAvailableSpace)
+    }
+
+    func makeTextLayer(withShadow: Bool) -> CATextLayer {
+        replicaFactory.makeTextLayer(withShadow: withShadow)
+    }
+
+    func setTextShadow(of textLayer: CATextLayer, color: CGColor, offset: CGSize, blur: CGFloat) {
+        replicaFactory.setTextShadow(of: textLayer, color: color, offset: offset, blur: blur)
+    }
+
+    func applySelectionMaterial(to layer: CALayer) {
+        replicaFactory.applySelectionMaterial(to: layer)
+    }
+
+    func makeStatusLabelLayer(scaleFactor: Float, appearance: SpringboardBadgeAppearance) -> CALayer? {
+        nil
+    }
+
+    func setStatusLabel(_ label: String, of statusLabelLayer: CALayer, in iconFrame: CGRect) {}
+
+    func setAppearance(_ appearance: SpringboardBadgeAppearance, ofStatusLabelLayer statusLabelLayer: CALayer) {}
 }

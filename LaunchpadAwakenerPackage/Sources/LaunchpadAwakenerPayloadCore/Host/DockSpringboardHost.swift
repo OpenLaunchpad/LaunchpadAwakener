@@ -43,7 +43,7 @@ final class DockSpringboardHost: SpringboardHost {
     }
 
     var iconStyle: SpringboardIconStyle? {
-        DockEnvironment.iconAppearance.map { SpringboardIconStyle(iconDescriptor: $0.iconDescriptor, style: $0.style) }
+        DockEnvironment.iconAppearance.map(\.springboardIconStyle)
     }
 
     var applicationUninstaller: (any SpringboardApplicationUninstaller)? {

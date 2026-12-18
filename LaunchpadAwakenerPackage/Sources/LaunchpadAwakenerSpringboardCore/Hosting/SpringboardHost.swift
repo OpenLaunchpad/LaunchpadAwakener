@@ -220,8 +220,8 @@ package struct SpringboardIconStyle {
     package let iconDescriptor: NSObject
     /// `IconStyle`: 0 and 1 default, 2 and 3 clear, 4 and 5 tinted — light and dark each.
     package let style: UInt8
-    /// The tinted styles' tint, which a replica of the Dock's badge is coloured from; nil where the host does
-    /// not need it, as the Dock draws its own badges.
+    /// The tinted styles' tint, as the descriptor holds it: the replica of the Dock's badge, the iOS style's
+    /// badges and the Clock's second hand are coloured from it, in either host. Nil in the other styles.
     package let tintColor: CGColor?
 
     package init(iconDescriptor: NSObject, style: UInt8, tintColor: CGColor? = nil) {
