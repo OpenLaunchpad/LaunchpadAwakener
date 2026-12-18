@@ -69,6 +69,19 @@ NS_ASSUME_NONNULL_BEGIN
 
 @end
 
+// MARK: - CalendarUIKit
+
+/// The Calendar's icon for a day, which CalendarUIKit adds to `ISIcon`; Calendar's Dock tile plug-in
+/// (`-[CalDockImageView drawRect:]`) draws it with format 0. Returns a `CUIKIcon` that renders like any other
+/// icon. Only there once CalendarUIKit is loaded, which linking it sees to. Checked on 26.6.2 and 27.2.1
+/// (`@40@0:8@16@24q32`).
+@interface ISIcon (CalendarUIKit)
+
+- (nullable instancetype)initWithDate:(NSDate *)date calendar:(NSCalendar *)calendar format:(NSInteger)format
+    NS_SWIFT_NAME(init(date:calendar:format:));
+
+@end
+
 // MARK: - SkyLight
 
 /// The icon appearance the user chose in System Settings, as the window server holds it.

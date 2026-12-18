@@ -328,11 +328,11 @@ package enum LiveIconRenderer {
    - 行为：`placesBadgeAsLaunchpad15Did`（位置读自 15.5 与 27.2，结论写进实现说明）；`replicaMatchesDockColorsForEachIconStyle`；`showsFolderSumOnFolderIcon`；`hidesBadgeDuringFolderThumbnailAnimation`；`keepsBadgeOutOfImageGroupBlending`
    - 验收：离屏 `CARenderer` 画出等价图层与预期像素比对 → 测试退出码 0；要你看：测试 MacBook 上 Launchpad 里信息图标的「250」与 Dock 栏里的角标同色同字
    - 证据：离屏 `CARenderer` 读到替身胶囊 (235, 54, 44) 带白字，`StatusLabelLayerTests` 等与全量 `swift test` 退出码 0；4 个 Dock 方法的编码在 17 个构建（26.0–27.2）里一致；两个 scheme 构建退出码 0；`-[IFColor cgColor]` 在 MacBook 27.2.1 与 26.6.2 虚拟机上用 JXA 读到 `^{CGColor=}16@0:8`。上屏对照并入 C1
-6. **日历的实时图标** —— `LiveIconRenderer`（日历）、`SpringboardIconProvider`、`SpringboardLiveIcons`（日期变化）、`Package.swift`、私有接口头文件、`LiveIconRendererTests`
+6. **日历的实时图标**（已完成） —— `LiveIconRenderer`（日历）、`SpringboardIconProvider`、`SpringboardLiveIcons`（日期变化）、`Package.swift`、私有接口头文件、`LiveIconRendererTests`
    - 依赖：无
    - 行为：`rendersCalendarForGivenDate`；`rendersDifferentImagesForDifferentDays`；`rerendersAfterDayChangeWhileShown`；`fallsBackToStaticIconWhenRenderingFails`
    - 验收：单元测试退出码 0；测试 MacBook 上 `--self-check` 日志写出「calendar icon for 2026-12-…」
-   - 证据：
+   - 证据：`LiveIconRendererTests` 与全量 `swift test` 退出码 0；`initWithDate:calendar:format:` 在 MacBook 27.2.1 与 26.6.2 虚拟机上都是 `@40@0:8@16@24q32`；MacBook 独立版自检「calendar icon for 2026-12-18, 256×256 pixels in 76 ms」
 7. **时钟的实时图标** —— `LiveIconRenderer`（时钟）、`SpringboardLiveIcons`（整分定时器与通知）、`LiveIconRendererTests`
    - 依赖：步骤 6
    - 行为：`composesHourAndMinuteHandsIntoClockFace`；`rendersDifferentImagesForDifferentMinutes`；`schedulesNextRenderOnMinuteBoundary`；`rerendersOnClockTimeZoneLocaleAndAppearanceChange`；`stopsTimersOnTearDown`；`readsShowSecondHandPreferenceInDefaultStyle`
@@ -384,3 +384,5 @@ C1. **检查点：两版、两个系统上角标与实时图标都对** —— �
 | 2026-12-18 | Dock 的 4 个角标方法单独成一张清单，第一次用时核对，对不上只是不显示角标 | 角标是可选功能 |
 | 2026-12-18 | 最后启动角标来源的那个界面才停它 | 离屏自检启动来源 5 秒后才拆界面，期间真正打开的界面会接管来源 |
 | 2026-12-18 | 已知降级（独立版替身）：文字宽用 `CTLineGetTypographicBounds` 量、截断符用「…」、着色样式缺着色色时画默认红色 | Dock 用的是私有函数与自己的本地化字符串 |
+| 2026-12-18 | 日历的缓存键带年月日、日历种类、时区与语言；重画期间先用前一天的图顶着；画不出时用静态图标顶一整天 | 换天、换时区、换语言都自动重画，换图不闪 |
+| 2026-12-18 | `SpringboardLiveIcons` 听日期、时钟、时区、语言四种 Foundation 通知，另按墙上时钟在下一个午夜后 1 秒醒一次 | SpringboardCore 不链接 AppKit；睡眠期间也计时 |

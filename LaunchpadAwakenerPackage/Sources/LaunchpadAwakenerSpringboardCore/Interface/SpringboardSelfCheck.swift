@@ -69,6 +69,8 @@ enum SpringboardSelfCheck {
             #log(.error, "Self-check: no resource bundle; the search field has no images and the words are English")
         }
 
+        logCalendarIcon(pointSide: metrics.iconSide, scale: scale)
+
         // Only the size is logged; the image stays in the Dock.
         let captureStartDate = Date()
         let wallpaperImage = host.wallpaperImage(onDisplay: displayIdentifier)
@@ -96,6 +98,34 @@ enum SpringboardSelfCheck {
             MainActor.assumeIsolated {
                 #log(.info, "Self-check: badges: \(interface.badgeSummary, privacy: .public)")
                 interface.tearDown()
+            }
+        }
+    }
+
+    /// Renders the Calendar's icon for today in the current icon style, off the main thread, and logs the day, its
+    /// size and how long it took.
+    private static func logCalendarIcon(pointSide: CGFloat, scale: CGFloat) {
+        guard let descriptor = SpringboardIconProvider.shared.makeIconDescriptor(pointSide: pointSide, scale: scale) else {
+            #log(.error, "Self-check: no icon descriptor; no calendar icon")
+            return
+        }
+        let descriptorBox = UncheckedSendableBox(value: descriptor)
+        let date = Date()
+        let calendar = Calendar.current
+        let dayDescription = date.formatted(Date.ISO8601FormatStyle(timeZone: calendar.timeZone).year().month().day())
+        DispatchQueue.global(qos: .utility).async {
+            let renderStart = ContinuousClock.now
+            let image = LiveIconRenderer.makeCalendarImage(for: date, calendar: calendar, descriptor: descriptorBox.value)
+            let renderMilliseconds = Int((ContinuousClock.now - renderStart) / .milliseconds(1))
+            let pixelSize = image.map { "\($0.width)×\($0.height)" }
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated {
+                    if let pixelSize {
+                        #log(.info, "Self-check: calendar icon for \(dayDescription, privacy: .public), \(pixelSize, privacy: .public) pixels in \(renderMilliseconds, privacy: .public) ms")
+                    } else {
+                        #log(.error, "Self-check: no calendar icon for \(dayDescription, privacy: .public) after \(renderMilliseconds, privacy: .public) ms; the static icon stands in")
+                    }
+                }
             }
         }
     }

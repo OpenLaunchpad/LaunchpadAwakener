@@ -30,6 +30,14 @@ struct SystemPrivateInterfaceTests {
         #expect(image.width == image.height)
     }
 
+    /// CalendarUIKit's category on `ISIcon`, there because the springboard links CalendarUIKit. Making the icon
+    /// draws nothing; ``LiveIconRendererTests`` looks at what it draws.
+    @Test func makesACalendarIconForADate() throws {
+        let icon = try #require(ISIcon(date: Date(timeIntervalSinceReferenceDate: 34_000_000), calendar: Calendar(identifier: .gregorian), format: 0))
+
+        #expect(NSStringFromClass(type(of: icon)) == "CUIKIcon")
+    }
+
     @Test func makesTheDesktopFilters() throws {
         let filters = try #require(QuartzCorePrivate.desktopBackgroundFilters())
 

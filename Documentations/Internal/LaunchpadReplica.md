@@ -265,6 +265,14 @@ hook 装好后，payload 在主队列上对 Dock 现有的实例调一次 `_send
 
 **Dock 的这几个方法不在启动前的整批核对里。** `ECStatusLabelLayer` 与 `ECStatusLabelDescription` 的 4 个方法单独成一张清单（`DockLayerFactory.statusLabelMethods`），第一次建角标时核对；对不上时 `makeStatusLabelLayer` 给 nil，只是不显示角标，并留一条 `The Dock's badge layer is missing or changed (…)`。开发构建的离屏自检会启动宿主的角标来源，5 秒后写一行 `Self-check: badges: N of M item(s) show a badge: …` 再拆掉界面。
 
+**日历的实时图标：本进程里用 CalendarUIKit 画当天的图，缓存按「哪一天」分，换天时重画。** 15 的日历图标来自日历的 Dock 图标插件（`Calendar.app/Contents/Resources/Calendar.docktileplugin`），插件的 `-[CalDockImageView drawRect:]` 调 CalendarUIKit 给 `ISIcon` 加的分类方法 `initWithDate:calendar:format:`（format 传 0），得到一个 `CUIKIcon`，和别的图标一样按 `ISImageDescriptor` 出图。复刻不加载插件，两个宿主都在本进程直接调这个方法（`LiveIconRenderer.makeCalendarImage(for:calendar:descriptor:)`，`SpringboardCore/System/`），描述符与其他图标同一个，所以图标样式（浅色、深色、透明、着色）跟着一起变。SpringboardCore 因此链接了 CalendarUIKit（`Package.swift` 的 `linkingPrivateFrameworks`），分类声明在私有接口头文件里；编码 `@40@0:8@16@24q32` 在 26.6.2 虚拟机与 27.2.1 MacBook 上用 `osascript -l JavaScript` 读出一致。
+
+`SpringboardIconProvider` 认出日历的 bundle ID（`com.apple.iCal`，不分大小写）时，缓存键里多一项「显示的内容」：日期在当前日历里的年月日，加上日历种类、时区与语言（`LiveIconRenderer.calendarContent(for:calendar:)`）。同一天里的请求都命中缓存；换了天、时区或语言，键变了就重画。重画期间先拿前一天的图顶着，不退回 15 缓存的旧图，新图出来后经 `iconDidBecomeAvailable` 换上，旧的那张从缓存里删掉。CalendarUIKit 画不出时退回 App 自己的静态图标，并留一条 `No live icon for … the static icon stands in`；这一天之内不再重试，换天后再试。
+
+刷新由 `SpringboardLiveIcons`（`SpringboardCore/Interface/`）负责，归界面所有：`SpringboardController.show` 建好界面后调 `startLiveIcons()`，`tearDown()` 里停掉，界面不显示时什么也不跑。它听 Foundation 在默认通知中心上发的四种变化——`NSCalendarDayChanged`、`NSSystemClockDidChange`、`NSSystemTimeZoneDidChange` 与 `NSLocale.currentLocaleDidChangeNotification`——另外按墙上时钟在下一个午夜后 1 秒醒一次（`DispatchSourceTimer` 的 `wallDeadline`，睡眠期间也算时间），醒来或收到通知都重排下一次。每次都只是让界面把显示日历的图标（以及第一页缩略图里有日历的文件夹）重放一遍；内容没变时直接命中缓存，不会多画。SpringboardCore 不链接 AppKit，所以不用 `NSWorkspace` 的通知。时钟（第 7 步）会用同一个渲染器与同一个 `SpringboardLiveIcons`，往里加整分的定时器。
+
+开发构建的离屏自检在后台按当前样式画一次今天的日历，写一行 `Self-check: calendar icon for 2026-12-18, 256×256 pixels in N ms`；画不出时是 `Self-check: no calendar icon for …`。
+
 **自动注入的两道保护。** 同一个 Dock 进程的注入与 payload 的暂存都只进行一次（App 启动时的注入与进程监视的注入会同时开始）；从交出 payload 起 Dock 连续 3 次在 15 秒内退出（注入途中就崩的也算），就自动关掉自动注入并说明原因，免得一个加载即崩溃的 payload 让 Dock 循环崩溃。
 
 ## 模块结构
@@ -284,7 +292,8 @@ LaunchpadAwakenerPackage/Sources/LaunchpadAwakenerSpringboardCore/
 │   ├── WallpaperSnapshot.swift         # 截壁纸窗口（27 归 WindowManager，26 归 Dock）
 │   ├── SystemPasteboard.swift          # HIServices 的 Pasteboard Manager
 │   ├── ApplicationLauncher.swift       # LaunchServices 启动 App
-│   └── RunningApplicationStatusLabels.swift # 运行中 App 的角标：读 LaunchServices 的 StatusLabel，显示期间每秒重读
+│   ├── RunningApplicationStatusLabels.swift # 运行中 App 的角标：读 LaunchServices 的 StatusLabel，显示期间每秒重读
+│   └── LiveIconRenderer.swift          # 实时图标：用 CalendarUIKit 画日历当天的图，缓存键里的「显示内容」
 ├── Data/                               # 布局库
 │   ├── LaunchpadStore*.swift           # 自己的库：读、追加、编辑、整理
 │   ├── LegacyLaunchpadImporter.swift   # 只读导入 15 的库
@@ -313,6 +322,8 @@ LaunchpadAwakenerPackage/Sources/LaunchpadAwakenerSpringboardCore/
     ├── SpringboardTextEditing.swift    # 改名的文字与选区、按键的读法、字间位置（纯计算）
     ├── SpringboardPageGrid.swift       # 每页一个网格（Dock 里是 ECGridLayer）及其数据源
     ├── SpringboardItemLayer.swift      # 图标、文件夹图标、标题与角标（ECSBItemLayer、ECSBGroupItemLayer、ECSBLabelLayer、statusLayer）
+    ├── SpringboardIconProvider.swift   # 图标：在渲染队列上按当前样式取图并缓存；日历按天缓存，画不出时退回静态图
+    ├── SpringboardLiveIcons.swift      # 界面显示期间在换天、改时间、时区与语言变化时让实时图标重放
     ├── SpringboardControlLayers.swift  # 页码、搜索框与 iOS 风格的搜索胶囊、无结果
     ├── SpringboardMetrics.swift        # 15.5 的主界面几何（纯计算）
     ├── SpringboardFolderMetrics.swift  # 15.5 的文件夹几何（纯计算）
@@ -420,6 +431,7 @@ LaunchpadAwakenerPackage/Sources/LaunchpadAwakenerPayloadCore/
 - 多显示器（2026-11-11，只在开发机上，不碰 Dock）：单元测试覆盖选屏（开在 Dock 所在的屏；读不到、或那块屏已拔掉时退回主屏）、重配置回调的判断（Begin 之后的每个回调都算）、失去键盘焦点的判断表（0x1000 与 0xF102 收起，0x4000 等不收，正在输入或删除确认开着时不收）与类型 21 事件的读法、搜索框有字就算正在输入、`forceDockOntoDisplay:` 的替换与 `DisplayDescriptor.identifier` 的编码。`swift test` 合计 554 个测试通过，`RunScript.sh` 的完整构建与三个架构切片校验通过。没有部署到测试机：MacBook 改装了 15，26 虚拟机上当时装着另一项功能等用户验收的构建。多屏的效果、Dock 被拦住不换屏、失焦时 Dock 实际收到哪个码，都要在接着第二块屏的真机上看。
 
 - 15 样式的角标（2026-12-18，只在开发机上，不碰 Dock）：先在 15.5 与 27.2 的 Dock 里读了 `ECSBItemLayer` 放角标、`ECSBGroupLayer` 开合时藏角标、`ECStatusLabelLayer` 定大小、位置与颜色的那几个函数（地址见上文「15 样式的角标」），4 个方法的编码从 26.0 到 27.2 的 17 个 Dock 二进制的 Objective-C 元数据里逐个读出、完全相同。单元测试（`StatusLabelLayerTests`）：64 点图标上一位数的角标落在 (48, 58, 27, 27)，图标上的角标按 `iconFrame` 放、伸出右缘与上缘不超过 1% 与 2%（`placesBadgeAsLaunchpad15Did`）；角标随文字变宽、过长时截断，图片按倍率出图；六种样式与两项辅助功能的胶囊与文字颜色，以及离屏 `CARenderer` 画出的红色胶囊与白字（`replicaMatchesDockColorsForEachIconStyle`）；文件夹显示所有页的纯数字之和，降到 0 时角标移除（`showsFolderSumOnFolderIcon`）；文件夹开合时第一页的角标藏起、打开完成后回来、合上时立刻藏起（`hidesBadgeDuringFolderThumbnailAnimation`）；角标在 `jitterLayer` 上、图片组之上之外，抖动时还在（`keepsBadgeOutOfImageGroupBlending`）；经控制器显示时启动来源、收起时停掉，更新只到点名的 App 与装着它们的文件夹，被新界面接管的来源不被旧界面停掉。`DockSignatureTests` 记下 4 个方法的编码，并核对它们不在启动前的整批清单里。没有在 Dock 里跑过，信息的「250」与 Dock 栏的角标是否同色同字要在测试 MacBook 上看。
+- 日历的实时图标（2026-12-18，只在开发机上，不碰 Dock）：`initWithDate:calendar:format:` 的编码在 MacBook 27.2.1、26.6.2 虚拟机与开发机上都是 `@40@0:8@16@24q32`。单元测试（`LiveIconRendererTests`）：同一天画两次只差渲染噪声（几十个字节差 2 以内），与 App 自己的静态图标、与第二天的图都差上万个字节（`rendersCalendarForGivenDate`、`rendersDifferentImagesForDifferentDays`，这两条在 GitHub Actions 上跳过）；显示期间发 `NSCalendarDayChanged` 后图标先由前一天的图顶着、再换成新一天的，`tearDown()` 之后再发不再画（`rerendersAfterDayChangeWhileShown`）；CalendarUIKit 画不出时显示静态图标（`fallsBackToStaticIconWhenRenderingFails`）。`SystemPrivateInterfaceTests` 实际建了一个 `CUIKIcon`。CalendarUIKit 给出的图最小 256 像素见方，64 点 @2x 的请求也是这个尺寸，与静态图标相同。
 
 ## 已知降级
 

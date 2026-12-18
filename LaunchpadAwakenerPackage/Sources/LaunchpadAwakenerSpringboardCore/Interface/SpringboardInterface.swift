@@ -172,6 +172,10 @@ final class SpringboardInterface {
     private static weak var badgeSourceOwner: SpringboardInterface?
     /// Every badge the source has reported, merged as the Dock merges a tile's.
     private(set) var badgeLabels = BadgeLabelStore()
+    /// Where the icons come from: the shared provider, replaced in tests.
+    let iconProvider: SpringboardIconProvider
+    /// Keeps the live icons up to date while this showing is on screen; see ``startLiveIcons(notificationCenter:)``.
+    private var liveIcons: SpringboardLiveIcons?
 
     /// The pages in front: the open folder's, or the main ones. Jiggle mode is theirs, as 15's
     /// `-[ECSBPager setDeleting:]` gave it to the shown folder rather than the main pages.
@@ -186,6 +190,7 @@ final class SpringboardInterface {
     ///   - wallpaperImage: The wallpaper as captured on opening, for the wallpaper style; nil falls back to
     ///     15's own gradient.
     ///   - position: Where to open: the page, and the folder open over it, that the last showing was left on.
+    ///   - iconProvider: Where the icons come from; tests give their own.
     init(
         layout: LaunchpadLayout,
         metrics: SpringboardMetrics,
@@ -195,9 +200,11 @@ final class SpringboardInterface {
         backgroundStyle: SpringboardBackground.Style? = .wallpaper,
         wallpaperImage: CGImage? = nil,
         position: SpringboardPosition = .firstPage,
+        iconProvider: SpringboardIconProvider = .shared,
         applyEdit: @escaping (LaunchpadEdit) -> Void
     ) {
         self.layout = layout
+        self.iconProvider = iconProvider
         self.metrics = metrics
         self.style = style
         self.scale = scale
@@ -457,6 +464,8 @@ final class SpringboardInterface {
 
     func tearDown() {
         stopBadges()
+        liveIcons?.stop()
+        liveIcons = nil
         // A popover another process shows would outlive the springboard.
         answerDeletionPanel(.cancel)
         searchTask?.cancel()
@@ -493,7 +502,7 @@ final class SpringboardInterface {
         guard let item = itemLayer.item else { return }
         switch item {
         case .application(let application):
-            itemLayer.setApplicationIcon(icon(for: application, side: metrics.iconSide), compositingFilterName: SpringboardIconProvider.shared.glassCompositingFilterName)
+            itemLayer.setApplicationIcon(icon(for: application, side: metrics.iconSide), compositingFilterName: iconProvider.glassCompositingFilterName)
         case .folder(let folder):
             let thumbnailSide = SpringboardItemLayer.thumbnailSide(forIconSide: metrics.iconSide)
             itemLayer.setFolderThumbnails((folder.pages.first?.applications ?? []).map { icon(for: $0, side: thumbnailSide) })
@@ -502,7 +511,7 @@ final class SpringboardInterface {
     }
 
     private func icon(for application: LaunchpadApplication, side: CGFloat) -> CGImage? {
-        if let bundleURL = application.bundleURL, let icon = SpringboardIconProvider.shared.icon(forApplicationAt: bundleURL, pointSide: side, scale: scale) {
+        if let bundleURL = application.bundleURL, let icon = iconProvider.icon(forApplicationAt: bundleURL, bundleIdentifier: application.bundleIdentifier, pointSide: side, scale: scale) {
             return icon
         }
         return SpringboardIconProvider.legacyIcon(from: application.legacyIconPNGData)
@@ -510,17 +519,41 @@ final class SpringboardInterface {
 
     /// Puts a newly rendered icon into every item that shows it.
     func iconDidBecomeAvailable(forApplicationAt bundleURL: URL) {
+        putIcons(inItemsShowing: { $0.bundleURL == bundleURL })
+    }
+
+    /// Puts the icons again into every item showing an application `isShown` picks: the application itself, or a
+    /// folder with it among the thumbnails of its first page.
+    private func putIcons(inItemsShowing isShown: (LaunchpadApplication) -> Bool) {
         let itemLayers = mainPages.itemLayers + (folderPanel?.pages.itemLayers ?? [])
         for itemLayer in itemLayers {
             switch itemLayer.item {
-            case .application(let application) where application.bundleURL == bundleURL:
+            case .application(let application) where isShown(application):
                 putIcons(in: itemLayer)
-            case .folder(let folder) where (folder.pages.first?.applications ?? []).contains(where: { $0.bundleURL == bundleURL }):
+            case .folder(let folder) where (folder.pages.first?.applications ?? []).contains(where: isShown):
                 putIcons(in: itemLayer)
             default:
                 break
             }
         }
+    }
+
+    // MARK: - Live icons
+
+    /// Keeps the live icons — the Calendar's day — up to date while this showing is on screen: whenever the day,
+    /// the clock, the time zone or the language changes, they are asked for again, and whatever has changed is
+    /// rendered anew. ``tearDown()`` stops it.
+    func startLiveIcons(notificationCenter: NotificationCenter = .default) {
+        liveIcons?.stop()
+        let newLiveIcons = SpringboardLiveIcons(notificationCenter: notificationCenter) { [weak self] in
+            self?.refreshLiveIcons()
+        }
+        liveIcons = newLiveIcons
+        newLiveIcons.start()
+    }
+
+    private func refreshLiveIcons() {
+        putIcons(inItemsShowing: { LiveIconRenderer.kind(forBundleIdentifier: $0.bundleIdentifier) != nil })
     }
 
     /// Takes the layout as stored after an edit or a reconciliation. Waits while something is moving; while
@@ -671,7 +704,7 @@ final class SpringboardInterface {
         case nil:
             nil
         }
-        itemLayer.setStatusLabel(label, appearance: SpringboardIconProvider.shared.badgeAppearance)
+        itemLayer.setStatusLabel(label, appearance: iconProvider.badgeAppearance)
     }
 
     /// How many icons on the main pages show a badge, and the first few of their titles with the badge.

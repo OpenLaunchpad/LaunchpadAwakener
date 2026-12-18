@@ -11,7 +11,8 @@ import PackageDescription
 
 /// Links private frameworks whose classes `LaunchpadAwakenerPrivateInterfaces` declares. Their stubs are in
 /// the SDK's `System/Library/PrivateFrameworks`, which is not searched by default; the linker resolves the
-/// absolute path below inside the SDK. Every process that links these has the frameworks loaded already.
+/// absolute path below inside the SDK. Linking loads them: most are in every process that links them already,
+/// CalendarUIKit comes in for its category on `ISIcon`.
 func linkingPrivateFrameworks(_ frameworkNames: [String]) -> [LinkerSetting] {
     [.unsafeFlags(["-F/System/Library/PrivateFrameworks"])] + frameworkNames.map { .linkedFramework($0) }
 }
@@ -200,8 +201,9 @@ let package = Package(
                 "LaunchpadAwakenerPrivateInterfaces",
                 .product(name: "OSToolbox", package: "FrameworkToolbox"),
             ],
-            // CoreServices for LaunchServices' C functions, which reach the running applications' badges.
-            linkerSettings: linkingPrivateFrameworks(["IconServices"]) + [.linkedFramework("CoreServices")]
+            // CoreServices for LaunchServices' C functions, which reach the running applications' badges;
+            // CalendarUIKit for the Calendar's icon of the day, a category it adds to `ISIcon`.
+            linkerSettings: linkingPrivateFrameworks(["IconServices", "CalendarUIKit"]) + [.linkedFramework("CoreServices")]
         ),
 
         // Payload side: what runs inside the host process, around the springboard — the Dock's side of

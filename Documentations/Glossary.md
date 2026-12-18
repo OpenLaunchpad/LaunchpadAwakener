@@ -92,6 +92,12 @@ Launchpad 的另一种样式，与默认的「15 的样子」相对：图标打�
 
 - **主要出现在**：`LaunchpadAwakenerSpringboardCore/Interface/SpringboardController.swift`、`LaunchpadAwakenerAppCore/KillSwitchController.swift`、项目 `CLAUDE.md`
 
+### Live icon（实时图标）
+
+图标随时间变的 App：日历显示今天的星期与日期，时钟显示当前时刻（时钟尚未接入）。15 的 Launchpad 靠各 App 的 Dock 图标插件画；复刻不加载插件，两版都在本进程用 IconServices 画（`LiveIconRenderer`），所以跟着图标样式变。`SpringboardIconProvider` 按「显示的内容」（日历是哪一天）缓存它们，界面显示期间由 `SpringboardLiveIcons` 在换天、改时间、时区或语言变化时让它们重放，收起时停掉。画不出时显示 App 自己的静态图标。
+
+- **主要出现在**：`LaunchpadAwakenerSpringboardCore/System/LiveIconRenderer.swift`、`LaunchpadAwakenerSpringboardCore/Interface/SpringboardLiveIcons.swift`、[实现说明](Internal/LaunchpadReplica.md)「日历的实时图标」、[提案](Evolutions/draft-badges-and-live-icons.md)
+
 ### Payload channel（payload 通道）
 
 注入版 App 与 Dock 里的 payload 之间的直连 XPC 通道。payload 监听，App 连过去问状态：payload 镜像的 UUID、hook 装上没有、Dock 构建。payload 把自己的端点登记进 daemon 的注册表，所以 App 重开后能找回已经注入的 Dock。通道断了只说明 App 能说的少了，不说明 Dock 没注入。
