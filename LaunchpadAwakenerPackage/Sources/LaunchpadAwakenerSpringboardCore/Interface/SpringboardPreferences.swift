@@ -1,4 +1,19 @@
 import Foundation
+import LaunchpadAwakenerShared
+
+/// How the springboard looks and moves: macOS 15's Launchpad, or the iOS style — glass search capsule,
+/// icons flying in and out. Chosen by ``SpringboardPreferences/style``.
+package enum SpringboardStyle: Sendable, Equatable, CustomStringConvertible {
+    case launchpad15
+    case ios
+
+    package var description: String {
+        switch self {
+        case .launchpad15: "macOS 15's"
+        case .ios: "the iOS"
+        }
+    }
+}
 
 /// The Dock preferences macOS 15's Launchpad read, for example
 /// `defaults write com.apple.dock springboard-columns -int 8` followed by `killall Dock`.
@@ -73,6 +88,16 @@ package enum SpringboardPreferences {
     /// macOS 15's keys; read each time the springboard opens.
     package static var glassVariant: Int {
         SpringboardHostSystem.preferences.integer(forKey: "springboard-glass-variant")
+    }
+
+    /// `springboard-style`: `ios` for the iOS style; anything else, or nothing, is macOS 15's. Not one of
+    /// macOS 15's keys; read once each time the springboard opens, and kept by that showing.
+    package static var style: SpringboardStyle {
+        style(in: SpringboardHostSystem.preferences)
+    }
+
+    static func style(in preferences: UserDefaults) -> SpringboardStyle {
+        preferences.string(forKey: LaunchpadStyleIdentity.key) == LaunchpadStyleIdentity.iOSValue ? .ios : .launchpad15
     }
 
     /// `springboard-edit-group-title`: whether clicking an open folder's title renames it. On unless set.

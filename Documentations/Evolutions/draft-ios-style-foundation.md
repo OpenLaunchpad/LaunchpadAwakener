@@ -1,6 +1,6 @@
 # Draft - iOS 风格开关、液态玻璃、搜索胶囊与飞入动画
 
-- **状态**: Accepted
+- **状态**: In Progress
 - **作者**: JH
 - **创建日期**: 2026-12-18
 - **最后更新**: 2026-12-18
@@ -328,11 +328,11 @@ package struct SpringboardFlyIn {
 
 ## 落地步骤
 
-1. **样式开关的偏好与界面层的分支** —— 改动地图 `LaunchpadStyleIdentity`、`SpringboardPreferences`、`SpringboardController` / `SpringboardInterface`（读一次）、术语表
+1. **样式开关的偏好与界面层的分支**（已完成） —— 改动地图 `LaunchpadStyleIdentity`、`SpringboardPreferences`、`SpringboardController` / `SpringboardInterface`（读一次）、术语表
    - 依赖：无
    - 行为：`readsLaunchpad15StyleWhenKeyIsMissing`；`readsIOSStyleWhenKeyIsIOS`；`treatsUnknownValueAsLaunchpad15`；`readsStyleOncePerShow`
    - 验收：`queued-build swift test --filter SpringboardPreferencesTests` → 退出码 0（只有单元测试；测试用临时的偏好域，不碰开发机的 `com.apple.dock`）
-   - 证据：
+   - 证据：`queued-build swift test --filter SpringboardPreferencesTests` → 退出码 0，`Test run with 7 tests in 1 suite passed`；不带过滤的全量 `swift test` 退出码 0（SpringboardCore 372 个、其余 192 个）
 2. **两个 App 的开关** —— `LaunchpadStyleSetting`、`ControlPanelViewController`、`StandaloneSettings`
    - 依赖：步骤 1
    - 行为：`writesIOSValueWhenSwitchedOn`；`removesKeyWhenSwitchedOff`；`readsBackValueChangedInTerminal`
@@ -384,3 +384,6 @@ C1. **检查点：iOS 风格的地基在两版、两个系统上都能用** —�
 | 2026-12-18 | 开关存在 `com.apple.dock` 的 `springboard-style`，不经 payload 通道 | 与其他 `springboard-*` 键一致，两个宿主都已读这个域，下次打开即生效 |
 | 2026-12-18 | 用户批准，开始实现 | 三份提案一起批准，按地基、角标与实时图标、文件夹的顺序实现 |
 | 2026-12-18 | 实现方式：每步交给 subagent；验收中的界面操作、开 26 虚拟机与 iOS 模拟器获授权 | 用户选择 |
+| 2026-12-18 | 测试经 `SpringboardPreferences.style(in:)` 传入临时偏好域，对外的 `style` 照常读宿主的偏好 | 单元测试的宿主读测试进程自己的 `.standard`，不能碰开发机真的 `com.apple.dock` |
+| 2026-12-18 | `springboard-style` 严格等于小写 `ios` 才算 iOS 风格，不是字符串也按 15 | 与「其他或没有时是 15」一致，避免大小写变体被误认 |
+| 2026-12-18 | 「Shown」日志与离屏自检写出这次的样式 | 测试机上不打开界面也能确认开关读到了，第 2、4 步的验收靠它 |

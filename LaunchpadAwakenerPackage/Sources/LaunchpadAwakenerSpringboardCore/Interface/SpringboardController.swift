@@ -110,6 +110,8 @@ package final class SpringboardController {
             metrics: metrics,
             scale: newWindow.backingScaleFactor,
             rootLayer: newWindow.rootLayer,
+            // Read once: the showing keeps it, however the preference changes while it shows.
+            style: SpringboardPreferences.style,
             backgroundStyle: backgroundStyle,
             wallpaperImage: wallpaperImage,
             position: lastPosition,
@@ -146,7 +148,7 @@ package final class SpringboardController {
         case .glass:
             newInterface.background?.isGlass == true ? "the Dock's glass, variant \(SpringboardPreferences.glassVariant)" : "the stand-in blur"
         }
-        #log(.info, "Shown (\(reason, privacy: .public)) on display \(displayIdentifier, privacy: .public) at \(newInterface.position.description, privacy: .public) over \(backgroundDescription, privacy: .public): \(newInterface.geometryDescription, privacy: .public)")
+        #log(.info, "Shown (\(reason, privacy: .public)) on display \(displayIdentifier, privacy: .public) at \(newInterface.position.description, privacy: .public) over \(backgroundDescription, privacy: .public) in \(newInterface.style.description, privacy: .public) style: \(newInterface.geometryDescription, privacy: .public)")
         #if DEBUG
         SpringboardSelfCheck.logShownBackground(of: newInterface, rootLayer: newWindow.rootLayer)
         #endif

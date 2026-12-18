@@ -32,6 +32,9 @@ final class SpringboardInterface {
     let containerLayer = CALayer()
     private(set) var layout: LaunchpadLayout
     let metrics: SpringboardMetrics
+    /// The style this showing was opened with: read once per showing, so switching it while the
+    /// springboard shows changes only the next one.
+    let style: SpringboardStyle
     let scale: CGFloat
     /// Stores an edit; the new layout comes back through ``replaceLayout(_:)``.
     let applyEdit: (LaunchpadEdit) -> Void
@@ -156,6 +159,7 @@ final class SpringboardInterface {
     }
 
     /// - Parameters:
+    ///   - style: macOS 15's Launchpad or the iOS style, as read when the showing opened.
     ///   - backgroundStyle: What goes behind the pages; nil for nothing. The Dock's glass may only be asked
     ///     for once the Dock is up, so the off-screen self-check goes without.
     ///   - wallpaperImage: The wallpaper as captured on opening, for the wallpaper style; nil falls back to
@@ -166,6 +170,7 @@ final class SpringboardInterface {
         metrics: SpringboardMetrics,
         scale: CGFloat,
         rootLayer: CALayer,
+        style: SpringboardStyle = .launchpad15,
         backgroundStyle: SpringboardBackground.Style? = .wallpaper,
         wallpaperImage: CGImage? = nil,
         position: SpringboardPosition = .firstPage,
@@ -173,6 +178,7 @@ final class SpringboardInterface {
     ) {
         self.layout = layout
         self.metrics = metrics
+        self.style = style
         self.scale = scale
         self.applyEdit = applyEdit
         mainPages = SpringboardPagedGrids(
