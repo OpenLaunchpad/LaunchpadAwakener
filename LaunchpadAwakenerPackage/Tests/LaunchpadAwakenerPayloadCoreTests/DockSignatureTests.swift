@@ -288,6 +288,7 @@ struct DockProxySignatureTests {
         ])
         expectRequirements(DockIconAppearanceImplementation.methodRequirements, toMatch: [
             "iconDescription": "@16@0:8",
+            "mitigatedIconDescription": "@16@0:8",
             "style": "C16@0:8",
         ])
         expectRequirements(DockEnvironmentUninstallerAccessImplementation.methodRequirements, toMatch: [

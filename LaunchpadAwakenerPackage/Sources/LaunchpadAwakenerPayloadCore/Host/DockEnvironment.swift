@@ -103,18 +103,29 @@ enum DockEnvironment {
 
     // MARK: - Icon appearance
 
-    /// The icon style the Dock draws its own tiles in, as `IconAppearance` holds it; the compositing filter
-    /// that goes with it is ``SpringboardIconStyle/glassCompositingFilterName``.
+    /// The icon style the Dock draws in, as `IconAppearance` holds it.
+    ///
+    /// It keeps two descriptors (`IconAppearance_UpdateIconDescriptors_impl`, 27.2 `0x10016A9AC`, 26.6.2
+    /// `0x1002664D8`). In the clear and tinted styles the tiles' asks IconServices for a background, which
+    /// draws an image that only looks right blended over the glass each tile draws beneath its icon. The
+    /// mitigated one never does: the Dock draws its stacks and folder tiles, which have no glass, with it
+    /// (`/Volumes/RE/Dock/27.2/Notes/ClearIconStyle.md`), and so does the springboard.
     struct IconAppearance {
-        /// An `ISImageDescriptor` set up for the current style; copy before changing it.
-        let iconDescriptor: NSObject
+        /// `iconDescription`: the `ISImageDescriptor` for the Dock's tiles, which draw their icons over glass —
+        /// the Apps tile's among them. Copy before changing it.
+        let tileIconDescriptor: NSObject
+        /// `mitigatedIconDescription`: for icons with no glass beneath them, the springboard's. Copy before
+        /// changing it.
+        let mitigatedIconDescriptor: NSObject
         /// `IconStyle`: 0 and 1 default, 2 and 3 clear, 4 and 5 tinted (light and dark each).
         let style: UInt8
 
-        /// The style as the springboard takes it, with the descriptor's tint: the iOS style's badges and the
-        /// Clock's second hand are coloured from it in the tinted styles, as the standalone app's are.
+        /// The style as the springboard takes it: the mitigated descriptor, and the tile descriptor's tint —
+        /// the iOS style's badges and the Clock's second hand are coloured from it in the tinted styles, as the
+        /// standalone app's are. The tile descriptor has a tint in the tinted styles alone; the Dock tints the
+        /// mitigated one in the other styles too.
         var springboardIconStyle: SpringboardIconStyle {
-            SpringboardIconStyle(iconDescriptor: iconDescriptor, style: style, tintColor: (iconDescriptor as? ISImageDescriptor)?.tintColor?.cgColor)
+            SpringboardIconStyle(iconDescriptor: mitigatedIconDescriptor, style: style, tintColor: (tileIconDescriptor as? ISImageDescriptor)?.tintColor?.cgColor)
         }
     }
 
@@ -128,13 +139,14 @@ enum DockEnvironment {
             let monitor = DockEnvironmentIconAppearanceAccessImplementation(environment)?.iconAppearanceMonitor,
             let appearance = DockIconAppearanceMonitorImplementation(monitor)?.appearance,
             let dockAppearance = DockIconAppearanceImplementation(appearance),
-            let iconDescriptor = dockAppearance.iconDescription,
+            let tileIconDescriptor = dockAppearance.iconDescription,
+            let mitigatedIconDescriptor = dockAppearance.mitigatedIconDescription,
             let style = dockAppearance.style
         else {
             #log(.error, "The Dock's icon appearance is out of reach; icons use the default style")
             return nil
         }
-        return IconAppearance(iconDescriptor: iconDescriptor, style: style)
+        return IconAppearance(tileIconDescriptor: tileIconDescriptor, mitigatedIconDescriptor: mitigatedIconDescriptor, style: style)
     }
 
     // MARK: - Calls
@@ -169,8 +181,11 @@ protocol DockIconAppearanceMonitor {
 /// `IconAppearance`, the style the Dock draws its own tiles in.
 @RuntimeObjectProxy
 protocol DockIconAppearance {
-    /// An `ISImageDescriptor` set up for the current style.
+    /// An `ISImageDescriptor` set up for the current style, for the tiles, which draw their icons over glass.
     var iconDescription: NSObject? { get }
+    /// An `ISImageDescriptor` set up for the current style, for icons with no glass beneath them: stacks and
+    /// folder tiles. 27.2 `0x100169AFC`, 26.6.2 `0x100265674`.
+    var mitigatedIconDescription: NSObject? { get }
     /// `IconStyle`, an `unsigned char`.
     var style: UInt8? { get }
 }

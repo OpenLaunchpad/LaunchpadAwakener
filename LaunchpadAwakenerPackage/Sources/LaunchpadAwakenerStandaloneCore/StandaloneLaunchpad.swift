@@ -129,7 +129,7 @@ public final class StandaloneLaunchpad {
             #log(.error, "Self-check (standalone): no wallpaper picture; the background falls back to 15's gradient")
         }
         if let iconStyle = host.iconStyle {
-            #log(.info, "Self-check (standalone): icon style \(iconStyle.style, privacy: .public), compositing filter \(iconStyle.glassCompositingFilterName ?? "none", privacy: .public)")
+            #log(.info, "Self-check (standalone): icon style \(iconStyle.style, privacy: .public), \(iconStyle.tintColor == nil ? "untinted" : "tinted", privacy: .public)")
         } else {
             #log(.error, "Self-check (standalone): no icon style; icons use the default style")
         }

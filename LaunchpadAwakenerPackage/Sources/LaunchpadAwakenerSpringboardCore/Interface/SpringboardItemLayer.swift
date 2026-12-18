@@ -177,9 +177,7 @@ final class SpringboardItemLayer: CALayer {
     /// the wallpaper behind the item. A layer that blends as a group keeps its sublayers' compositing
     /// filters to itself, where those two had nothing beneath them and showed as opaque light grey.
     let jitterLayer = CALayer()
-    /// The picture alone, blending as a group the way the Dock's tiles keep theirs in a content layer
-    /// (`-[DOCKTileLayer init]`, 27.2 `0x10007E348`): the compositing filter of the clear and tinted icon
-    /// styles works on the picture, not on the wallpaper. It fills the jitter layer, so the picture's
+    /// The picture, with the Clock's second hand above it. It fills the jitter layer, so the picture's
     /// frame is in the jitter layer's coordinates.
     private let imageGroupLayer = CALayer()
     let imageLayer = CALayer()
@@ -451,12 +449,12 @@ final class SpringboardItemLayer: CALayer {
         thumbnailGridLayer = nil
     }
 
-    /// An application's icon, with the compositing filter the Dock gives icons in the current style.
-    func setApplicationIcon(_ icon: CGImage?, compositingFilterName: String?) {
+    /// An application's icon. It is drawn whole in every style, with no compositing filter: the Dock's clear and
+    /// tinted tiles blend theirs into the glass beneath them, and there is no glass here.
+    func setApplicationIcon(_ icon: CGImage?) {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         imageLayer.contents = icon
-        imageLayer.compositingFilter = compositingFilterName
         CATransaction.commit()
     }
 

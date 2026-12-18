@@ -508,7 +508,7 @@ final class SpringboardInterface {
         itemLayer.folderStyle = style
         switch item {
         case .application(let application):
-            itemLayer.setApplicationIcon(icon(for: application, side: metrics.iconSide), compositingFilterName: iconProvider.glassCompositingFilterName)
+            itemLayer.setApplicationIcon(icon(for: application, side: metrics.iconSide))
             putClockSecondHand(in: itemLayer, for: application)
         case .folder(let folder):
             let thumbnailSide = SpringboardItemLayer.thumbnailSide(forIconSide: metrics.iconSide, style: style)

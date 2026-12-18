@@ -82,40 +82,6 @@ struct SpringboardSelectionTests {
         #expect(lightGreyCount == 0, "Light grey in the square, such as \(iconColumn.first(where: \.isLightGrey).map(String.init(describing:)) ?? "-")")
         #expect(frostedBlueCount > 0, "The wallpaper's blue does not show through the square")
     }
-
-    @Test("an icon's compositing filter works on the icon alone, not on the wallpaper")
-    func iconCompositingStaysWithTheIcon() throws {
-        // The Dock gives icons a compositing filter in the clear and tinted styles, and blends each one inside
-        // its tile (`-[DOCKTileLayer init]`, 27.2 `0x10007E348`), so the icon looks the same over any
-        // wallpaper. Plus-darker shows it plainly: alone, a mid-grey picture stays mid-grey.
-        let (canvasLayer, itemLayer) = Self.makeItemOverWallpaper()
-        let plusDarkerFilterName = try #require(QuartzCorePrivate.stringConstant(named: "kCAFilterPlusD"))
-        itemLayer.setApplicationIcon(try Self.makeGreyPicture(), compositingFilterName: plusDarkerFilterName)
-
-        let pixels = try RenderedPixels(of: canvasLayer)
-        let iconColumn = pixels.column(at: Int(itemLayer.iconFrame.midX))
-        let midGreyCount = iconColumn.count { pixel in
-            [pixel.red, pixel.green, pixel.blue].allSatisfy { abs($0 - 128) <= 3 }
-        }
-        #expect(midGreyCount > 0, "The icon's grey blended with the wallpaper")
-    }
-
-    /// An opaque square of grey 128/255.
-    private static func makeGreyPicture() throws -> CGImage {
-        let colorSpace = try #require(CGColorSpace(name: CGColorSpace.sRGB))
-        let context = try #require(CGContext(
-            data: nil,
-            width: 32,
-            height: 32,
-            bitsPerComponent: 8,
-            bytesPerRow: 0,
-            space: colorSpace,
-            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
-        ))
-        context.setFillColor(CGColor(srgbRed: 128.0 / 255, green: 128.0 / 255, blue: 128.0 / 255, alpha: 1))
-        context.fill(CGRect(x: 0, y: 0, width: 32, height: 32))
-        return try #require(context.makeImage())
-    }
 }
 
 /// The Dock's `-[CALayer setMaterialControl:appearance:]` (27.2 `0x1000A5328`, the same in 15.5), which
