@@ -126,7 +126,7 @@ iPhone 18 Pro 模拟器（iOS 27.2），打开、合上第 2 页的「Utilities�
 | `Sources/LaunchpadAwakenerSpringboardCore/Interface/SpringboardFolderDisplayPages.swift` · `SpringboardFolderDisplayPages` | 新增 | 把库里的页排成一列、每 9 个一页；显示位置与库里位置互相换算 | 库不变 | 2 |
 | `Sources/LaunchpadAwakenerSpringboardCore/Interface/SpringboardOpenFolder.swift` · `SpringboardOpenFolder` | 新增 | 两种面板共用的接口：开合、命中测试、页、标题编辑 | 界面不关心是哪种面板 | 3 |
 | `Sources/LaunchpadAwakenerSpringboardCore/Interface/SpringboardFolderPanel.swift` | 修改 | 实现 `SpringboardOpenFolder`，行为不变 | 15 模式 | 3 |
-| `Sources/LaunchpadAwakenerSpringboardCore/Interface/SpringboardIOSFolderPanel.swift` · `SpringboardIOSFolderPanel` | 新增 | 玻璃面板、标题、页、页码点；弹簧放大与合上、淡入淡出、中途反转、恢复与减少动态效果；背后主页的模糊与浅白 | iOS 的开合 | 3、4 |
+| `Sources/LaunchpadAwakenerSpringboardCore/Interface/SpringboardIOSFolderPanel.swift` · `SpringboardIOSFolderPanel` | 新增 | 玻璃面板、标题、页、页码点；弹簧放大与合上、淡入淡出、中途反转、恢复与减少动态效果；背后主页的模糊与暗色 | iOS 的开合 | 3、4 |
 | `Sources/LaunchpadAwakenerSpringboardCore/Interface/SpringboardInterface.swift` | 修改 | 按样式建面板；开合、`restore`、命中测试经 `SpringboardOpenFolder` | 接入 | 3 |
 | `Sources/LaunchpadAwakenerSpringboardCore/Interface/SpringboardItemLayer.swift` | 修改 | iOS 风格下底板换成 `SpringboardGlassLayer`，小格尺寸按 iOS 换算 | 关着的文件夹图标 | 4 |
 | `Sources/LaunchpadAwakenerSpringboardCore/Interface/SpringboardInterface+Dragging.swift` | 修改 | `evaluateDrag` 用 iOS 面板的矩形；`editForDrop`、`carryDraggedItemIntoOpenFolder` 经 `SpringboardFolderDisplayPages` 换算；拖动时的空页 | 拖进拖出 | 5 |
@@ -177,14 +177,14 @@ click folder icon
        spring     panel shape → panel rect, radius → width × 55/487      (m 1, k 341.51, c 36.96)
                   icons → their cells
        0 – 0.1 s  springboard blur 0 → 9, dark tint (gray 0.157) α 0 → 0.25 (easeOut)
-       0.1 – 0.4  title, icon labels, page dots α 0 → 1                   (easeIn)
+       0.1 – 0.35 title, icon labels, page dots α 0 → 1                   (easeIn)
 close: labels out < 0.1 s · panel back to icon ≈ 0.15 s · blur / tint out alongside
 ```
 
 拖动放下的换算：
 
 ```text
-display page p, slot k ──▶ flat index 9·p + k ──▶ walk stored pages (counts c0, c1, …)
+display page p, slot k ──▶ flat index after the neighbouring app ──▶ walk stored pages (counts c0, c1, …)
                                                ──▶ stored (page identifier, index) ──▶ existing edit
 ```
 
