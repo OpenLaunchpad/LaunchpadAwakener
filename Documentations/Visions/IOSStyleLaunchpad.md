@@ -78,9 +78,9 @@
 
 | 提案 | 状态 | 它推进了愿景的哪一部分 |
 |------|------|------------------------|
-| [iOS 风格开关、液态玻璃、搜索胶囊与飞入动画](../Evolutions/draft-ios-style-foundation.md) | Draft | 第 1 阶段：开关、共用玻璃、搜索胶囊、飞入飞出 |
-| [补上 macOS 15 的 App 角标与日历、时钟的实时图标](../Evolutions/draft-badges-and-live-icons.md) | Draft | 第 2 阶段：15 的角标与实时图标，以及它们的 iOS 外观 |
-| [iOS 式文件夹](../Evolutions/draft-ios-style-folders.md) | Draft | 第 3 阶段：3×3 玻璃面板与放大动画 |
+| [iOS 风格开关、液态玻璃、搜索胶囊与飞入动画](../Evolutions/draft-ios-style-foundation.md) | In Progress | 第 1 阶段：开关、共用玻璃、搜索胶囊、飞入飞出 |
+| [补上 macOS 15 的 App 角标与日历、时钟的实时图标](../Evolutions/draft-badges-and-live-icons.md) | In Progress | 第 2 阶段：15 的角标与实时图标，以及它们的 iOS 外观 |
+| [iOS 式文件夹](../Evolutions/draft-ios-style-folders.md) | In Progress | 第 3 阶段：3×3 玻璃面板与放大动画 |
 
 ---
 

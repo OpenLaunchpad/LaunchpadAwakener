@@ -61,3 +61,4 @@
 | 2026-12-05 | 代码体检：整理窗口的编辑在「Launchpad 开着就拒绝」的检查与应用之间漏过（`LayoutOrganizerService.swift`） | 不修 | 窗口是一次 actor 跳转；后果与界面开着时来一次对账相同，界面会暂存新布局 |
 | 2026-12-18 | 角标与实时图标自审：图标外观一变，复刻等一轮主队列就向宿主读样式，Dock 若晚于这一轮才更新，这次显示期间图标停在旧样式（`SpringboardLiveIcons.swift`、`SpringboardIconProvider.iconAppearanceDidChange`） | 不修（疑似误报） | 推测，没有 Dock 何时更新 `DockEnvironment.iconAppearance` 的证据；最坏只到这次收起。已记进提案后续项，测试机上切换样式时核对 |
 | 2026-12-19 | iOS 式文件夹自审：主页的模糊滤镜加在整个主页图层上，底下文件夹的玻璃底板与搜索胶囊在模糊期间可能采不到背景（`SpringboardIOSFolderPanel.swift` 给 `springboardLayer.filters` 加模糊，飞入时页网格上的模糊同理） | 不修 | 测试 MacBook 与 26 虚拟机上文件夹开着时的截图里，背后的底板只是被模糊，没有黑块或空洞；它们本来就在半径 9 的模糊与压暗之下，有没有玻璃看不出差别。有人看到模糊期间底板异常再议 |
+| 2026-12-19 | iOS 式文件夹自审：合上途中被撤掉时，新加的「面板仍是当前那个」守卫让收尾不再补主页空位、不再应用暂存的布局（`SpringboardInterface.swift` 的 `closeFolder` 完成回调） | 疑似误报 | 撤掉只从取消拖动走到，而会走到合上的离开文件夹已先清掉了主页空位；找不到空位还在、又在合上途中被撤掉的时序 |

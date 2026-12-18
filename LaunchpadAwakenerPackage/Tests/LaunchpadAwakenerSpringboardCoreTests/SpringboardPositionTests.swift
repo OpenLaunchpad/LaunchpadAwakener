@@ -139,6 +139,32 @@ struct SpringboardPositionTests {
         #expect(Self.folderPageIndex(leftOn: 2, in: .ios, reopenedIn: .launchpad15) == 0)
     }
 
+    /// A folder whose first stored page holds five applications and its second twenty: the second display
+    /// page (applications 9–17) starts on the second stored page.
+    private static let shortFirstPageFolderLayout = LaunchpadLayout(pages: [
+        LaunchpadPage(identifier: LaunchpadItemIdentifier(rowIdentifier: 1), items: [
+            .folder(LaunchpadFolder(
+                identifier: twoPageFolderIdentifier,
+                title: "Short first page",
+                pages: [
+                    LaunchpadFolderPage(identifier: LaunchpadItemIdentifier(rowIdentifier: 71), applications: (700 ..< 705).map { application($0) }),
+                    LaunchpadFolderPage(identifier: LaunchpadItemIdentifier(rowIdentifier: 72), applications: (705 ..< 725).map { application($0) }),
+                ]
+            )),
+        ]),
+    ])
+
+    @Test("a display page whose first application is on a later stored page reopens there in macOS 15's style")
+    func displayPageReopensOnLaterStoredPage() {
+        func storedPageIndex(leftOn pageIndex: Int) -> Int {
+            let position = SpringboardPosition(openFolder: SpringboardPosition.OpenFolder(identifier: Self.twoPageFolderIdentifier, pageIndex: pageIndex, pageStyle: .ios))
+            return position.resolved(in: Self.shortFirstPageFolderLayout, style: .launchpad15).folderPageIndex
+        }
+        #expect(storedPageIndex(leftOn: 0) == 0)
+        #expect(storedPageIndex(leftOn: 1) == 1)
+        #expect(storedPageIndex(leftOn: 2) == 1)
+    }
+
     @Test("a page the folder no longer has opens on the first page in the other style, the last in the same")
     func missingPageAcrossStyles() {
         #expect(Self.folderPageIndex(leftOn: 4, in: .launchpad15, reopenedIn: .ios) == 0)

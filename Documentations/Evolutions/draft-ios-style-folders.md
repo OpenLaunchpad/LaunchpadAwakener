@@ -3,11 +3,11 @@
 - **状态**: In Progress
 - **作者**: JH
 - **创建日期**: 2026-12-18
-- **最后更新**: 2026-12-18
+- **最后更新**: 2026-12-19
 - **所属愿景**: [iOS 风格的 Launchpad](../Visions/IOSStyleLaunchpad.md)
 - **关联提案**: [iOS 风格开关、液态玻璃、搜索胶囊与飞入动画](draft-ios-style-foundation.md)（用它的开关与 `SpringboardGlassLayer`）、[补上 macOS 15 的 App 角标与日历、时钟的实时图标](draft-badges-and-live-icons.md)（文件夹的角标）
 - **实现分支 / PR**: `feature/ios-style-folders`（叠在 `feature/badges-and-live-icons` 上）
-- **配套文档**: 待定 —— 落地时登记实现说明的链接
+- **配套文档**: 实现说明 [Launchpad 复刻](../Internal/LaunchpadReplica.md)（iOS 风格的文件夹：几何、显示页、开与合、拖进拖出、改名框）
 - **网页版**: 同目录同名的 `.html`
 
 ## 摘要
@@ -176,7 +176,7 @@ click folder icon
                   page-1 icons at their mini-grid cells
        spring     panel shape → panel rect, radius → width × 55/487      (m 1, k 341.51, c 36.96)
                   icons → their cells
-       0 – 0.1 s  springboard blur 0 → 9, white tint α 0 → 0.25           (easeOut)
+       0 – 0.1 s  springboard blur 0 → 9, dark tint (gray 0.157) α 0 → 0.25 (easeOut)
        0.1 – 0.4  title, icon labels, page dots α 0 → 1                   (easeIn)
 close: labels out < 0.1 s · panel back to icon ≈ 0.15 s · blur / tint out alongside
 ```
@@ -193,7 +193,7 @@ display page p, slot k ──▶ flat index 9·p + k ──▶ walk stored pages
 打开后的面板（iOS 风格）：
 
 ```text
-┌──────────────────────── containerLayer (springboard, blurred 9 + white 0.157 α 0.25) ────────────────────────┐
+┌──────────────────────── containerLayer (springboard, blurred 9 + gray 0.157 α 0.25) ─────────────────────────┐
 │                                                                                                               │
 │                  Other            ◀ title: 34 Bold, left, inset 15, 8 pt above panel                          │
 │                ╭───────────────────────────────────╮                                                          │
@@ -211,7 +211,7 @@ display page p, slot k ──▶ flat index 9·p + k ──▶ walk stored pages
   containerLayer : CALayer
     background.layer : CALayer                          15 blurred wallpaper (unchanged)
 ~   springboardLayer : CALayer                          .ios: + gaussianBlur 0 → 9 while a folder is open
-+     folderDimmingLayer : CALayer                       white 0.157, α 0 → 0.25
++     folderDimmingLayer : CALayer                       gray 0.157, α 0 → 0.25
 -   folderLayer (SpringboardFolderPanel)                 .launchpad15 only
 +   folderLayer : SpringboardIOSFolderPanel             .ios
 +     glassLayer : SpringboardGlassLayer                 shape animates with the spring
@@ -267,27 +267,31 @@ package struct SpringboardFolderDisplayPages: Sendable, Equatable {
     /// Where a drop at `slot` of display page `displayPageIndex` goes in the stored folder; nil when the folder has no stored page.
     package func storedPosition(forDisplayPage displayPageIndex: Int, slot: Int, storedItemsPerPage: Int)
         -> (pageIdentifier: LaunchpadItemIdentifier, index: Int)?
-    package func displayPosition(forStoredPage pageIdentifier: LaunchpadItemIdentifier, index: Int) -> (page: Int, slot: Int)?
+    package func displayPosition(forStoredPage pageIdentifier: LaunchpadItemIdentifier, index: Int) -> (displayPageIndex: Int, slot: Int)?
 }
 
 @MainActor
 protocol SpringboardOpenFolder: AnyObject {       // internal, like SpringboardFolderPanel
     var folder: LaunchpadFolder { get }
-    var folderLayer: CALayer { get }
     var pages: SpringboardPagedGrids { get }
+    var folderLayer: CALayer { get }
     var panelFrame: CGRect { get }
+    var rowCount: Int { get }
+    var isNew: Bool { get }
     var titleLayer: SpringboardLabelLayer { get }
     var titleEditorLayer: SpringboardTitleEditorLayer { get }
+    func update(with newFolder: LaunchpadFolder, itemLayerWasFilled: @escaping (SpringboardItemLayer) -> Void)
+    func reload(with newFolder: LaunchpadFolder, pageIndex: Int, itemLayerWasFilled: @escaping (SpringboardItemLayer) -> Void)
+    func setTitle(_ title: String)
     func isInsidePanel(_ point: CGPoint) -> Bool
     func isOnTitle(_ point: CGPoint) -> Bool
+    func isInTitleEditor(_ point: CGPoint) -> Bool
+    func pointInTitleEditor(_ point: CGPoint) -> CGPoint
+    func showOpen(over folderItemLayer: SpringboardItemLayer, springboardLayer: CALayer, containerLayer: CALayer)
     func animateOpen(from folderItemLayer: SpringboardItemLayer, springboardLayer: CALayer, containerLayer: CALayer,
-                     completion: @escaping (_ didFinishOpening: Bool) -> Void)
-    func animateClose(to folderItemLayer: SpringboardItemLayer?, springboardLayer: CALayer, completion: @escaping () -> Void)
-    func showOpen(springboardLayer: CALayer, containerLayer: CALayer)
+                     completion: @escaping @MainActor (_ didFinishOpening: Bool) -> Void)
+    func animateClose(to folderItemLayer: SpringboardItemLayer?, springboardLayer: CALayer, completion: @escaping @MainActor () -> Void)
     func removeAtOnce(springboardLayer: CALayer)
-    func update(folder: LaunchpadFolder)
-    func setTitle(_ title: String)
-    // … plus rowCount, isNew, reload, isInTitleEditor, pointInTitleEditor
 }
 ```
 
@@ -331,7 +335,7 @@ iOS 风格下文件夹的开合、面板、标题、翻页与关着的图标都�
    - 行为：`animatesGlassShapeWithPanelSpring`；`drawsFolderIconPlateAsGlass`；`fallsBackToBlurWhenGlassUnavailable`；`keepsPlateGlassUnderJiggleAndDrag`
    - 验收：离屏渲染单元测试退出码 0；要你看：测试 MacBook 与 26 虚拟机上面板与底板的样子
    - 证据：`SpringboardIOSFolderAnimationTests` 等 32 个测试与全量 `swift test` 退出码 0，两个 scheme 构建退出码 0；离屏一页 35 个文件夹：35 块玻璃，整屏重画每帧 0.32 ms（15 为 0.16 ms）；MacBook 注入版截图：底板是玻璃、小格居中，面板是玻璃、背后主页模糊压暗，WindowServer 占用 4.9%（15 为 4.8%）；要你看：26 虚拟机上的样子（并入 C1）
-5. **拖进拖出、悬停打开与新建文件夹**（已完成） —— `SpringboardInterface+Dragging`、`SpringboardInterface+FolderMaking`、`SpringboardIOSFolderDraggingTests`
+5. **拖进拖出、悬停打开与新建文件夹**（已完成） —— `SpringboardInterface+Dragging`、`SpringboardIOSFolderDraggingTests`
    - 依赖：步骤 2、3
    - 行为：`closesFolderWhenDragLeavesIOSPanel`；`carriesDraggedItemToEndOfCurrentDisplayPage`；`writesDropEditAtMappedStoredPosition`；`opensNewFolderWithIOSAnimation`；`springLoadsFolderWithIOSAnimation`；`closesFolderOnClickOverBlurredMainPageIcon`（iOS 风格下主页看得见，点面板外的任何地方都合上，不沿用 15 打开期间点主页图标不合上的规则）；`writesForwardDropEditAtMappedStoredPosition`；`waitsForCarriedIconToReachIOSPanel`；`addsEmptyDisplayPageOnlyPastFullLastPage`
    - 验收：单元测试退出码 0；测试 MacBook 上拖动后用整理窗口（或读布局库）核对 App 在库里的位置；要你看：拖动的手感
@@ -388,3 +392,5 @@ C1. **检查点：iOS 式文件夹在两版、两个系统上都对**（已完�
 | 2026-12-19 | 记住的文件夹页码带上它属于哪种风格，换风格时换算到含原页第一个 App 的那一页，换不了就开第一页 | 第 1 轮自审：iOS 记的是显示页、15 记的是库里的页 |
 | 2026-12-19 | 格子造出来时就带上文件夹样式，iOS 的底板只建一次 | 第 1 轮自审：每次建页每个文件夹先白建一次 15 的缩略图层 |
 | 2026-12-19 | 合上途中撤掉面板时摘掉图标上的淡入，被打断的合上回调不再动主页与图标（两种面板） | 第 1 轮自审补测试时查出：被打断的回调会关掉紧接着打开的文件夹，15 原来就有 |
+| 2026-12-19 | iOS 文件夹里拖动时不设库里新页的标记 | 第 2 轮自审：它拿显示页号比库里的页数，含义不对；iOS 的放下路径本来就不读它 |
+| 2026-12-19 | 文档按第 2 轮自审对齐：协议签名、时序图的暗色、配套文档、第 5 步的文件 | 正文与实现不符 |

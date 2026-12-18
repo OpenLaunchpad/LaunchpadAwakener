@@ -773,8 +773,13 @@ extension SpringboardInterface {
         dragSession.arrangedLayers = joined.layers
         dragSession.currentIndex = joined.index
         dragSession.pageIndex = pages.currentPageIndex
-        let storedPageCount = dragSession.context == .main ? layout.pages.count : folderPanel?.folder.pages.count ?? 0
-        dragSession.isOnNewLastPage = targetPageIndex >= storedPageCount
+        if dragSession.context == .folder, style == .ios {
+            // The iOS panel shows display pages, not stored ones; its drops map through them and never read this.
+            dragSession.isOnNewLastPage = false
+        } else {
+            let storedPageCount = dragSession.context == .main ? layout.pages.count : folderPanel?.folder.pages.count ?? 0
+            dragSession.isOnNewLastPage = targetPageIndex >= storedPageCount
+        }
         dragSession.hasRearranged = true
         animateArrangement()
     }

@@ -321,6 +321,8 @@ struct SpringboardIOSFolderDraggingTests {
         #expect(ninePanel.pages.pageGrids.count == 2)
         #expect(nineDragSession.pageIndex == 1)
         #expect(nineDragSession.currentIndex == 0)
+        // macOS 15's stored-page flag means nothing over display pages and stays off.
+        #expect(!nineDragSession.isOnNewLastPage)
         try await Self.drop(at: nineDragSession.lastLocation, in: interface, clock: clock)
         #expect(editLog.edits.last == .move(Self.identifier(100), toIndex: 9, onPage: Self.identifier(601)))
     }
