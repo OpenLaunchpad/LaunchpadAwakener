@@ -482,6 +482,16 @@ struct SpringboardColorMatrix: Equatable {
         ])
     }
 
+    /// Multiplies red, green and blue by `factor`, as a colour times a grey of `factor` would.
+    static func multiplying(by factor: Float) -> SpringboardColorMatrix {
+        SpringboardColorMatrix(entries: [
+            factor, 0, 0, 0, 0,
+            0, factor, 0, 0, 0,
+            0, 0, factor, 0, 0,
+            0, 0, 0, 1, 0,
+        ])
+    }
+
     /// Plus-darker with a colour: each channel less `alpha` × (1 − the colour's), the alpha more `alpha`.
     static func plusDarker(red: Float, green: Float, blue: Float, alpha: Float) -> SpringboardColorMatrix {
         SpringboardColorMatrix(entries: [

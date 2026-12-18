@@ -332,7 +332,7 @@ struct StatusLabelLayerTests {
 
 /// A badge source a test drives by hand.
 @MainActor
-private final class RecordingBadgeSource: SpringboardBadgeSource {
+final class RecordingBadgeSource: SpringboardBadgeSource {
     private(set) var startCount = 0
     private(set) var stopCount = 0
     private var update: (@MainActor (BadgeLabelUpdate) -> Void)?
@@ -372,7 +372,7 @@ private final class StandInWindow: SpringboardWindow {
 }
 
 /// A layer tree drawn off screen by Core Animation, one point to a pixel, read back.
-private struct RenderedBadgePixels {
+struct RenderedBadgePixels {
     struct Pixel: CustomStringConvertible {
         let red: Int
         let green: Int

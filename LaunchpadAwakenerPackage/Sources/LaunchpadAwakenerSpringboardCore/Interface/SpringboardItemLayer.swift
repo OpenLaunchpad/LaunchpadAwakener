@@ -286,6 +286,7 @@ final class SpringboardItemLayer: CALayer {
                 thumbnailGridLayer?.filters = filters
             } else {
                 imageLayer.filters = filters
+                clockSecondHandLayer?.filters = filters
             }
             CATransaction.commit()
         }
@@ -313,6 +314,8 @@ final class SpringboardItemLayer: CALayer {
             removeFolderLayers()
         case .folder:
             imageLayer.contents = nil
+            // A Clock turned into a folder leaves its second hand behind.
+            removeClockSecondHand()
             makeFolderLayersIfNeeded(scale: scale)
         }
         CATransaction.commit()
@@ -468,8 +471,13 @@ final class SpringboardItemLayer: CALayer {
         if let closeBoxLayer {
             closeBoxLayer.frame = Self.closeBoxFrame(imageFrame: iconFrame, closeBoxSize: closeBoxLayer.bounds.size)
         }
-        if let statusLabelLayer, let statusLabel {
+        if let badgeLayer = statusLabelLayer as? SpringboardBadgeLayer {
+            badgeLayer.layout(forIconShapeFrame: badgeShapeFrame)
+        } else if let statusLabelLayer, let statusLabel {
             SpringboardHostSystem.layerFactory.setStatusLabel(statusLabel, of: statusLabelLayer, in: iconFrame)
+        }
+        if !isPictureAndTitleLayoutSuspended {
+            clockSecondHandLayer?.layout(forFaceFrame: Self.iconShapeFrame(forIconFrame: iconFrame))
         }
 
         if isFolder {
@@ -500,6 +508,17 @@ final class SpringboardItemLayer: CALayer {
         isEven ? origin.rounded(.towardZero) : origin.rounded()
     }
 
+    /// How much of an icon's frame its rounded square takes up, across and down: 824 of the 1024 units macOS 11 and
+    /// later draw an application's icon in, centred. A Clock icon rendered by IconServices at 1024 pixels is opaque
+    /// from pixel 100 to 923 on either axis.
+    static let iconShapeFraction: CGFloat = 824.0 / 1024.0
+
+    /// The rounded square an application's icon fills inside `iconFrame`; the Clock's face is the same square.
+    static func iconShapeFrame(forIconFrame iconFrame: CGRect) -> CGRect {
+        let inset = iconFrame.width * (1 - iconShapeFraction) / 2
+        return iconFrame.insetBy(dx: inset, dy: inset)
+    }
+
     /// `round(icon side × 0.15625)`, rounding half down as 15's `sub_10006AF28` did.
     static func cornerRadius(forIconSide iconSide: CGFloat) -> CGFloat {
         ceil(iconSide * 0.15625 - 0.5)
@@ -509,46 +528,133 @@ final class SpringboardItemLayer: CALayer {
 
     /// The badge's label; nil without a badge.
     private(set) var statusLabel: String?
-    /// The badge, macOS 15's `statusLayer`: made when a label first comes and dropped when it goes
-    /// (`-[ECSBItemLayer setStatus:]`, 15.5 `0x100021638`), on top of the jitter layer, so that it shakes with
-    /// the icon in jiggle mode and is carried with it in a drag, but outside the picture's group blending. It is
-    /// laid out on the icon's resting frame, a folder's whole icon rather than its frosted square, as 15's was on
-    /// its picture (`-[ECSBItemLayer layout]`, `0x100020A14`).
+    /// The badge, made when a label first comes and dropped when it goes. In macOS 15's style it is 15's
+    /// `statusLayer` (`-[ECSBItemLayer setStatus:]`, 15.5 `0x100021638`), from the host's layer factory; in the iOS
+    /// style a ``SpringboardBadgeLayer``. Either way it is on top of the jitter layer, so that it shakes with the icon
+    /// in jiggle mode and is carried with it in a drag, but outside the picture's group blending. 15's is laid out on
+    /// the icon's resting frame, a folder's whole icon rather than its frosted square, as 15's was on its picture
+    /// (`-[ECSBItemLayer layout]`, `0x100020A14`); the iOS one on the icon's rounded square, a folder's frosted square.
     private(set) var statusLabelLayer: CALayer?
 
-    /// Shows `label` on the icon, or takes the badge away for nil, without animation. `appearance` colours a
-    /// replica of the Dock's badge, made when the first label comes.
-    func setStatusLabel(_ label: String?, appearance: SpringboardBadgeAppearance) {
-        guard label != statusLabel || (label != nil && statusLabelLayer == nil) else { return }
+    /// Where the iOS style's badge is laid out against: the rounded square of an application's icon, or the
+    /// frosted square that is a folder's.
+    private var badgeShapeFrame: CGRect {
+        isFolder ? folderBackdropFrame : Self.iconShapeFrame(forIconFrame: iconFrame)
+    }
+
+    /// Shows `label` on the icon in `style`'s badge, or takes the badge away for nil. `appearance` colours a
+    /// replica of the Dock's badge, made when the first label comes, and the iOS style's badge whenever it changes.
+    /// In the iOS style an `animated` badge pops in, crossfades a new label and pops out, as SpringBoard's does;
+    /// macOS 15's never animates. A badge of the other style is replaced.
+    func setStatusLabel(_ label: String?, style: SpringboardStyle = .launchpad15, appearance: SpringboardBadgeAppearance, animated: Bool = false) {
+        let isOfOtherStyle = statusLabelLayer.map { ($0 is SpringboardBadgeLayer) != (style == .ios) } ?? false
+        let isRecoloured = (statusLabelLayer as? SpringboardBadgeLayer).map { $0.appearance != appearance } ?? false
+        guard label != statusLabel || isOfOtherStyle || isRecoloured || (label != nil && statusLabelLayer == nil) else { return }
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         defer { CATransaction.commit() }
         statusLabel = label
-        guard let label else {
+        if isOfOtherStyle {
             statusLabelLayer?.removeFromSuperlayer()
+            statusLabelLayer = nil
+        }
+        guard let label else {
+            if animated, let badgeLayer = statusLabelLayer as? SpringboardBadgeLayer {
+                badgeLayer.popOutAndRemove()
+            } else {
+                statusLabelLayer?.removeFromSuperlayer()
+            }
             statusLabelLayer = nil
             return
         }
-        let layerFactory = SpringboardHostSystem.layerFactory
-        if statusLabelLayer == nil {
-            guard let newStatusLabelLayer = layerFactory.makeStatusLabelLayer(scaleFactor: Float(contentsScale), appearance: appearance) else { return }
-            newStatusLabelLayer.opacity = showsStatusLabel ? 1 : 0
-            jitterLayer.addSublayer(newStatusLabelLayer)
-            statusLabelLayer = newStatusLabelLayer
-        }
-        if let statusLabelLayer {
-            layerFactory.setStatusLabel(label, of: statusLabelLayer, in: iconFrame)
+        switch style {
+        case .launchpad15:
+            let layerFactory = SpringboardHostSystem.layerFactory
+            if statusLabelLayer == nil {
+                guard let newStatusLabelLayer = layerFactory.makeStatusLabelLayer(scaleFactor: Float(contentsScale), appearance: appearance) else { return }
+                addStatusLabelLayer(newStatusLabelLayer)
+            }
+            if let statusLabelLayer {
+                layerFactory.setStatusLabel(label, of: statusLabelLayer, in: iconFrame)
+            }
+        case .ios:
+            if let badgeLayer = statusLabelLayer as? SpringboardBadgeLayer {
+                badgeLayer.appearance = appearance
+                badgeLayer.setLabel(label, animated: animated)
+                return
+            }
+            let iconSide = metrics?.iconSide ?? iconFrame.width
+            let badgeLayer = SpringboardBadgeLayer(
+                appearance: appearance,
+                sizeMultiplier: iconSide * Self.iconShapeFraction / SpringboardBadgeLayer.referenceIconSide,
+                contentsScale: contentsScale
+            )
+            badgeLayer.setLabel(label, animated: false)
+            badgeLayer.layout(forIconShapeFrame: badgeShapeFrame)
+            addStatusLabelLayer(badgeLayer)
+            if animated {
+                badgeLayer.popIn()
+            }
         }
     }
 
-    /// Whether the badge shows. A folder's first page flies in and out of the folder icon without its badges, as
-    /// 15's `-[ECSBGroupLayer _showItemElements:]` (15.5 `0x10004D07C`) took their opacity to 0 and back; animated
-    /// if the current transaction animates.
+    private func addStatusLabelLayer(_ newStatusLabelLayer: CALayer) {
+        newStatusLabelLayer.opacity = showsStatusLabel ? 1 : 0
+        jitterLayer.addSublayer(newStatusLabelLayer)
+        statusLabelLayer = newStatusLabelLayer
+    }
+
+    /// Whether the badge — and the Clock's second hand — show. A folder's first page flies in and out of the folder
+    /// icon without its badges, as 15's `-[ECSBGroupLayer _showItemElements:]` (15.5 `0x10004D07C`) took their
+    /// opacity to 0 and back; the second hand, which does not shrink with the picture, goes with them. Animated if
+    /// the current transaction animates.
     var showsStatusLabel = true {
         didSet {
             guard showsStatusLabel != oldValue else { return }
             statusLabelLayer?.opacity = showsStatusLabel ? 1 : 0
+            clockSecondHandLayer?.opacity = showsStatusLabel ? 1 : 0
         }
+    }
+
+    // MARK: - Clock's second hand
+
+    /// The iOS style's sweeping second hand, over the Clock's picture: in the picture's group, so that it is above
+    /// the picture and shakes with it, laid out on the icon's rounded square as the picture is laid out on its frame.
+    private(set) var clockSecondHandLayer: SpringboardClockSecondHandLayer?
+
+    /// Puts a second hand coloured for `appearance` over the picture, sweeping from where it is at `date`; again,
+    /// it recolours the hand and starts the sweep anew from `date`.
+    func showClockSecondHand(appearance: SpringboardBadgeAppearance, sweepingFrom date: Date, calendar: Calendar = .current) {
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        defer { CATransaction.commit() }
+        let color = SpringboardClockSecondHandLayer.color(for: appearance)
+        let secondHandLayer: SpringboardClockSecondHandLayer
+        if let clockSecondHandLayer {
+            secondHandLayer = clockSecondHandLayer
+            secondHandLayer.color = color
+        } else {
+            secondHandLayer = SpringboardClockSecondHandLayer(color: color)
+            secondHandLayer.contentsScale = contentsScale
+            secondHandLayer.handLayer.contentsScale = contentsScale
+            secondHandLayer.opacity = showsStatusLabel ? 1 : 0
+            secondHandLayer.filters = imageLayer.filters
+            secondHandLayer.layout(forFaceFrame: Self.iconShapeFrame(forIconFrame: isPictureAndTitleLayoutSuspended ? imageLayer.frame : iconFrame))
+            imageGroupLayer.insertSublayer(secondHandLayer, above: imageLayer)
+            clockSecondHandLayer = secondHandLayer
+        }
+        secondHandLayer.startSweeping(at: date, calendar: calendar)
+    }
+
+    /// Stops the second hand and takes it away.
+    func removeClockSecondHand() {
+        guard let clockSecondHandLayer else { return }
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        clockSecondHandLayer.stopSweeping()
+        clockSecondHandLayer.removeFromSuperlayer()
+        self.clockSecondHandLayer = nil
+        CATransaction.commit()
     }
 
     // MARK: - Jiggling

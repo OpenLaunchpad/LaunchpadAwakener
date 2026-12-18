@@ -467,6 +467,9 @@ final class SpringboardInterface {
         stopBadges()
         liveIcons?.stop()
         liveIcons = nil
+        for itemLayer in badgedItemLayers {
+            itemLayer.removeClockSecondHand()
+        }
         // A popover another process shows would outlive the springboard.
         answerDeletionPanel(.cancel)
         searchTask?.cancel()
@@ -504,6 +507,7 @@ final class SpringboardInterface {
         switch item {
         case .application(let application):
             itemLayer.setApplicationIcon(icon(for: application, side: metrics.iconSide), compositingFilterName: iconProvider.glassCompositingFilterName)
+            putClockSecondHand(in: itemLayer, for: application)
         case .folder(let folder):
             let thumbnailSide = SpringboardItemLayer.thumbnailSide(forIconSide: metrics.iconSide)
             itemLayer.setFolderThumbnails((folder.pages.first?.applications ?? []).map { icon(for: $0, side: thumbnailSide) })
@@ -516,6 +520,17 @@ final class SpringboardInterface {
             return icon
         }
         return SpringboardIconProvider.legacyIcon(from: application.legacyIconPNGData)
+    }
+
+    /// The iOS style's Clock sweeps a second hand of its own over its picture, from the current second; each time the
+    /// Clock's icon is put — each minute, and after a clock, time zone or appearance change — the sweep starts anew
+    /// from the time then, and its colour follows the icon style. Every other icon, and macOS 15's style, has none.
+    private func putClockSecondHand(in itemLayer: SpringboardItemLayer, for application: LaunchpadApplication) {
+        guard style == .ios, LiveIconRenderer.kind(forBundleIdentifier: application.bundleIdentifier) == .clock else {
+            itemLayer.removeClockSecondHand()
+            return
+        }
+        itemLayer.showClockSecondHand(appearance: iconProvider.badgeAppearance, sweepingFrom: Date())
     }
 
     /// Puts a newly rendered icon into every item that shows it.
@@ -691,15 +706,21 @@ final class SpringboardInterface {
 
     /// Takes an update from the badge source and gives a new badge to every icon it changed: the applications it
     /// names, wherever they show, and the folders holding them.
+    ///
+    /// In the iOS style a change pops its badges in and out; a source's whole report — which every source sends as it
+    /// starts, as a showing opens — does not, so that the badges already there appear with their icons.
     func applyBadgeUpdate(_ update: BadgeLabelUpdate) {
         let changedBundleIdentifiers = badgeLabels.apply(update)
         guard !changedBundleIdentifiers.isEmpty else { return }
+        let isWholeReport = update.changes.contains { change in
+            if case .replaceAll = change { true } else { false }
+        }
         for itemLayer in badgedItemLayers {
             switch itemLayer.item {
             case .application(let application) where changedBundleIdentifiers.contains(application.bundleIdentifier.lowercased()):
-                putBadge(in: itemLayer)
+                putBadge(in: itemLayer, animated: !isWholeReport)
             case .folder(let folder) where folder.applications.contains(where: { changedBundleIdentifiers.contains($0.bundleIdentifier.lowercased()) }):
-                putBadge(in: itemLayer)
+                putBadge(in: itemLayer, animated: !isWholeReport)
             default:
                 break
             }
@@ -718,18 +739,25 @@ final class SpringboardInterface {
         return itemLayers.filter { seenItemLayers.insert(ObjectIdentifier($0)).inserted }
     }
 
-    /// An application's badge as the Dock writes it, or a folder's: the plain sum of its applications' numeric
-    /// badges, on every page, as 15's `-[LPGroup _recalculateStatusLabel]` (15.5 `0x10000EE18`) wrote it.
-    private func putBadge(in itemLayer: SpringboardItemLayer) {
+    /// An application's badge as the Dock writes it, or a folder's: the sum of its applications' numeric badges, on
+    /// every page — plain, as 15's `-[LPGroup _recalculateStatusLabel]` (15.5 `0x10000EE18`) wrote it, or with the
+    /// current locale's grouping separators in the iOS style, as iOS writes it. In the iOS style a badge the source
+    /// has just changed is `animated`; one put as the icon is filled in, or from a whole report, is not.
+    private func putBadge(in itemLayer: SpringboardItemLayer, animated: Bool = false) {
         let label: String? = switch itemLayer.item {
         case .application(let application):
             badgeLabels.displayLabel(forBundleIdentifier: application.bundleIdentifier)
         case .folder(let folder):
-            badgeLabels.folderCount(forBundleIdentifiers: folder.applications.map(\.bundleIdentifier)).map { String($0) }
+            switch style {
+            case .launchpad15:
+                badgeLabels.folderCount(forBundleIdentifiers: folder.applications.map(\.bundleIdentifier)).map { String($0) }
+            case .ios:
+                badgeLabels.folderLabel(forBundleIdentifiers: folder.applications.map(\.bundleIdentifier))
+            }
         case nil:
             nil
         }
-        itemLayer.setStatusLabel(label, appearance: iconProvider.badgeAppearance)
+        itemLayer.setStatusLabel(label, style: style, appearance: iconProvider.badgeAppearance, animated: animated)
     }
 
     /// How many icons on the main pages show a badge, and the first few of their titles with the badge.

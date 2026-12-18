@@ -338,11 +338,11 @@ package enum LiveIconRenderer {
    - 行为：`composesHourAndMinuteHandsIntoClockFace`；`rendersDifferentImagesForDifferentMinutes`；`schedulesNextRenderOnMinuteBoundary`；`rerendersOnClockTimeZoneLocaleAndAppearanceChange`；`stopsTimersOnTearDown`；`readsShowSecondHandPreferenceInDefaultStyle`
    - 验收：单元测试退出码 0；`--self-check` 日志写出时钟出图的时刻与耗时
    - 证据：`LiveIconRendererTests` 与全量 `swift test` 退出码 0；新声明的编码在 MacBook 27.2.1 与 26.6.2 虚拟机上一致；MacBook 独立版自检「clock icon showing 17:50 … second hand off, 256×256 pixels in 32 ms」（修复资产目录释放后才画指针导致的崩溃之后，连跑两次正常）
-8. **iOS 风格的角标与秒针** —— `SpringboardBadgeLayer`、`SpringboardClockSecondHandLayer`、`SpringboardItemLayer`、`SpringboardBadgeLayerTests`
+8. **iOS 风格的角标与秒针**（已完成） —— `SpringboardBadgeLayer`、`SpringboardClockSecondHandLayer`、`SpringboardItemLayer`、`SpringboardBadgeLayerTests`
    - 依赖：步骤 5、7，以及提案「iOS 风格开关、液态玻璃、搜索胶囊与飞入动画」的开关（第 1 步）
    - 行为：`sizesBadgeAsSpringBoard`；`colorsBadgeForEachIconStyle`；`truncatesBadgeTextBeyond65Points`；`popsBadgeInAndOutWithSpring`；`sweepsSecondHandContinuously`；`colorsSecondHandForEachIconStyle`；`switchesAppearanceWhenStyleToggles`
    - 验收：离屏渲染单元测试退出码 0；要你看：开关打开后测试 MacBook 上角标与秒针的样子
-   - 证据：
+   - 证据：`SpringboardBadgeLayerTests`（7 个，离屏渲染红底白字、白底灰字、橙色秒针）与全量 `swift test` 退出码 0；两个 scheme 构建退出码 0；上屏并入 C1
 
 C1. **检查点：两版、两个系统上角标与实时图标都对** —— 依赖：步骤 3、4、5、6、7
    - 验收：要你看：测试 MacBook（27）与 26 虚拟机，注入版与独立版各打开一次 Launchpad，信息的角标、日历的日期、时钟的时刻都对；切换一次图标样式，日历与时钟随之变
@@ -357,6 +357,8 @@ C1. **检查点：两版、两个系统上角标与实时图标都对** —— �
 - **插件的角标与插件画的图**：App Store、系统设置的更新角标来自它们的 Dock 图标插件。注入版可以照 15 用 `DockExtraManager dockExtraForEnvironment:url:context:delegate:`（`@48@0:8@16@24@32@40`，27.2 仍在）加载，独立版要自己托管插件；这次不做，留给单独的提案。
 - **普通图标换着色色不重画**：普通图标的缓存键只带样式编号，只换着色色时不重画；本提案之前就如此。
 - **实时图标画不出时每次都留 error 日志**：时钟每分钟一条；画不出的情况罕见，先不节流。
+- **全量测试里偶发超时的一条**：`ApplicationDiscoveryTests` 的「sixteen discoveries at once all finish」在一次全量运行中 30 秒超时，前后都通过；注释说超时意味着死锁，与本提案无关，留给单独排查。
+- **iOS 秒针中心的小圆点**：SpringBoard 里它的尺寸没读出来，先不画。
 
 ## 决策日志
 
@@ -391,3 +393,7 @@ C1. **检查点：两版、两个系统上角标与实时图标都对** —— �
 | 2026-12-18 | 指针图用 CoreUI 的 `CUICatalog` 直接读插件的 `Assets.car`，趁目录还在就画进自己的位图；秒针取 Aqua 外观那份（橙色） | SpringboardCore 不链接 AppKit；目录释放后再画，27.2.1 上会崩 |
 | 2026-12-18 | 秒针偏好读 `com.apple.dock.extra` 域（加全局域） | 26、27 把苹果自己的插件加载进 Dock.app 的 `com.apple.dock.extra` XPC 服务，它没另设偏好域 |
 | 2026-12-18 | 图标外观变化听 SkyLight 的 `SLSCoordinatedLocalNotificationCenter()` 上的外观配置通知，变化后所有图标重放、实时图标的缓存键加一代 | 插件听的是 AppKit 的私有通知，源头在 SkyLight |
+| 2026-12-18 | iOS 角标与秒针的尺寸按「图标圆角方块边长 ÷ 64」缩放，圆角方块取图标框的 824/1024 | SpringBoard 的数值对应 60–76 pt 的图标，Mac 的图标更大；比例一致 |
+| 2026-12-18 | 只有来源报来的单个变化带弹簧缩放与交叉淡化，打开时整组出现的角标直接显示 | 否则每次打开 Launchpad 所有角标都会弹出来 |
+| 2026-12-18 | iOS 角标的浅深按图标样式编号的奇偶取；增强对比度、降低透明度不改它的颜色 | 照 SpringBoard 的 appearanceType |
+| 2026-12-18 | 秒针放在 `imageGroupLayer` 里、`imageLayer` 之上；每次时钟重画都从当时的时刻重新起转 | 跟着图标抖、按下时一起变暗，不经过图片的合成滤镜 |
