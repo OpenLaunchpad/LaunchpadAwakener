@@ -56,7 +56,7 @@ final class TextInputHelperClient {
     }
 
     /// Sets the field up in the helper; `completion` gets what showing it takes, or nil when the helper
-    /// cannot host it.
+    /// cannot host it. A nil `fontWeight` or `alignment` leaves the field as macOS 15's.
     func begin(
         isSearchField: Bool,
         string: String,
@@ -64,6 +64,8 @@ final class TextInputHelperClient {
         hasFocus: Bool,
         size: CGSize,
         fontSize: CGFloat,
+        fontWeight: CGFloat? = nil,
+        alignment: TextInputFieldAlignment? = nil,
         screenTopLeft: CGPoint,
         completion: @escaping @MainActor (Hosting?) -> Void
     ) {
@@ -76,7 +78,9 @@ final class TextInputHelperClient {
             height: Double(size.height),
             fontSize: Double(fontSize),
             screenLeft: Double(screenTopLeft.x),
-            screenTop: Double(screenTopLeft.y)
+            screenTop: Double(screenTopLeft.y),
+            fontWeight: fontWeight.map { Double($0) },
+            alignment: alignment
         ))
         guard let session = currentSession() else {
             completion(nil)

@@ -319,7 +319,7 @@ package protocol SpringboardGlassBackground: AnyObject {
 }
 
 /// What a hosted text field starts with.
-package struct SpringboardHostedTextFieldConfiguration: Sendable {
+package struct SpringboardHostedTextFieldConfiguration: Sendable, Equatable {
     package let isSearchField: Bool
     package let string: String
     package let selectsAll: Bool
@@ -328,14 +328,36 @@ package struct SpringboardHostedTextFieldConfiguration: Sendable {
     package let fontSize: CGFloat
     /// The text area's top-left corner on screen, from the top left of the main display.
     package let screenTopLeft: CGPoint
+    /// The font's weight, on Core Text's scale (Bold is 0.4); nil for macOS 15's Light.
+    package let fontWeight: CGFloat?
+    /// How the text lines up; nil for macOS 15's: natural in the search field, centred in a folder's name.
+    package let alignment: Alignment?
 
-    package init(isSearchField: Bool, string: String, selectsAll: Bool, size: CGSize, fontSize: CGFloat, screenTopLeft: CGPoint) {
+    /// How a hosted field's text lines up.
+    package enum Alignment: Sendable, Equatable {
+        /// From the text area's left edge, as the iOS style's folder name is set.
+        case left
+        case center
+    }
+
+    package init(
+        isSearchField: Bool,
+        string: String,
+        selectsAll: Bool,
+        size: CGSize,
+        fontSize: CGFloat,
+        screenTopLeft: CGPoint,
+        fontWeight: CGFloat? = nil,
+        alignment: Alignment? = nil
+    ) {
         self.isSearchField = isSearchField
         self.string = string
         self.selectsAll = selectsAll
         self.size = size
         self.fontSize = fontSize
         self.screenTopLeft = screenTopLeft
+        self.fontWeight = fontWeight
+        self.alignment = alignment
     }
 }
 

@@ -78,7 +78,7 @@ final class SpringboardIOSFolderPanel: SpringboardOpenFolder {
     private let maskContainerLayer = CALayer()
     let maskLayer = CALayer()
     let titleLayer = SpringboardLabelLayer(font: SpringboardTypography.iOSFolderTitleFont)
-    let titleEditorLayer = SpringboardTitleEditorLayer()
+    let titleEditorLayer = SpringboardTitleEditorLayer(appearance: .ios)
     /// The tint over the main pages while the folder shows; on the springboard layer, above the pages.
     let springboardTintLayer = CALayer()
     private let scale: CGFloat
@@ -226,14 +226,19 @@ final class SpringboardIOSFolderPanel: SpringboardOpenFolder {
         CATransaction.commit()
     }
 
-    /// The editor's box while the folder is renamed: the whole width the title may take.
+    /// The editor's box while the folder is renamed: as wide as the panel, its text 15 points in where the
+    /// title's starts, and as tall as the title at its full Bold 34 — a title shrunk to fit is edited at
+    /// full size — its line's bottom where the title's is.
     var titleEditingFrame: CGRect {
         let inset = SpringboardLabelLayer.textInset
+        let font = SpringboardTypography.iOSFolderTitleFont
+        let height = SpringboardLabelLayer.preferredSize(of: "", font: font).height
+        let textInset = titleEditorLayer.appearance.horizontalTextInset
         return CGRect(
-            x: folderMetrics.titleFrame.minX - inset,
-            y: titleLayer.frame.minY,
-            width: folderMetrics.titleFrame.width + 2 * inset,
-            height: titleLayer.frame.height
+            x: folderMetrics.titleFrame.minX - textInset,
+            y: folderMetrics.titleFrame.minY - (height - SpringboardTypography.lineHeight(of: font) - inset),
+            width: folderMetrics.titleFrame.width + 2 * textInset,
+            height: height
         )
     }
 

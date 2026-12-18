@@ -1251,18 +1251,9 @@ final class SpringboardInterface {
     /// Has the helper host the folder's name while it is renamed, the search field giving the helper up
     /// meanwhile; until it answers, and if it never does, the name is edited here.
     private func beginRemoteRenameField() {
-        guard !isGoing, let screenTopLeft, let folderPanel, let renaming else { return }
+        guard !isGoing, let screenTopLeft, let configuration = renameFieldConfiguration(screenTopLeft: screenTopLeft) else { return }
         endRemoteSearchField()
-        let editorLayer = folderPanel.titleEditorLayer
-        let editorFrame = editorLayer.convert(editorLayer.bounds, to: containerLayer)
-        guard let field = SpringboardHostSystem.host.makeHostedTextField(configuration: SpringboardHostedTextFieldConfiguration(
-            isSearchField: false,
-            string: renaming.text,
-            selectsAll: true,
-            size: editorFrame.size,
-            fontSize: CTFontGetSize(SpringboardTypography.folderTitleFont),
-            screenTopLeft: screenTopLeft(editorFrame)
-        )) else { return }
+        guard let field = SpringboardHostSystem.host.makeHostedTextField(configuration: configuration) else { return }
         field.hostLayerDidChange = { [weak self] hostLayer in
             self?.folderPanel?.titleEditorLayer.hostedTextLayer = hostLayer
         }
@@ -1275,6 +1266,26 @@ final class SpringboardInterface {
         field.setFocus(true)
         remoteRenameField = field
         field.begin()
+    }
+
+    /// The field the helper is asked to host while the open folder is renamed: over the editor's text area,
+    /// in its font, weight and alignment — the iOS style's Bold from the left, 15's Light centred, for
+    /// which it asks nothing beyond the size. Nil when no folder is being renamed.
+    func renameFieldConfiguration(screenTopLeft: (CGRect) -> CGPoint) -> SpringboardHostedTextFieldConfiguration? {
+        guard let folderPanel, let renaming else { return nil }
+        let editorLayer = folderPanel.titleEditorLayer
+        let appearance = editorLayer.appearance
+        let textArea = editorLayer.convert(editorLayer.hostedTextAreaFrame, to: containerLayer)
+        return SpringboardHostedTextFieldConfiguration(
+            isSearchField: false,
+            string: renaming.text,
+            selectsAll: true,
+            size: textArea.size,
+            fontSize: CTFontGetSize(appearance.font),
+            screenTopLeft: screenTopLeft(textArea),
+            fontWeight: appearance.hostedFontWeight,
+            alignment: appearance.hostedAlignment
+        )
     }
 
     /// Lets the helper's rename field go, and has it host the search field again. `finalString` gets the

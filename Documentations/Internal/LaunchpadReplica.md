@@ -153,7 +153,7 @@ payload 注入 macOS 26.0 到 27.2 的 Dock，接管所有「打开 Apps」的�
   - 它比 Launchpad 的窗口晚上屏时（辅助进程刚被拉起后的第一次打开），压在界面上面。点进搜索框再点开文件夹，光标不随主界面淡出，停在文件夹上方。
   - 界面靠点空白处或启动 App 收起后，搜索框里的字留在别的 App 上方，到下次打开才清掉。
   - 15 的这扇窗口不上屏。15 打开文件夹也不改搜索框焦点，光标随主界面一起淡出，关上文件夹后照旧闪；复刻照此不动焦点。
-- 辅助进程只托管一个框，搜索框与改名框轮流用：开始改名时搜索框交出去，改完再接回来。每次换框都先结束上一段编辑，字段编辑器才会按新框的对齐方式重建，否则改名框会沿用搜索框的靠左。
+- 辅助进程只托管一个框，搜索框与改名框轮流用：开始改名时搜索框交出去，改完再接回来。每次换框都先结束上一段编辑，字段编辑器才会按新框的对齐方式重建，否则改名框会沿用搜索框的靠左。框的字重与对齐默认是 15 的（Light，搜索框自然对齐、改名框居中）；`begin` 带了 `fontWeight` 或 `alignment` 时照它们建，iOS 风格的改名框就是 Bold、靠左（见下文「iOS 风格的文件夹：标题与改名」）。
 - 组字时本地的占位文字「搜索」让开，不与组字中的文字叠在一起。
 - 连不上辅助进程、它中途退出时，退回上文的本地编辑；下次打开时 launchd 会重新拉起它。
 - 几处细节：
@@ -255,6 +255,13 @@ payload 注入 macOS 26.0 到 27.2 的 Dock，接管所有「打开 Apps」的�
 - **新建文件夹与悬停打开**：两条路都经 `openFolder`，面板按样式建，所以快速放下后自己打开的新文件夹、悬停打开的文件夹（含悬停在 App 上新建的）都用 iOS 的开法。
 - **点面板外合上**：15 在文件夹打开途中，点被面板挡住的主页图标什么也不做；iOS 样式的主页在面板四周看得见，所以打开途中点面板外任何地方（包括模糊了的主页图标）都在松开时合上文件夹，与打开后相同。
 - **测试**：`SpringboardIOSFolderDraggingTests` 在不渲染的界面上用 `handleMouseDown/Dragged/Up` 驱动：拖出 3×3 面板就离开、悬停带进来的图标要远离面板才离开、带进来的 App 放在当前显示页末尾并写到第二张库里的页、往前和往后跨显示页放下都写到看到的位置、多一页的条件、两条打开路径用 iOS 面板、打开途中点主页图标合上。15 的拖动测试没有改。2026-12-18 在测试 MacBook（27.2.1）上把一个 App 从第 2 显示页拖到第 1 页的末尾和第 4 格、从面板拖到主页、把主页上的 App 悬停在关着的文件夹上等它打开再拖进面板第 2 格，读回布局库，顺序都与屏幕上一致；悬停打开后图标在面板外，往面板移动时文件夹没有合上。
+
+**iOS 风格的文件夹：标题与改名。** 标题是 Bold 34、左对齐，按文字宽度定宽，放不下时缩到最小 20 点（`SpringboardIOSFolderPanel.setTitle`）。点标题照 15 进入改名，编辑框照 iOS 的 `SBFolderTitleTextField` 显示编辑状态的样子（iOS 27.2 `-[SBFolderTitleTextField initWithFrame:]`，`0x1C4B4D280`：圆角矩形背景、`_setRoundedRectBackgroundCornerRadius:`，水平内缩 iPad 为 15）：
+
+- **外观**：编辑框 `SpringboardTitleEditorLayer` 按 `Appearance` 画，15 用 `.launchpad15`（Light 28、居中、没有背景），iOS 风格的面板建框时用 `.ios`：Bold 34，从左边起；背后一块和面板一样宽的半透明白（白 0.2）圆角矩形，圆角 14（连续曲率），上下在文字行外各留 2 点，标题下方给阴影留的空白不算在内。文字从框左边 15 点起，正好落在标题文字原来的位置，进入改名时字不挪动。框的高度按完整的 34 点算：缩小过的长标题进入改名时回到 34 点，放不下就像 15 那样横向滚动、光标留在视野里，不像 iOS 那样边打边缩小。字体与对齐对本地编辑（独立版，以及辅助进程还没托管上时）和托管框一样。
+- **托管框**：`SpringboardHostedTextFieldConfiguration` 多了可选的 `fontWeight`（Core Text 的字重刻度，Bold 是 0.4）与 `alignment`（`.left` / `.center`），缺省就是 15 的样子。界面按编辑框的外观填它们（`SpringboardInterface.renameFieldConfiguration`）：15 的改名框两个都不填，发出去的消息和以前一样；iOS 风格填 Bold 与 `.left`。托管框的区域在 15 是整个编辑框，在 iOS 风格是文字区左右各宽 1 点（`hostedTextAreaFrame`），和搜索框的托管区一样，辅助进程那边文字的起点因此对得上本地画的。
+- **消息**：`TextInputFieldConfiguration` 相应多了可选的 `fontWeight`（`NSFont.Weight` 的刻度）与 `alignment`（`TextInputFieldAlignment`）。辅助进程照它们建 `NSTextField`（`TextInputService.fieldAppearance(for:)`），缺省时是 15 的 Light，搜索框自然对齐、改名框居中。旧的 payload 发来的 `begin` 没有这两个键，照样解得开（可选字段缺省为 nil），旧的辅助进程收到新消息也只是忽略多出的键；两边仍按「改完代码之后要做什么」同批部署。
+- **测试**：`SpringboardIOSFolderRenamingTests` 打开文件夹、点标题，核对 iOS 风格的编辑框是 Bold 34、文字起点与标题相同、背景圆角 14 且半透明、和面板一样宽，托管框的配置是 Bold、左对齐、在文字区上，打字按 Return 后存进库；15 样式的编辑框仍是居中的 Light 28、没有背景，托管框配置不带新字段。`TextInputFieldAppearanceTests` 核对辅助进程照配置建框，`TextInputMessageTests` 核对新字段经 XPC 原样往返、不带新字段的旧 `begin` 解成两个字段为 nil 的配置（`decodesMessageWithoutNewFieldsAsBefore`），`TextInputHelperClientTests` 核对 payload 把两个字段带给辅助进程。2026-12-19 在测试 MacBook（27.2.1）的注入版上点开文件夹的标题改名：辅助进程托管了改名框（日志 `Hosting the rename field, 712×48`，面板宽减去两边各 15 点再各加 1 点），全选时与打字后都是 Bold、靠左、文字起点与标题相同，背后是和面板一样宽的圆角半透明底；按 Return 后标题换成新名字。这次只打了英文，拼音输入还没在 iOS 风格的改名框里验过。
 
 **iOS 风格的文件夹图标：每个文件夹一块玻璃底板，缩略图落在 iOS 的小格上。** 界面在 `putIcons` 里先把这次的样式交给格子（`SpringboardItemLayer.folderStyle`），再放缩略图；样式变了，文件夹的底板与缩略图网格就重建一次。15 样式完全不变。
 

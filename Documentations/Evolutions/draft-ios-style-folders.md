@@ -107,7 +107,7 @@ iPhone 18 Pro 模拟器（iOS 27.2），打开、合上第 2 页的「Utilities�
 
 ### 改名
 
-点标题改名，与 15 相同。改名框照标题的样子：34 pt Bold、左对齐、圆角 14 的半透明底。托管给输入法辅助进程的配置加上字重与对齐两个字段（可选，缺省为现在的样子），辅助进程照着建框；两边同批部署，旧的辅助进程收到解不开的消息会自行退出（现有机制）。
+点标题改名，与 15 相同。改名框照标题的样子：34 pt Bold、左对齐、圆角 14 的半透明底（白 0.2，与面板同宽，上下各比文字行宽 2 点）；缩小过的长标题进入改名时回到 34 pt，放不下就横向滚动，与 15 相同。托管给输入法辅助进程的配置加上字重与对齐两个字段（可选，缺省为现在的样子），辅助进程照着建框；两边同批部署，旧的辅助进程收到解不开的消息会自行退出（现有机制）。
 
 ### 非目标
 
@@ -333,11 +333,11 @@ iOS 风格下文件夹的开合、面板、标题、翻页与关着的图标都�
    - 行为：`closesFolderWhenDragLeavesIOSPanel`；`carriesDraggedItemToEndOfCurrentDisplayPage`；`writesDropEditAtMappedStoredPosition`；`opensNewFolderWithIOSAnimation`；`springLoadsFolderWithIOSAnimation`；`closesFolderOnClickOverBlurredMainPageIcon`（iOS 风格下主页看得见，点面板外的任何地方都合上，不沿用 15 打开期间点主页图标不合上的规则）；`writesForwardDropEditAtMappedStoredPosition`；`waitsForCarriedIconToReachIOSPanel`；`addsEmptyDisplayPageOnlyPastFullLastPage`
    - 验收：单元测试退出码 0；测试 MacBook 上拖动后用整理窗口（或读布局库）核对 App 在库里的位置；要你看：拖动的手感
    - 证据：`SpringboardIOSFolderDraggingTests` 9 个测试（6 个先红）与全量 `swift test` 退出码 0，两个 scheme 构建退出码 0；MacBook 注入版三个场景（面板里跨显示页拖、拖出面板、悬停打开后放进第 2 格）读回布局库与屏幕一致，之后布局库三个文件的 md5 与备份一致；要你看：拖动手感（面板边上的翻页区、悬停打开后把图标移进面板）
-6. **标题与改名** —— `SpringboardHostedTextFieldConfiguration`、`TextInputFieldConfiguration`、`SpringboardRemoteTextField`、`TextInputService`、`SpringboardRenaming` / `SpringboardTitleEditorLayer`、辅助进程的测试
+6. **标题与改名**（已完成） —— `SpringboardHostedTextFieldConfiguration`、`TextInputFieldConfiguration`、`SpringboardRemoteTextField`、`TextInputService`、`SpringboardRenaming` / `SpringboardTitleEditorLayer`、辅助进程的测试
    - 依赖：步骤 3
    - 行为：`decodesMessageWithoutNewFieldsAsBefore`；`buildsBoldLeftAlignedFieldWhenAsked`；`editsTitleInPlaceWithIOSFont`；`keepsLaunchpad15RenameFieldInDefaultStyle`
    - 验收：单元测试退出码 0；要你看：测试 MacBook 上用拼音改一次文件夹名（先切拼音再开界面）
-   - 证据：
+   - 证据：改名与消息的 4 组测试、全量 `swift test` 与两个 scheme 构建退出码 0（先红：新类型不存在，编译失败）；MacBook 注入版点标题改名为「Test」：托管框 712×48、粗体左对齐、背后半透明圆角底，回车后标题就地变成「Test」，布局库已按备份还原、md5 一致；要你看：用拼音改一次名（切输入法的工具已不在测试机上，没测）
 
 C1. **检查点：iOS 式文件夹在两版、两个系统上都对** —— 依赖：步骤 3、4、5、6
    - 验收：要你看：测试 MacBook（27）与 26 虚拟机，注入版与独立版各开合一次文件夹、在面板里翻页、拖一个 App 进出、改一次名；关掉开关后文件夹回到 15 的样子，App 位置没变
@@ -379,3 +379,5 @@ C1. **检查点：iOS 式文件夹在两版、两个系统上都对** —— 依
 | 2026-12-18 | 玻璃底板按下变暗用盖一层灰 0.4 乘法混合的图层，不给底板加滤镜 | 离屏实测更接近 15 压暗背景的效果 |
 | 2026-12-18 | 第 5 步：放下的位置按紧挨着的 App 换算，不直接用 9·p + k | 被拖的 App 往后跨显示页时，后面各页仍按含它的排列显示，直接算差一位 |
 | 2026-12-18 | 悬停打开后，图标碰到面板之前不让位、不翻页，远离半个格宽才算离开 | 照 15 的规则下一次移动就会合上刚打开的文件夹 |
+| 2026-12-19 | 第 6 步由第二个实现者接着做完 | 第一个实现者用量额度用尽，停在写文档，代码改动经复查保留 |
+| 2026-12-19 | 改名的拼音验收留给用户看 | 切输入法的小工具已不在测试机上，重写的工具要先给用户看才能跑 |
