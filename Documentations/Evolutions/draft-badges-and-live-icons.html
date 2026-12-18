@@ -1,0 +1,795 @@
+<!DOCTYPE html>
+<html lang="zh-Hans">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Draft - 补上 macOS 15 的 App 角标与日历、时钟的实时图标</title>
+<style id="proposal-page-style">
+/* Evolution proposal page, shared style (style A, "Apple documentation").
+   The source is ProposalPage.css next to the proposals. Pages do not link it: Quick Look
+   previews run sandboxed and read only the previewed file, so each page carries a copy in
+   <style id="proposal-page-style">, written by sync_proposal_styles.py (evolution skill).
+   Edit ProposalPage.css, then run the script; never edit the copy inside a page.
+   Page-specific rules go in a separate <style> block in the page, never here. */
+:root {
+  --background: #ffffff; --foreground: #1d1d1f; --secondary: #6e6e73; --separator: #d2d2d7;
+  --panel: #f5f5f7; --code-background: #f2f2f4; --accent: #0071e3;
+  --added: #1f8a4c; --added-fill: #e3f5ea;
+  --changed: #b26a00; --changed-fill: #fdf0db;
+  --removed: #c62828; --removed-fill: #fbe4e4;
+  --moved: #0066cc; --moved-fill: #e5f0fc;
+  --kept: #6e6e73; --kept-fill: #ececef;
+  --token-keyword: #ad3da4; --token-type: #3900a0; --token-string: #c41a16; --token-number: #1c00cf;
+  --token-comment: #707f8c; --token-macro: #643820;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --background: #1c1c1e; --foreground: #f2f2f7; --secondary: #a1a1a6; --separator: #3a3a3c;
+    --panel: #2c2c2e; --code-background: #2a2a2d; --accent: #4ea1ff;
+    --added: #4cd281; --added-fill: #183826;
+    --changed: #ffb340; --changed-fill: #3d2c10;
+    --removed: #ff6b6b; --removed-fill: #3d1a1a;
+    --moved: #5aa9ff; --moved-fill: #142b45;
+    --kept: #b0b0b5; --kept-fill: #333336;
+    --token-keyword: #fc5fa3; --token-type: #d0a8ff; --token-string: #fc6a5d; --token-number: #d0bf69;
+    --token-comment: #7f8c98; --token-macro: #fd8f3f;
+  }
+}
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--background); color: var(--foreground);
+  font: 15px/1.65 -apple-system, BlinkMacSystemFont, "PingFang SC", "Helvetica Neue", sans-serif;
+  -webkit-font-smoothing: antialiased; }
+.page { max-width: 1080px; margin: 0 auto; padding: 28px 24px 72px; }
+.svg-definitions { position: absolute; width: 0; height: 0; overflow: hidden; }
+
+/* Header */
+.eyebrow { margin: 0 0 6px; font-size: 13px; color: var(--secondary); }
+.crumb + .crumb::before { content: " / "; }
+h1 { font-size: 28px; line-height: 1.3; letter-spacing: -0.01em; margin: 0 0 12px; }
+h1 code { font-size: 0.8em; }
+.proposal-number { color: var(--secondary); margin-right: 4px; }
+.meta { display: flex; flex-wrap: wrap; gap: 6px 20px; margin: 0; font-size: 13px; color: var(--secondary); }
+.meta div { display: flex; gap: 6px; align-items: baseline; }
+.meta dd { margin: 0; color: var(--foreground); }
+.meta dd code { font-size: 12px; }
+.status { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; color: var(--kept); background: var(--kept-fill); }
+.status-accepted { color: var(--moved); background: var(--moved-fill); }
+.status-in-progress { color: var(--changed); background: var(--changed-fill); }
+.status-implemented { color: var(--added); background: var(--added-fill); }
+.status-rejected, .status-withdrawn { color: var(--removed); background: var(--removed-fill); }
+
+/* Table of contents */
+.toc { margin: 22px 0 8px; padding: 8px 10px; background: var(--panel); border-radius: 12px; }
+.toc ol { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 2px 4px; }
+.toc li { margin: 0; }
+.toc a { display: inline-block; padding: 3px 11px; border-radius: 999px; color: var(--accent); text-decoration: none; font-size: 14px; }
+.toc a:hover { background: var(--background); }
+
+/* Text */
+section { scroll-margin-top: 16px; }
+h2 { font-size: 21px; margin: 40px 0 12px; padding-bottom: 8px; border-bottom: 1px solid var(--separator); }
+h3 { font-size: 16px; margin: 22px 0 8px; }
+h4 { font-size: 15px; margin: 18px 0 6px; }
+p { margin: 10px 0; }
+a { color: var(--accent); }
+ul, ol { padding-left: 22px; }
+li { margin: 4px 0; }
+blockquote { margin: 12px 0; padding: 2px 14px; border-left: 3px solid var(--separator); color: var(--secondary); }
+hr { border: none; border-top: 1px solid var(--separator); margin: 24px 0; }
+
+/* Code */
+code { font: 0.86em/1.4 ui-monospace, "SF Mono", Menlo, monospace; background: var(--code-background); padding: 1px 5px; border-radius: 5px; }
+pre { background: var(--code-background); border-radius: 10px; padding: 14px 16px; overflow-x: auto; -webkit-overflow-scrolling: touch; font: 12.5px/1.6 ui-monospace, "SF Mono", Menlo, monospace; }
+pre code { font: inherit; background: none; padding: 0; border-radius: 0; }
+.token-keyword { color: var(--token-keyword); font-weight: 600; }
+.token-type { color: var(--token-type); }
+.token-string { color: var(--token-string); }
+.token-number { color: var(--token-number); }
+.token-comment { color: var(--token-comment); }
+.token-macro { color: var(--token-macro); }
+
+/* Callouts */
+.callout { background: var(--panel); border-left: 4px solid var(--accent); border-radius: 10px; padding: 12px 16px; margin: 14px 0; }
+.callout-note { border-left-color: var(--secondary); }
+.callout-warning { border-left-color: var(--changed); }
+.callout-title { margin: 0 0 6px; font-weight: 600; }
+.callout > :last-child { margin-bottom: 0; }
+.callout ol, .callout ul { margin: 6px 0 0; }
+
+/* Diagrams */
+.legend { list-style: none; padding: 0; margin: 8px 0 12px; display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 13px; color: var(--secondary); }
+.legend li { margin: 0; }
+.swatch { display: inline-block; width: 14px; height: 14px; border-radius: 4px; border: 1.5px solid; vertical-align: -2px; margin-right: 6px; }
+.swatch-added { background: var(--added-fill); border-color: var(--added); }
+.swatch-changed { background: var(--changed-fill); border-color: var(--changed); }
+.swatch-removed { background: var(--removed-fill); border-color: var(--removed); border-style: dashed; }
+.swatch-moved { background: var(--moved-fill); border-color: var(--moved); }
+.swatch-kept { background: var(--kept-fill); border-color: var(--kept); }
+.figure { overflow-x: auto; -webkit-overflow-scrolling: touch; border: 1px solid var(--separator); border-radius: 12px; padding: 12px; margin: 12px 0; }
+.figure svg { display: block; width: 100%; min-width: 760px; height: auto; }
+.figure-narrow svg { min-width: 0; max-width: 640px; margin: 0 auto; }
+.figure-caption { font-size: 13px; color: var(--secondary); margin-top: 8px; }
+svg text { font: 12px ui-monospace, "SF Mono", Menlo, monospace; fill: var(--foreground); }
+svg .group-label { font-size: 13px; font-weight: 700; }
+svg .caption { font-size: 10.5px; fill: var(--secondary); }
+svg .strike { text-decoration: line-through; }
+svg .group { fill: none; stroke: var(--separator); stroke-width: 1.5; stroke-dasharray: 5 4; }
+svg .box-added { fill: var(--added-fill); stroke: var(--added); stroke-width: 1.5; }
+svg .box-changed { fill: var(--changed-fill); stroke: var(--changed); stroke-width: 1.5; }
+svg .box-removed { fill: var(--removed-fill); stroke: var(--removed); stroke-width: 1.5; stroke-dasharray: 4 3; }
+svg .box-moved { fill: var(--moved-fill); stroke: var(--moved); stroke-width: 1.5; }
+svg .box-kept { fill: var(--kept-fill); stroke: var(--kept); stroke-width: 1.2; }
+svg .arrow { fill: none; stroke: var(--secondary); stroke-width: 1.4; marker-end: url(#arrowhead); }
+svg .arrow-weak { stroke-dasharray: 4 3; }
+svg .arrow-removed { stroke: var(--removed); stroke-dasharray: 4 3; }
+svg .arrowhead { fill: var(--secondary); }
+
+/* Hierarchy trees: nested ul/li drawn with connector lines; never a text tree in a pre */
+.tree { overflow-x: auto; -webkit-overflow-scrolling: touch; border: 1px solid var(--separator); border-radius: 12px; padding: 10px 14px; margin: 12px 0;
+  font: 12.5px/1.5 ui-monospace, "SF Mono", Menlo, monospace; }
+.tree ul { list-style: none; margin: 0; padding: 0; }
+.tree li { position: relative; margin: 0; padding: 3px 0; }
+.tree li li { padding-left: 24px; }
+.tree li li::before { content: ""; position: absolute; left: 8px; top: 0; bottom: 0; border-left: 1px solid var(--kept); }
+.tree li li:last-child::before { bottom: auto; height: 15px; }
+.tree li li::after { content: ""; position: absolute; left: 8px; top: 15px; width: 12px; border-top: 1px solid var(--kept); }
+.tree .node { display: inline-block; white-space: nowrap; padding: 1px 8px; border-radius: 6px; border: 1.2px solid var(--kept); background: var(--kept-fill); }
+.tree .node-added { border: 1.5px solid var(--added); background: var(--added-fill); }
+.tree .node-changed { border: 1.5px solid var(--changed); background: var(--changed-fill); }
+.tree .node-removed { border: 1.5px dashed var(--removed); background: var(--removed-fill); text-decoration: line-through; }
+.tree .node-moved { border: 1.5px solid var(--moved); background: var(--moved-fill); }
+.tree .type { color: var(--secondary); }
+.tree .note { margin-left: 10px; font-size: 11.5px; color: var(--secondary); overflow-wrap: anywhere; }
+
+/* Tables */
+.table-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; margin: 10px 0; }
+table { border-collapse: collapse; width: 100%; font-size: 13.5px; }
+th, td { border: 1px solid var(--separator); padding: 7px 9px; text-align: left; vertical-align: top; }
+th { background: var(--panel); font-weight: 600; }
+.numeric { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.tag { display: inline-block; white-space: nowrap; padding: 0 7px; border-radius: 5px; font-size: 12px; font-weight: 600; color: var(--kept); background: var(--kept-fill); }
+.tag-added { color: var(--added); background: var(--added-fill); }
+.tag-changed { color: var(--changed); background: var(--changed-fill); }
+.tag-removed { color: var(--removed); background: var(--removed-fill); }
+.tag-moved { color: var(--moved); background: var(--moved-fill); }
+
+/* Collapsible sections */
+details { border: 1px solid var(--separator); border-radius: 12px; margin: 12px 0; overflow: hidden; }
+summary { cursor: pointer; list-style: none; padding: 11px 16px; font-weight: 600; background: var(--panel); }
+summary::-webkit-details-marker { display: none; }
+summary::before { content: "›"; display: inline-block; width: 1em; color: var(--secondary); -webkit-transition: -webkit-transform 0.15s; transition: transform 0.15s; }
+details[open] > summary::before { -webkit-transform: rotate(90deg); transform: rotate(90deg); }
+details[open] > summary { border-bottom: 1px solid var(--separator); }
+.details-body { padding: 4px 16px 12px; }
+
+@media (max-width: 640px) {
+  .page { padding: 20px 16px 56px; }
+  h1 { font-size: 23px; }
+}
+</style>
+</head>
+<body>
+<svg class="svg-definitions" aria-hidden="true" focusable="false">
+  <defs><marker id="arrowhead" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="arrowhead" d="M 0 0 L 10 5 L 0 10 z"/></marker></defs>
+</svg>
+<div class="page">
+
+<header class="doc-header">
+  <p class="eyebrow"><span class="crumb">LaunchpadAwakener</span><span class="crumb">Evolutions</span><span class="crumb">Draft</span></p>
+  <h1>补上 macOS 15 的 App 角标与日历、时钟的实时图标</h1>
+  <dl class="meta">
+    <div><dt>状态</dt><dd><span class="status status-accepted">Accepted</span></dd></div>
+    <div><dt>最后更新</dt><dd>2026-12-18</dd></div>
+    <div><dt>创建日期</dt><dd>2026-12-18</dd></div>
+    <div><dt>作者</dt><dd>JH</dd></div>
+    <div><dt>项目类型</dt><dd>App</dd></div>
+    <div><dt>原文</dt><dd><code>draft-badges-and-live-icons.md</code></dd></div>
+  </dl>
+</header>
+
+<nav class="toc" aria-label="目录">
+  <ol>
+    <li><a href="#summary">摘要</a></li>
+    <li><a href="#motivation">动机</a></li>
+    <li><a href="#proposal">提议方案</a></li>
+    <li><a href="#architecture">架构图</a></li>
+    <li><a href="#interface">界面原型图</a></li>
+    <li><a href="#map">改动地图</a></li>
+    <li><a href="#design">详细设计</a></li>
+    <li><a href="#impact">影响</a></li>
+    <li><a href="#research">前期调研</a></li>
+    <li><a href="#steps">落地步骤</a></li>
+    <li><a href="#results">实测结果</a></li>
+    <li><a href="#follow-ups">后续项</a></li>
+    <li><a href="#log">决策日志</a></li>
+  </ol>
+</nav>
+
+<main class="content">
+
+<section id="summary">
+  <h2>摘要</h2>
+  <p>Launchpad 里的 App 图标右上角显示红色数字角标（信息、邮件这类 App 的未读数），文件夹显示里面各 App 数字之和；日历图标显示今天的星期与日期，时钟图标的指针随时间走。这些都是 macOS 15 的 Launchpad 本来就有的，复刻版一直漏着。两种模式下都显示：默认模式照 15 的样子画，「iOS 风格」开关打开时角标按 iOS 的尺寸与配色画，时钟多一根连续扫动的秒针。注入版与独立版都有。</p>
+  <ul>
+    <li><strong>所属愿景</strong>：<a href="../Visions/IOSStyleLaunchpad.md">iOS 风格的 Launchpad</a></li>
+    <li><strong>关联提案</strong>：<a href="draft-ios-style-foundation.md">iOS 风格开关、液态玻璃、搜索胶囊与飞入动画</a>（本提案第 8 步用它的开关）、<a href="draft-ios-style-folders.md">iOS 式文件夹</a></li>
+    <li><strong>实现分支 / PR</strong>：待定</li>
+    <li><strong>配套文档</strong>：待定 —— 落地时登记实现说明的链接</li>
+    <li><strong>网页版</strong>：同目录同名的 <code>.html</code>（即本页）</li>
+  </ul>
+</section>
+
+<section id="motivation">
+  <h2>动机</h2>
+  <ul>
+    <li><strong>15 有，复刻版没有</strong>：15.5 的 Launchpad 在 <code>-[DockNotificationCenterBadgeConnection _handleDockBadgeSet:]</code> 之后调 <code>-[LPSpringboard setStatusLabel:forPushNotificationWithBundleID:]</code>（15.5 <code>0x1000B239C</code>），按 bundle ID 存进 <code>_pushLabels</code>，图标的 <code>ECSBItemLayer</code> 有 <code>statusLayer</code> 显示它；文件夹由 <code>-[LPGroup _recalculateStatusLabel]</code> 合计子项的纯数字角标。实时图标来自各 App 的 Dock 图标插件：<code>-[LPSpringboard registerObservationOfItem:]</code> 对 <code>hasExtraPlugin</code> 的 App 调 <code>_addAppDockExtra:</code>，经 <code>DockExtraManager</code> 加载插件，插件画的图经 <code>dockExtraSetCustomIconImage:withContext:</code> → <code>-[LPItem setCustomIcon:]</code> 换上。复刻版的 <code>SpringboardItemLayer</code>（<code>LaunchpadAwakenerPackage/Sources/LaunchpadAwakenerSpringboardCore/Interface/SpringboardItemLayer.swift</code>）只有图标、标题、蓝点与文件夹的缩略图，整个代码库里没有角标来源；图标由 <code>SpringboardIconProvider</code> 按 bundle 渲染一次后一直缓存，日历永远是 IconServices 给的那张静态图。</li>
+    <li><strong>用户看得到的差别</strong>：测试 MacBook 上信息有 250 条未读（通知中心数据库里 <code>com.apple.mobilesms</code> 的 <code>badge</code> 是 250），打开 Launchpad 却看不到；日历图标不显示今天的日期，时钟的指针永远停在 10:09。</li>
+    <li><strong>iOS 风格要它们</strong>：用户给的参考（Starbow 的宣传视频）里播客的角标从 3 涨到 11、时钟指针在走、日历显示「Tue 15」。角标与实时图标两种模式都显示是用户定的；iOS 风格只改它们的外观（见愿景）。</li>
+  </ul>
+</section>
+
+<section id="proposal">
+  <h2>提议方案</h2>
+
+  <h3>角标从哪来</h3>
+  <ul>
+    <li><strong>合并规则照 Dock</strong>：每个 App 最多三份角标（运行中 App 自己设的、插件的、通知中心的），按这个顺序取第一个非空的；用户关掉了该 App 的角标就一份都不显示。文件夹的角标是里面各 App 的纯数字角标之和，没有数字的不算，和为 0 不显示，与 15 的 <code>-[LPGroup _recalculateStatusLabel]</code> 相同。这套规则放在 SpringboardCore 的数据层，两个宿主共用。</li>
+    <li><strong>宿主只负责送数据</strong>：<code>SpringboardHost</code> 加一个可选的角标来源，开始后把「某个来源下，某个 App 的角标变成了什么」与「哪些 App 关掉了角标」送给界面；界面收起时停掉。</li>
+    <li><strong>运行中 App 的角标两版共用</strong>：读 LaunchServices 的 <code>StatusLabel</code>，并订阅它的变化通知。注入版也走这条，不去读 Dock 格子上的 type 0：两条路的结果相同，共用一份代码。</li>
+    <li><strong>通知中心的角标分宿主</strong>：
+      <ul>
+        <li>注入版 hook <code>DockNotificationCenterBadgeConnection</code> 的 <code>_handleDockBadgeSet:</code> 与 <code>_handleDisabledBadgesSet:</code>，先交给 Dock 原来的实现，再把 bundle ID 与数量、关掉的集合抄进自己的表；payload 加载后对现有实例调一次 <code>_send_connection_authentication</code>，让 usernoted 把全部角标重发一遍。这两个 hook 自成一批（<code>badgeDescriptors()</code>），对不上只失去角标。消息在 XPC 队列上来，抄完转回主线程。</li>
+        <li>独立版只读打开通知中心的数据库，界面显示时读一次，并监视 <code>db-wal</code> 的变化重读。</li>
+      </ul>
+    </li>
+    <li><strong>插件的角标（type 1）这次不做</strong>：见非目标。</li>
+  </ul>
+
+  <h3>角标怎么画</h3>
+  <ul>
+    <li><strong>默认模式照 15</strong>：注入版用 Dock 的 <code>ECStatusLabelLayer</code> 与 <code>ECStatusLabelDescription</code>，独立版用照它画的等价图层，经 <code>SpringboardLayerFactory</code> 拿，和页格子一样。位置照 15.5 的 <code>ECSBItemLayer</code>，第 5 步读出来。</li>
+    <li><strong>iOS 风格照 SpringBoard</strong>：26 pt 的圆、外伸 11/11、16 pt 字、按图标样式配色、出现与消失带弹簧缩放。这一版不经工厂，两个宿主共用一个自己画的图层。</li>
+    <li><strong>放在抖动层里、图片组之外</strong>：角标跟着图标抖，但不参与图标图片的成组混合；抖动时左上角是删除按钮，角标在右上角，互不遮挡。文件夹打开与合上的缩略图动画期间角标随文件夹图标淡出淡入。</li>
+  </ul>
+
+  <h3>实时图标</h3>
+  <ul>
+    <li><strong>只做日历与时钟</strong>：两版都用 IconServices 在本进程里画，和其他图标用同一个描述符，所以样式一致。<code>SpringboardIconProvider</code> 遇到这两个 bundle ID 时不走普通缓存，改由实时图标的渲染器按「日期」或「时、分」出图，缓存键里带上它。</li>
+    <li><strong>刷新</strong>：
+      <ul>
+        <li>日历在跨午夜、系统时间或时区变化、语言变化时重画。</li>
+        <li>时钟在每个整分重画表盘与时、分针（一次约 0.2 秒，在渲染队列上做）；系统时间、时区、语言、图标外观变化时也重画，不照插件那样等下一分钟。</li>
+        <li>定时器只在界面显示时跑，<code>tearDown()</code> 里停掉。</li>
+      </ul>
+    </li>
+    <li><strong>秒针</strong>：默认模式照插件读 <code>com.apple.clock.docktile.showSecondHand</code>，默认不显示。iOS 风格显示秒针：不每秒重画整张图，而是在图标上叠一层只画秒针的图层，用一个 60 秒一圈、无限重复的旋转动画连续扫动，颜色按 iOS 的规则随图标样式变。</li>
+  </ul>
+
+  <h3>非目标</h3>
+  <ul>
+    <li><strong>插件的角标与插件画的其他实时图标</strong>：App Store、系统设置的更新角标来自它们的 Dock 图标插件，要照 15 用 <code>DockExtraManager</code> 加载插件，独立版还要自己托管插件进程。先把占绝大多数的通知中心角标做好，插件这一路列进后续项。</li>
+    <li><strong>角标的点击行为</strong>：15 与 iOS 的角标都不可点。</li>
+    <li><strong>在 App 里设置哪些 App 显示角标</strong>：沿用系统设置「通知」里每个 App 的开关。</li>
+  </ul>
+</section>
+
+<section id="architecture">
+  <h2>架构图</h2>
+  <ul class="legend">
+    <li><i class="swatch swatch-added"></i>新增</li>
+    <li><i class="swatch swatch-changed"></i>修改</li>
+    <li><i class="swatch swatch-kept"></i>不变</li>
+  </ul>
+
+  <h3>改了什么</h3>
+  <div class="figure">
+  <svg viewBox="0 0 1000 880" role="img" aria-label="Modules and types added or changed">
+    <rect class="group" x="10" y="10" width="980" height="496" rx="10"/>
+    <text class="group-label" x="22" y="30">LaunchpadAwakenerSpringboardCore</text>
+
+    <rect class="group" x="25" y="44" width="470" height="96" rx="8"/>
+    <text class="group-label" x="37" y="62">Data/</text>
+    <rect class="box-added" x="40" y="72" width="440" height="58" rx="6"/><text x="50" y="90">BadgeLabels.swift</text><text class="caption" x="50" y="107">BadgeLabelSource, BadgeLabelStore</text><text class="caption" x="50" y="121">merge 0 → 1 → 2, disabled set, folder sum</text>
+
+    <rect class="group" x="25" y="150" width="470" height="186" rx="8"/>
+    <text class="group-label" x="37" y="168">Hosting/SpringboardHost.swift</text>
+    <rect class="box-changed" x="40" y="178" width="440" height="44" rx="6"/><text x="50" y="196">SpringboardHost</text><text class="caption" x="50" y="213">+ badgeSource: SpringboardBadgeSource?</text>
+    <rect class="box-added" x="40" y="230" width="440" height="44" rx="6"/><text x="50" y="248">SpringboardBadgeSource</text><text class="caption" x="50" y="265">start(update:), stop()</text>
+    <rect class="box-changed" x="40" y="282" width="440" height="44" rx="6"/><text x="50" y="300">SpringboardLayerFactory</text><text class="caption" x="50" y="317">+ makeStatusLabelLayer, setStatusLabel</text>
+
+    <rect class="group" x="25" y="346" width="470" height="148" rx="8"/>
+    <text class="group-label" x="37" y="364">System/</text>
+    <rect class="box-added" x="40" y="374" width="440" height="44" rx="6"/><text x="50" y="392">RunningApplicationStatusLabels.swift</text><text class="caption" x="50" y="409">LaunchServices StatusLabel + change notifications</text>
+    <rect class="box-added" x="40" y="426" width="440" height="58" rx="6"/><text x="50" y="444">LiveIconRenderer.swift</text><text class="caption" x="50" y="461">Calendar (ISIcon initWithDate:)</text><text class="caption" x="50" y="475">Clock (ISIconLayerGroup hands)</text>
+
+    <rect class="group" x="505" y="44" width="470" height="450" rx="8"/>
+    <text class="group-label" x="517" y="62">Interface/</text>
+    <rect class="box-changed" x="520" y="72" width="440" height="58" rx="6"/><text x="530" y="90">SpringboardItemLayer</text><text class="caption" x="530" y="107">+ statusLabelLayer</text><text class="caption" x="530" y="121">in jitterLayer, outside imageGroupLayer</text>
+    <rect class="box-changed" x="520" y="138" width="440" height="44" rx="6"/><text x="530" y="156">SpringboardIconProvider</text><text class="caption" x="530" y="173">Calendar / Clock → LiveIconRenderer</text>
+    <rect class="box-added" x="520" y="190" width="440" height="58" rx="6"/><text x="530" y="208">SpringboardLiveIcons</text><text class="caption" x="530" y="225">minute timer</text><text class="caption" x="530" y="239">day / clock / time zone / locale / appearance changes</text>
+    <rect class="box-added" x="520" y="256" width="440" height="44" rx="6"/><text x="530" y="274">SpringboardBadgeLayer</text><text class="caption" x="530" y="291">iOS style badge</text>
+    <rect class="box-added" x="520" y="308" width="440" height="44" rx="6"/><text x="530" y="326">SpringboardClockSecondHandLayer</text><text class="caption" x="530" y="343">iOS style sweeping second hand</text>
+    <rect class="box-changed" x="520" y="360" width="440" height="44" rx="6"/><text x="530" y="378">SpringboardReplicaLayers</text><text class="caption" x="530" y="395">+ ReplicaStatusLabelLayer</text>
+
+    <rect class="group" x="10" y="520" width="485" height="350" rx="10"/>
+    <text class="group-label" x="22" y="540">LaunchpadAwakenerPayloadCore</text>
+    <rect class="group" x="25" y="552" width="455" height="200" rx="8"/>
+    <text class="group-label" x="37" y="570">Host/</text>
+    <rect class="box-added" x="40" y="580" width="425" height="58" rx="6"/><text x="50" y="598">DockNotificationBadges.swift</text><text class="caption" x="50" y="615">proxy: _send_connection_authentication,</text><text class="caption" x="50" y="629">badgesDisabledForIdentifier:</text>
+    <rect class="box-changed" x="40" y="646" width="425" height="44" rx="6"/><text x="50" y="664">DockLayerFactory.swift</text><text class="caption" x="50" y="681">+ ECStatusLabelLayer, ECStatusLabelDescription proxies</text>
+    <rect class="box-changed" x="40" y="698" width="425" height="44" rx="6"/><text x="50" y="716">DockSpringboardHost.swift</text><text class="caption" x="50" y="733">+ DockBadgeSource</text>
+    <rect class="group" x="25" y="762" width="455" height="96" rx="8"/>
+    <text class="group-label" x="37" y="780">Integration/PayloadHooks.swift</text>
+    <rect class="box-added" x="40" y="790" width="425" height="58" rx="6"/><text x="50" y="808">DockNotificationBadgeHooks</text><text class="caption" x="50" y="825">_handleDockBadgeSet:, _handleDisabledBadgesSet:</text><text class="caption" x="50" y="839">batch: badgeDescriptors</text>
+
+    <rect class="group" x="505" y="520" width="485" height="350" rx="10"/>
+    <text class="group-label" x="517" y="540">LaunchpadAwakenerStandaloneCore</text>
+    <rect class="box-added" x="520" y="552" width="455" height="58" rx="6"/><text x="530" y="570">StandaloneBadgeSource.swift</text><text class="caption" x="530" y="587">NotificationCenterBadgeDatabase (read-only, watches db-wal)</text><text class="caption" x="530" y="601">+ LaunchServices</text>
+    <rect class="box-changed" x="520" y="618" width="455" height="44" rx="6"/><text x="530" y="636">StandaloneSpringboardHost.swift</text><text class="caption" x="530" y="653">+ badgeSource</text>
+  </svg>
+  </div>
+  <p class="figure-caption">三个模块里新增与修改的文件和类型，虚线框是模块与目录。</p>
+
+  <h3>角标的数据流</h3>
+  <div class="figure">
+  <svg viewBox="0 0 1000 545" role="img" aria-label="Badge data flow">
+    <rect class="group" x="10" y="10" width="710" height="300" rx="10"/>
+    <text class="group-label" x="22" y="30">injected (Dock process)</text>
+    <rect class="box-kept" x="25" y="44" width="110" height="34" rx="6"/><text x="35" y="66">usernoted</text>
+    <text class="caption" x="142" y="54">xpc</text>
+    <path class="arrow" d="M 135 61 L 175 61"/>
+    <rect class="box-kept" x="175" y="40" width="525" height="44" rx="6"/><text x="185" y="58">DockNotificationCenterBadgeConnection</text><text class="caption" x="185" y="75">_handleDockBadgeSet:</text>
+
+    <path class="arrow" d="M 290 84 L 290 104"/>
+    <path class="arrow" d="M 550 84 L 550 104"/>
+    <rect class="box-kept" x="175" y="104" width="230" height="44" rx="6"/><text x="185" y="122">callOriginal</text><text class="caption" x="185" y="139">Dock tiles, unchanged</text>
+    <rect class="box-added" x="425" y="104" width="250" height="34" rx="6"/><text x="435" y="126">DockNotificationBadgeHooks</text>
+
+    <path class="arrow" d="M 480 138 L 480 166"/>
+    <rect class="box-kept" x="425" y="166" width="110" height="34" rx="6"/><text x="435" y="188">main queue</text>
+    <path class="arrow" d="M 535 183 L 560 183"/>
+    <rect class="box-added" x="560" y="166" width="140" height="34" rx="6"/><text x="570" y="188">DockBadgeSource</text>
+
+    <rect class="box-kept" x="25" y="216" width="120" height="34" rx="6"/><text x="35" y="238">payload load</text>
+    <path class="arrow" d="M 145 233 L 165 233"/>
+    <rect class="box-kept" x="165" y="216" width="260" height="34" rx="6"/><text x="175" y="238">_send_connection_authentication</text>
+    <path class="arrow" d="M 425 233 L 445 233"/>
+    <rect class="box-kept" x="445" y="216" width="250" height="34" rx="6"/><text x="455" y="238">usernoted resends every badge</text>
+    <path class="arrow" d="M 630 216 L 630 200"/>
+
+    <rect class="box-kept" x="25" y="262" width="210" height="34" rx="6"/><text x="35" y="284">LaunchServices StatusLabel</text>
+    <path class="arrow" d="M 235 279 L 255 279"/>
+    <rect class="box-added" x="255" y="262" width="250" height="34" rx="6"/><text x="265" y="284">RunningApplicationStatusLabels</text>
+
+    <rect class="box-changed" x="750" y="180" width="220" height="34" rx="6"/><text x="760" y="202">SpringboardInterface</text>
+    <path class="arrow" d="M 700 183 L 750 193"/>
+    <path class="arrow" d="M 505 279 L 800 279 L 800 214"/>
+
+    <rect class="group" x="10" y="330" width="710" height="124" rx="10"/>
+    <text class="group-label" x="22" y="350">standalone</text>
+    <rect class="box-kept" x="25" y="364" width="190" height="34" rx="6"/><text x="35" y="386">db2/db (+ db-wal watch)</text>
+    <path class="arrow" d="M 215 381 L 235 381"/>
+    <rect class="box-added" x="235" y="364" width="250" height="34" rx="6"/><text x="245" y="386">NotificationCenterBadgeDatabase</text>
+    <path class="arrow" d="M 485 381 L 505 381"/>
+    <rect class="box-added" x="505" y="364" width="185" height="34" rx="6"/><text x="515" y="386">StandaloneBadgeSource</text>
+    <rect class="box-kept" x="25" y="410" width="210" height="34" rx="6"/><text x="35" y="432">LaunchServices StatusLabel</text>
+    <path class="arrow" d="M 235 427 L 255 427"/>
+    <rect class="box-added" x="255" y="410" width="250" height="34" rx="6"/><text x="265" y="432">RunningApplicationStatusLabels</text>
+    <path class="arrow" d="M 505 427 L 597 427 L 597 398"/>
+
+    <rect class="box-added" x="750" y="364" width="220" height="34" rx="6"/><text x="760" y="386">BadgeLabelStore</text>
+    <path class="arrow" d="M 690 381 L 750 381"/>
+    <path class="arrow" d="M 900 214 L 900 364"/>
+
+    <rect class="box-changed" x="640" y="490" width="340" height="44" rx="6"/><text x="650" y="508">SpringboardItemLayer.statusLabelLayer</text><text class="caption" x="650" y="525">15: factory layer · iOS: SpringboardBadgeLayer</text>
+    <path class="arrow" d="M 860 398 L 860 490"/>
+  </svg>
+  </div>
+  <p class="figure-caption">注入版（上）与独立版（下）的角标从哪来、经过谁，最后到图标上的角标图层。</p>
+
+  <h3>实时图标的刷新</h3>
+  <div class="figure">
+  <svg viewBox="0 0 1000 382" role="img" aria-label="Live icon refresh">
+    <rect class="box-changed" x="10" y="20" width="230" height="34" rx="6"/><text x="20" y="42">SpringboardInterface.show</text>
+    <path class="arrow" d="M 240 37 L 290 37"/>
+    <rect class="box-added" x="290" y="20" width="240" height="34" rx="6"/><text x="300" y="42">SpringboardLiveIcons.start</text>
+
+    <path class="arrow" d="M 390 54 L 390 84"/>
+    <path class="arrow" d="M 470 54 L 470 70 L 750 70 L 750 84"/>
+    <rect class="box-added" x="290" y="84" width="200" height="34" rx="6"/><text x="300" y="106">minute boundary timer</text>
+    <rect class="box-added" x="510" y="84" width="480" height="44" rx="6"/><text x="520" y="102">change notifications</text><text class="caption" x="520" y="119">NSCalendarDayChanged / clock / time zone / locale / icon appearance</text>
+
+    <path class="arrow" d="M 340 118 L 340 136 L 90 136 L 90 164"/>
+    <path class="arrow" d="M 750 128 L 750 148 L 160 148 L 160 164"/>
+    <rect class="box-changed" x="10" y="164" width="220" height="44" rx="6"/><text x="20" y="182">SpringboardIconProvider</text><text class="caption" x="20" y="199">render queue</text>
+    <path class="arrow" d="M 230 186 L 270 186"/>
+    <rect class="box-added" x="270" y="169" width="180" height="34" rx="6"/><text x="280" y="191">LiveIconRenderer</text>
+    <path class="arrow" d="M 450 186 L 490 186"/>
+    <rect class="box-kept" x="490" y="169" width="220" height="34" rx="6"/><text x="500" y="191">iconDidBecomeAvailable</text>
+    <path class="arrow" d="M 710 186 L 750 186"/>
+    <rect class="box-kept" x="750" y="169" width="120" height="34" rx="6"/><text x="760" y="191">putIcons</text>
+
+    <rect class="box-changed" x="10" y="240" width="260" height="34" rx="6"/><text x="20" y="262">SpringboardInterface.tearDown</text>
+    <path class="arrow" d="M 270 257 L 310 257"/>
+    <rect class="box-added" x="310" y="240" width="230" height="34" rx="6"/><text x="320" y="262">SpringboardLiveIcons.stop</text>
+
+    <rect class="group" x="10" y="290" width="470" height="82" rx="10"/>
+    <text class="group-label" x="22" y="310">iOS style only</text>
+    <rect class="box-added" x="25" y="318" width="440" height="44" rx="6"/><text x="35" y="336">SpringboardClockSecondHandLayer</text><text class="caption" x="35" y="353">CABasicAnimation, 60 s per turn, repeats</text>
+  </svg>
+  </div>
+  <p class="figure-caption">界面显示时开始刷新，收起时停掉；iOS 风格的秒针另走一层动画，不经图标重画。</p>
+</section>
+
+<section id="interface">
+  <h2>界面原型图</h2>
+  <p>只在图标上加一层，不改任何排布：</p>
+  <ul class="legend">
+    <li><i class="swatch swatch-added"></i>新增</li>
+    <li><i class="swatch swatch-kept"></i>不变</li>
+  </ul>
+  <div class="figure">
+  <svg viewBox="0 0 1000 425" role="img" aria-label="Item layer wireframe">
+    <rect class="group" x="10" y="10" width="560" height="405" rx="10"/>
+    <text class="group-label" x="22" y="30">SpringboardItemLayer</text>
+    <rect class="group" x="25" y="40" width="530" height="360" rx="8"/>
+    <text class="group-label" x="37" y="60">jitterLayer</text>
+
+    <rect class="box-kept" x="45" y="75" width="130" height="34" rx="6"/><text x="55" y="97">closeBox</text>
+    <rect class="box-added" x="390" y="75" width="150" height="34" rx="6"/><text x="400" y="97">badge</text>
+    <path class="arrow arrow-weak" d="M 540 92 L 590 92"/>
+    <text class="caption" x="596" y="88">15: statusLabelLayer (factory)</text>
+    <text class="caption" x="596" y="104">iOS: SpringboardBadgeLayer, 26 pt, out 11/11</text>
+
+    <rect class="box-kept" x="130" y="135" width="300" height="128" rx="6"/><text x="140" y="155">imageGroupLayer</text>
+    <rect class="box-kept" x="150" y="168" width="260" height="34" rx="6"/><text x="160" y="190">imageLayer</text>
+    <rect class="box-added" x="150" y="214" width="260" height="34" rx="6"/><text x="160" y="236">secondHand layer</text>
+    <path class="arrow arrow-weak" d="M 410 231 L 590 231"/>
+    <text class="caption" x="596" y="227">Clock, iOS style:</text>
+    <text class="caption" x="596" y="243">+ SpringboardClockSecondHandLayer over the image</text>
+
+    <rect class="box-kept" x="150" y="330" width="260" height="44" rx="6"/><text x="160" y="348">labelLayer</text><text class="caption" x="160" y="365">· blue dot</text>
+  </svg>
+  </div>
+  <p class="figure-caption">线框图：抖动时左上角是删除按钮，角标在右上角；角标在抖动层里、图片组之外。</p>
+
+  <div class="tree">
+  <ul>
+    <li><span class="node">SpringboardItemLayer <span class="type">: CALayer</span></span>
+      <ul>
+        <li><span class="node">jitterLayer <span class="type">: CALayer</span></span>
+          <ul>
+            <li><span class="node">imageGroupLayer <span class="type">: CALayer</span></span>
+              <ul>
+                <li><span class="node">imageLayer <span class="type">: CALayer</span></span><span class="note">contents: SpringboardIconProvider (Calendar / Clock live)</span></li>
+                <li><span class="node node-added">secondHandLayer <span class="type">: SpringboardClockSecondHandLayer</span></span><span class="note">iOS style, Clock only</span></li>
+              </ul>
+            </li>
+            <li><span class="node">labelLayer <span class="type">: SpringboardLabelLayer</span></span></li>
+            <li><span class="node">closeBoxLayer <span class="type">: CALayer</span></span><span class="note">jiggle only</span></li>
+            <li><span class="node node-added">statusLabelLayer <span class="type">: CALayer</span></span><span class="note">15: SpringboardLayerFactory.makeStatusLabelLayer · iOS: SpringboardBadgeLayer; value: BadgeLabelStore</span></li>
+          </ul>
+        </li>
+      </ul>
+    </li>
+  </ul>
+  </div>
+  <p class="figure-caption">层级树：按包含关系逐级排，颜色同图例。</p>
+</section>
+
+<section id="map">
+  <h2>改动地图</h2>
+  <p>路径省略前缀 <code>LaunchpadAwakenerPackage/</code>。</p>
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th>文件 / 类型</th><th>动作</th><th>改什么</th><th>为什么</th><th>步骤</th></tr></thead>
+    <tbody>
+      <tr><td><code>Sources/LaunchpadAwakenerSpringboardCore/Data/BadgeLabels.swift</code> · <code>BadgeLabelSource</code>、<code>BadgeLabelStore</code></td><td><span class="tag tag-added">新增</span></td><td>三种来源的枚举；按 bundle ID（小写）存每个来源的角标与关掉的集合，给出单个 App 的角标与文件夹的和</td><td>合并规则两版共用，可单元测试</td><td class="numeric">1</td></tr>
+      <tr><td><code>Sources/LaunchpadAwakenerSpringboardCore/Hosting/SpringboardHost.swift</code> · <code>SpringboardHost</code>、<code>SpringboardBadgeSource</code></td><td><span class="tag tag-changed">修改</span> <span class="tag tag-added">新增</span></td><td>宿主加 <code>badgeSource</code>；协议定义开始、停止与回送更新；<code>DetachedSpringboardHost</code> 给 nil</td><td>来源归宿主，界面不认识 Dock</td><td class="numeric">1</td></tr>
+      <tr><td><code>Sources/LaunchpadAwakenerSpringboardCore/System/RunningApplicationStatusLabels.swift</code> · <code>RunningApplicationStatusLabels</code></td><td><span class="tag tag-added">新增</span></td><td>读运行中 App 的 <code>StatusLabel</code> 并订阅变化</td><td>两版共用的 type 0 来源</td><td class="numeric">2</td></tr>
+      <tr><td><code>Sources/LaunchpadAwakenerPrivateInterfaces/include/LaunchpadAwakenerPrivateInterfaces.h</code></td><td><span class="tag tag-changed">修改</span></td><td>声明 <code>_LSCopyRunningApplicationArray</code>、<code>_LSCopyApplicationInformationItem</code>、<code>_LSScheduleNotificationOnQueueWithBlock</code>、<code>_LSModifyNotification</code>；<code>ISIcon</code> 的 <code>initWithDate:calendar:format:</code>、<code>initWithTypeIdentifier:layerGroups:</code>；<code>ISIconLayerElement</code>、<code>ISIconLayerGroup</code>、<code>IFImage</code>、<code>+[IFColor white]</code></td><td>系统框架导出的私有接口一律在这里声明</td><td class="numeric">2、6、7</td></tr>
+      <tr><td><code>Package.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>SpringboardCore 链接 CalendarUIKit（<code>linkingPrivateFrameworks</code>）</td><td>日历的分类在 CalendarUIKit 里</td><td class="numeric">6</td></tr>
+      <tr><td><code>Sources/LaunchpadAwakenerPayloadCore/Host/DockNotificationBadges.swift</code> · <code>DockNotificationBadges</code>、<code>DockNotificationCenterBadgeConnection</code> proxy</td><td><span class="tag tag-added">新增</span></td><td>拿 Dock 的通知中心连接实例，判空后请它重发；查某个 App 关没关角标；把 hook 抄来的数据转成 <code>BadgeLabelStore</code> 的更新</td><td>注入版的 type 2 来源</td><td class="numeric">3</td></tr>
+      <tr><td><code>Sources/LaunchpadAwakenerPayloadCore/Integration/PayloadHooks.swift</code> · <code>DockNotificationBadgeHooks</code>、<code>PayloadHooks.badgeDescriptors()</code></td><td><span class="tag tag-added">新增</span></td><td>hook <code>_handleDockBadgeSet:</code> 与 <code>_handleDisabledBadgesSet:</code>，自成一批</td><td>对不上只失去角标</td><td class="numeric">3</td></tr>
+      <tr><td><code>Sources/LaunchpadAwakenerPayloadCore/PayloadEntry.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>在 Dock 栏图标那批之后装角标这一批</td><td>逐批原子安装</td><td class="numeric">3</td></tr>
+      <tr><td><code>Sources/LaunchpadAwakenerPayloadCore/Host/DockSpringboardHost.swift</code> · <code>DockBadgeSource</code></td><td><span class="tag tag-changed">修改</span> <span class="tag tag-added">新增</span></td><td>注入版的角标来源：LaunchServices 加通知中心</td><td>宿主接口的实现</td><td class="numeric">3</td></tr>
+      <tr><td><code>Sources/LaunchpadAwakenerStandaloneCore/StandaloneBadgeSource.swift</code> · <code>StandaloneBadgeSource</code>、<code>NotificationCenterBadgeDatabase</code></td><td><span class="tag tag-added">新增</span></td><td>只读打开通知中心的数据库、监视 <code>db-wal</code>；读用户关掉角标的设置；加上 LaunchServices</td><td>独立版的来源</td><td class="numeric">4</td></tr>
+      <tr><td><code>Sources/LaunchpadAwakenerStandaloneCore/StandaloneSpringboardHost.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>给出 <code>badgeSource</code></td><td>宿主接口的实现</td><td class="numeric">4</td></tr>
+      <tr><td><code>Sources/LaunchpadAwakenerSpringboardCore/Hosting/SpringboardHost.swift</code> · <code>SpringboardLayerFactory</code></td><td><span class="tag tag-changed">修改</span></td><td>加 <code>makeStatusLabelLayer(scaleFactor:)</code> 与 <code>setStatusLabel(_:of:in:)</code></td><td>15 的角标图层经工厂拿</td><td class="numeric">5</td></tr>
+      <tr><td><code>Sources/LaunchpadAwakenerPayloadCore/Host/DockLayerFactory.swift</code> · <code>ECStatusLabelLayer</code>、<code>ECStatusLabelDescription</code> proxy</td><td><span class="tag tag-changed">修改</span></td><td>用 Dock 的真类</td><td>注入版与 Dock 栏画法一致</td><td class="numeric">5</td></tr>
+      <tr><td><code>Sources/LaunchpadAwakenerSpringboardCore/Interface/SpringboardReplicaLayers.swift</code> · <code>ReplicaStatusLabelLayer</code></td><td><span class="tag tag-added">新增</span></td><td>照 <code>ECStatusLabelLayer</code> 画的等价图层：颜色、字体、宽度与位置</td><td>独立版与测试</td><td class="numeric">5</td></tr>
+      <tr><td><code>Sources/LaunchpadAwakenerSpringboardCore/Interface/SpringboardItemLayer.swift</code> · <code>statusLabelLayer</code></td><td><span class="tag tag-changed">修改</span></td><td>加角标图层、布局、文件夹动画期间的显隐</td><td>角标挂在图标上</td><td class="numeric">5</td></tr>
+      <tr><td><code>Sources/LaunchpadAwakenerSpringboardCore/Interface/SpringboardInterface.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>开始与停止角标来源；把更新分发到对应图标与所在文件夹</td><td>界面持有来源的生命周期</td><td class="numeric">5</td></tr>
+      <tr><td><code>Sources/LaunchpadAwakenerSpringboardCore/System/LiveIconRenderer.swift</code> · <code>LiveIconRenderer</code></td><td><span class="tag tag-added">新增</span></td><td>按日期画日历；按时、分拼时钟；指针图从时钟插件取，取不到就退回静态图</td><td>两版共用的实时图标</td><td class="numeric">6、7</td></tr>
+      <tr><td><code>Sources/LaunchpadAwakenerSpringboardCore/Interface/SpringboardIconProvider.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>日历、时钟改由 <code>LiveIconRenderer</code> 出图，缓存键带日期或时刻</td><td>普通缓存不会过期</td><td class="numeric">6、7</td></tr>
+      <tr><td><code>Sources/LaunchpadAwakenerSpringboardCore/Interface/SpringboardLiveIcons.swift</code> · <code>SpringboardLiveIcons</code></td><td><span class="tag tag-added">新增</span></td><td>界面显示期间的整分定时器与日期、时间、时区、语言、外观变化通知；<code>tearDown()</code> 停掉</td><td>刷新只在显示时跑</td><td class="numeric">6、7</td></tr>
+      <tr><td><code>Sources/LaunchpadAwakenerSpringboardCore/Interface/SpringboardBadgeLayer.swift</code> · <code>SpringboardBadgeLayer</code></td><td><span class="tag tag-added">新增</span></td><td>iOS 风格的角标：尺寸、配色、弹簧缩放与交叉淡化</td><td>iOS 风格的外观</td><td class="numeric">8</td></tr>
+      <tr><td><code>Sources/LaunchpadAwakenerSpringboardCore/Interface/SpringboardClockSecondHandLayer.swift</code> · <code>SpringboardClockSecondHandLayer</code></td><td><span class="tag tag-added">新增</span></td><td>iOS 风格下叠在时钟上的秒针，60 秒一圈的重复旋转，颜色随样式</td><td>不每秒重画整张图</td><td class="numeric">8</td></tr>
+      <tr><td><code>Tests/LaunchpadAwakenerSpringboardCoreTests/BadgeLabelStoreTests.swift</code></td><td><span class="tag tag-added">新增</span></td><td>合并顺序、关掉角标、文件夹求和、大小写</td><td>第 1 步的行为</td><td class="numeric">1</td></tr>
+      <tr><td><code>Tests/LaunchpadAwakenerSpringboardCoreTests/RunningApplicationStatusLabelsTests.swift</code></td><td><span class="tag tag-added">新增</span></td><td>测试进程给自己设 <code>StatusLabel</code> 后能读回、能收到变化</td><td>第 2 步的行为</td><td class="numeric">2</td></tr>
+      <tr><td><code>Tests/LaunchpadAwakenerPayloadCoreTests/DockSignatureTests.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>记下新调用与 hook 的编码</td><td>项目约定</td><td class="numeric">3、5</td></tr>
+      <tr><td><code>Tests/LaunchpadAwakenerStandaloneCoreTests/NotificationCenterBadgeDatabaseTests.swift</code></td><td><span class="tag tag-added">新增</span></td><td>用临时目录里按同样表结构建的库，测读取与 <code>db-wal</code> 变化</td><td>第 4 步的行为</td><td class="numeric">4</td></tr>
+      <tr><td><code>Tests/LaunchpadAwakenerSpringboardCoreTests/StatusLabelLayerTests.swift</code></td><td><span class="tag tag-added">新增</span></td><td>等价图层的宽度、位置，离屏 <code>CARenderer</code> 比对像素</td><td>第 5 步的行为</td><td class="numeric">5</td></tr>
+      <tr><td><code>Tests/LaunchpadAwakenerSpringboardCoreTests/LiveIconRendererTests.swift</code></td><td><span class="tag tag-added">新增</span></td><td>两个日期画出的日历不同；两个时刻画出的时钟不同；取不到指针图时退回</td><td>第 6、7 步的行为</td><td class="numeric">6、7</td></tr>
+      <tr><td><code>Tests/LaunchpadAwakenerSpringboardCoreTests/SpringboardBadgeLayerTests.swift</code></td><td><span class="tag tag-added">新增</span></td><td>iOS 角标的宽度、配色、截断</td><td>第 8 步的行为</td><td class="numeric">8</td></tr>
+      <tr><td><code>Documentations/Internal/LaunchpadReplica.md</code>、<code>Documentations/Internal/StandaloneLaunchpad.md</code></td><td><span class="tag tag-changed">修改</span></td><td>角标的来源与合并、实时图标的刷新、已知降级</td><td>文档与代码同批</td><td class="numeric">3–8</td></tr>
+      <tr><td><code>Documentations/Glossary.md</code></td><td><span class="tag tag-changed">修改</span></td><td>加「角标来源」「实时图标」</td><td>新术语</td><td class="numeric">1、6</td></tr>
+    </tbody>
+  </table>
+  </div>
+</section>
+
+<section id="design">
+  <h2>详细设计</h2>
+  <details>
+    <summary>类型与接口：BadgeLabelSource、BadgeLabelStore、SpringboardBadgeSource、LiveIconRenderer</summary>
+    <div class="details-body">
+<pre><code><span class="token-comment">/// Where a badge came from, in the order the Dock prefers them (`-[Tile statusLabel]`).</span>
+<span class="token-keyword">package enum</span> <span class="token-type">BadgeLabelSource</span>: <span class="token-type">Int</span>, <span class="token-type">CaseIterable</span>, <span class="token-type">Sendable</span> {
+    <span class="token-keyword">case</span> application = <span class="token-number">0</span>      <span class="token-comment">// NSDockTile.badgeLabel, read from LaunchServices' StatusLabel</span>
+    <span class="token-keyword">case</span> dockTilePlugIn = <span class="token-number">1</span>   <span class="token-comment">// not filled yet (see 后续项)</span>
+    <span class="token-keyword">case</span> notificationCenter = <span class="token-number">2</span>
+}
+
+<span class="token-keyword">package struct</span> <span class="token-type">BadgeLabelUpdate</span>: <span class="token-type">Sendable</span>, <span class="token-type">Equatable</span> {
+    <span class="token-keyword">package enum</span> <span class="token-type">Change</span>: <span class="token-type">Sendable</span>, <span class="token-type">Equatable</span> {
+        <span class="token-keyword">case</span> label(<span class="token-type">String</span>?, bundleIdentifier: <span class="token-type">String</span>, source: <span class="token-type">BadgeLabelSource</span>)
+        <span class="token-keyword">case</span> disabledBundleIdentifiers(<span class="token-type">Set</span>&lt;<span class="token-type">String</span>&gt;)
+        <span class="token-keyword">case</span> replaceAll(source: <span class="token-type">BadgeLabelSource</span>, labels: [<span class="token-type">String</span>: <span class="token-type">String</span>])
+    }
+    <span class="token-keyword">package let</span> changes: [<span class="token-type">Change</span>]
+}
+
+<span class="token-keyword">package struct</span> <span class="token-type">BadgeLabelStore</span>: <span class="token-type">Sendable</span>, <span class="token-type">Equatable</span> {
+    <span class="token-keyword">package mutating func</span> apply(<span class="token-keyword">_</span> update: <span class="token-type">BadgeLabelUpdate</span>) -&gt; <span class="token-type">Set</span>&lt;<span class="token-type">String</span>&gt;   <span class="token-comment">// bundle IDs whose label changed</span>
+    <span class="token-keyword">package func</span> label(forBundleIdentifier bundleIdentifier: <span class="token-type">String</span>) -&gt; <span class="token-type">String</span>?
+    <span class="token-comment">/// The sum of the numeric labels of `bundleIdentifiers`; nil when it is 0.</span>
+    <span class="token-keyword">package func</span> folderLabel(forBundleIdentifiers bundleIdentifiers: [<span class="token-type">String</span>]) -&gt; <span class="token-type">String</span>?
+}
+
+<span class="token-macro">@MainActor</span>
+<span class="token-keyword">package protocol</span> <span class="token-type">SpringboardBadgeSource</span>: <span class="token-type">AnyObject</span> {
+    <span class="token-keyword">func</span> start(update: <span class="token-keyword">@escaping</span> <span class="token-macro">@MainActor</span> (<span class="token-type">BadgeLabelUpdate</span>) -&gt; <span class="token-type">Void</span>)
+    <span class="token-keyword">func</span> stop()
+}
+
+<span class="token-keyword">package enum</span> <span class="token-type">LiveIconRenderer</span> {
+    <span class="token-keyword">static let</span> calendarBundleIdentifier = <span class="token-string">"com.apple.iCal"</span>
+    <span class="token-keyword">static let</span> clockBundleIdentifier = <span class="token-string">"com.apple.clock"</span>
+    <span class="token-comment">/// Blocks while IconServices renders; call it on the render queue.</span>
+    <span class="token-keyword">static func</span> makeCalendarImage(for date: <span class="token-type">Date</span>, calendar: <span class="token-type">Calendar</span>, descriptor: <span class="token-type">NSObject</span>) -&gt; <span class="token-type">CGImage</span>?
+    <span class="token-keyword">static func</span> makeClockImage(hour: <span class="token-type">Int</span>, minute: <span class="token-type">Int</span>, second: <span class="token-type">Int</span>?, descriptor: <span class="token-type">NSObject</span>) -&gt; <span class="token-type">CGImage</span>?
+}</code></pre>
+    </div>
+  </details>
+  <details>
+    <summary>角度、数字格式与 iOS 角标宽度</summary>
+    <div class="details-body">
+      <ul>
+        <li><strong>角度</strong>：时针 (h mod 12)·π/6 + m·π/360，分针 m·π/30（整分重画时秒取 0）；iOS 秒针图层的初始角度是 (秒 + 小数秒)/30·π，动画从这个角度起转一整圈、<code>repeatCount = .infinity</code>、线性。</li>
+        <li><strong>数字格式</strong>：角标原样显示来源给的字符串；文件夹的和用十进制 <code>NumberFormatter</code>（带千分位），与 iOS 一致。</li>
+        <li><strong>iOS 角标宽度</strong>：<code>max(textWidth + 12, 26)</code>，文字超过 65 pt 时中间截断。</li>
+      </ul>
+    </div>
+  </details>
+</section>
+
+<section id="impact">
+  <h2>影响</h2>
+  <h3>用户可见变化</h3>
+  <ul>
+    <li>两种模式下 App 图标都显示红色数字角标，文件夹显示里面的和；用户在「系统设置 › 通知」里关掉某个 App 的角标，Launchpad 里也不显示。</li>
+    <li>日历显示今天的星期与日期，时钟显示当前时刻；iOS 风格下时钟多一根连续扫动的秒针，角标换成 iOS 的样子。</li>
+  </ul>
+  <h3>可发现性</h3>
+  <p>不需要入口：打开 Launchpad 就看得到。没有开关，与 15 相同。</p>
+  <h3>数据与配置兼容</h3>
+  <p>只读通知中心的数据库与 LaunchServices 的信息，不写任何东西；不改布局库。</p>
+  <h3>平台与最低版本</h3>
+  <p>最低系统不变。独立版读通知中心数据库只在 27.2.1 上验证过不需授权，26 留到第 4 步；26 上读不到时独立版只有运行中 App 的角标，记进已知降级。</p>
+  <h3>发布</h3>
+  <p>不需要新的 entitlement。独立版读别的 App 的数据库，若哪天系统改成要授权，会弹「访问其他 App 的数据」的询问——第 4 步的验收在两个系统上确认不弹。</p>
+</section>
+
+<section id="research">
+  <h2>前期调研</h2>
+  <p>依据全部来自本机 macOS 27.2.1（26B131）与 <code>/Volumes/RE/Dock/</code> 下的 Dock 二进制，27.2 的 Dock 与本机的 md5 相同；地址都是 arm64e 切片的未滑动地址。逆向记录另存在 <code>~/.claude/agent-memory/reverse-explorer/dock-badges-and-live-icons-27-2.md</code>。</p>
+
+  <details>
+    <summary>现状代码</summary>
+    <div class="details-body">
+      <ul>
+        <li><strong>图标怎么来</strong>：<code>SpringboardInterface.putIcons(in:)</code>（<code>SpringboardInterface.swift:378</code>）→ <code>icon(for:side:)</code>（<code>:389</code>）→ <code>SpringboardIconProvider.shared.icon(forApplicationAt:pointSide:scale:)</code>。缓存键是 bundle 路径、像素边长与图标样式，从不按 bundle 失效；渲染在 <code>renderQueue</code> 上，完成后经 <code>iconDidBecomeAvailable</code> 回到界面（<code>SpringboardController.swift:64</code>、<code>SpringboardInterface.swift:397</code>）。<code>IconServicesBridge</code>（<code>SpringboardCore/System/IconServicesBridge.swift</code>）只有 <code>ISIcon(url:)</code> 一条路。</li>
+        <li><strong>图标里的图层</strong>（<code>SpringboardItemLayer.init</code>，<code>:186</code>）：<code>jitterLayer</code> 装着 <code>imageGroupLayer</code> → <code>imageLayer</code>、<code>labelLayer</code>（带蓝点），以及文件夹的 <code>backdropLayer</code>、<code>thumbnailGridLayer</code>，抖动时的 <code>closeBoxLayer</code>（左上角，<code>closeBoxFrame</code>，<code>:573</code>）。<code>imageGroupLayer</code> 成组混合，给透明与着色样式的合成滤镜用，角标不能放进去。</li>
+        <li><strong>Dock 的图层类经工厂拿</strong>：<code>SpringboardLayerFactory</code>（<code>SpringboardHost.swift:102</code>）给出页格子、缩略图格子、文字图层与选中材质；注入版用 Dock 的真类（<code>DockLayerFactory</code>），独立版与测试用 <code>ReplicaSpringboardLayerFactory</code>（<code>SpringboardReplicaLayers.swift:14</code>）的等价图层。</li>
+        <li><strong>可选 hook 各成一批</strong>：<code>PayloadHooks.optionalDescriptors()</code>、<code>dockAppsIconDescriptors()</code>（<code>PayloadCore/Integration/PayloadHooks.swift:62</code>、<code>:71</code>），由 <code>PayloadEntry.swift:98</code> 在主批之后逐批原子安装。</li>
+        <li><strong>SQLite 封装现成</strong>：<code>SQLiteDatabase</code>（<code>SpringboardCore/Data/SQLiteDatabase.swift:61</code>）读写 15 的布局库，可以复用来只读通知中心的库。</li>
+        <li><strong>界面里没有定时器</strong>：SpringboardCore 里唯一重复的定时器是捏合的弹簧；<code>SpringboardInterface.tearDown()</code>（<code>:345</code>）是界面收起时统一收尾的地方。</li>
+      </ul>
+    </div>
+  </details>
+
+  <details>
+    <summary>Dock 里的角标（27.2）</summary>
+    <div class="details-body">
+      <ul>
+        <li><strong>三种来源都汇到 <code>-[Tile setStatusLabel:forType:]</code></strong>（<code>v32@0:8@16q24</code>，<code>0x100010BFC</code>）：type 0 是运行中 App 的 <code>NSDockTile.badgeLabel</code>（AppKit 同时写进 LaunchServices 的 <code>StatusLabel</code>），type 1 是 Dock 图标插件，type 2 是通知中心（usernoted）。<code>-[Tile statusLabel]</code>（<code>0x100010D68</code>）按 0 → 1 → 2 取第一个非空的，该 App 的角标被用户关掉时返回 nil。</li>
+        <li><strong>通知中心的角标只给 Dock 栏里的格子</strong>：<code>-[DockNotificationCenterBadgeConnection _handleDockBadgeSet:]</code>（<code>v24@0:8@16</code>，<code>0x1000AE13C</code>）遍历 <code>[DockBar tiles]</code>，按 bundle ID 不分大小写匹配；不在 Dock 栏里的 App 的角标直接丢掉，没有按 bundle ID 的表，数量变化也没有通知。</li>
+        <li><strong>usernoted 的协议</strong>：Dock 用裸 XPC 连 <code>com.apple.usernoted.dock</code>，<code>message_type</code> 1 是认证；usernoted 每收到一次认证，先回发「关掉角标的 App」集合（<code>message_type</code> 2，<code>bundle_identifiers</code>，全小写，Dock 侧 <code>_handleDisabledBadgesSet:</code>），再把角标 ≥ 1 的<strong>所有</strong> App 逐个发一遍（<code>message_type</code> 1，<code>bundle_identifier</code> 与 <code>badge_count</code>）。usernoted 只认签名标识为 <code>com.apple.dock</code> 的对端，也只给当前唯一的 Dock 连接发——payload 另开连接会顶掉 Dock 自己的。</li>
+        <li><strong>让它重发一遍</strong>：对现有实例调 <code>_send_connection_authentication</code>（<code>v16@0:8</code>）。实例在全局 <code>0x100329BB0</code>，也可经 <code>DockAgent.dockNotificationCenterBadgeConnection</code> 拿；这个方法直接用 <code>_connection</code>（偏移 16），为 nil 时会崩，调之前要判空。重发有没有副作用没有实测，读汇编没看到 usernoted 有防重复的状态。</li>
+        <li><strong>用户的「显示角标」开关</strong>：<code>-[DockNotificationCenterBadgeConnection badgesDisabledForIdentifier:]</code>（<code>B24@0:8@16</code>，内部先转小写）。它屏蔽该 App 的全部三种角标。</li>
+        <li><strong>画角标的图层</strong>：<code>-[DOCKTileLayer setStatusLabel:]</code> 先 <code>-[ECStatusLabelLayer initWithMaxSize:128.0 scaleFactor:&lt;屏幕倍率&gt; rightToLeft:&lt;全局字节 0x100329C08&gt;]</code>（<code>@32@0:8d16f24B28</code>），再 <code>setLabelDescription:</code>（<code>v24@0:8@16</code>），描述是 <code>-[ECStatusLabelDescription initWithDefaultPositioningAndString:]</code>（<code>@24@0:8@16</code>），最后 <code>layoutForFrame:</code>（<code>v48@0:8{CGRect=…}16</code>）。配色读 <code>DockGlobals</code> 的图标外观、高对比、降低透明度与深色 Dock：默认 sRGB (1, .2314, .1882, α .92)；高对比或降低透明度时浅色 (1, .259, .212, 1)、深色 (.843, 0, .082, 1)；图标样式 2、3（透明）时变白，4、5（着色）时套颜色矩阵；字体 <code>CTFontCreateUIFontForLanguage(2, 25)</code>，按最大尺寸 128 计。位置公式在 <code>layoutForFrame:</code>（<code>0x1000a1a28</code>）里，还没读。</li>
+        <li><strong>26.6.2 的差别</strong>：锁换成 pthread mutex，结构相同；<code>_handleDockBadgeSet:</code> 之后仍调 <code>-[LPSpringboard setStatusLabel:forPushNotificationWithBundleID:]</code>（全局 <code>0x100488018</code>），运行时有没有实例没查。</li>
+      </ul>
+    </div>
+  </details>
+
+  <details>
+    <summary>不注入时能拿到什么</summary>
+    <div class="details-body">
+      <ul>
+        <li><strong>运行中 App 的角标</strong>：<code>_LSCopyApplicationInformationItem(-2, asn, CFSTR("StatusLabel"))</code>，值形如 <code>{label = "3"}</code>。没有特殊权限的进程读得到别的 App 的值（<code>lsappinfo -all list</code> 里有别的 App 的 <code>StatusLabel</code>）。变化通知：<code>_LSScheduleNotificationOnQueueWithBlock(-2, 0, queue, block)</code> 加 <code>_LSModifyNotification(id, 1, codes, 0, 0, 0, 0)</code>，码 0x220 InformationChanged、0x221 KeyAdded、0x222 KeyChanged、0x223 KeyRemoved；<code>StatusLabel</code> 不在三个不广播的键里。这几个函数在 SDK 的 <code>LaunchServices.tbd</code> 里都有（还有 <code>_LSCopyRunningApplicationArray</code>），能直接链接。</li>
+        <li><strong>通知中心的数据库</strong>：<code>~/Library/Group Containers/group.com.apple.usernoted/db2/db</code>，表 <code>app(app_id, identifier, badge)</code>，identifier 全小写，存所有 App 的数量，不管在不在 Dock、有没有运行。</li>
+        <li><strong>usernoted 的 XPC 不行</strong>：<code>com.apple.usernoted.dock</code> 核对对端签名标识必须是 <code>com.apple.dock</code>（usernoted <code>0x1000f7c8c</code>）。</li>
+        <li><strong>插件的角标（type 1）</strong>：App Store、系统设置的角标属于这一类，普通 App 只能自己加载插件，可行性没验证。</li>
+      </ul>
+    </div>
+  </details>
+
+  <details>
+    <summary>日历与时钟</summary>
+    <div class="details-body">
+      <ul>
+        <li><strong>日历有现成接口</strong>：日历的插件在 <code>Calendar.app/Contents/Resources/Calendar.docktileplugin</code>，<code>-[CalDockImageView drawRect:]</code> 调 <code>[[ISIcon alloc] initWithDate:calendar:format:0]</code>。这是 CalendarUIKit 给 <code>ISIcon</code> 加的分类（<code>@40@0:8@16@24q32</code>，26.6 的 cache 里也有），返回 <code>CUIKIcon</code>，按 <code>ISImageDescriptor</code> 的外观、变体与着色出图。iOS 的 SpringBoard 用的是同一个生成器（<code>CUIKDefaultIconGenerator</code>）。</li>
+        <li><strong>时钟要自己拼</strong>：<code>ClockDockTile.docktileplugin</code> 的做法——从插件的 Assets.car 取 <code>HourHand</code>、<code>MinuteHand</code>（1024×1024，黑色，以图片中心为轴）与 <code>Secondhand</code>；用 <code>NSAffineTransform</code> 把整张图顺时针转好，<code>[[IFImage alloc] initWithCGImage:scale:2.0]</code> 包成 <code>ISIconLayerElement</code>（<code>initWithImages:</code>，<code>@24@0:8@16</code>；<code>setOpacity:</code> 0.95；外观 1、2 的 <code>setOpacity:forAppearance:</code> 1.0 与 <code>setFillColor:forAppearance:</code> <code>[IFColor white]</code>；<code>setHasEffects:YES</code>），每根指针一个 <code>ISIconLayerGroup</code>（<code>setOpacity:1</code>、<code>setHasOverlappingChildSpecularsCombined:NO</code>、<code>setHasSpecular:NO</code>、<code>setShadow:0.125</code>、<code>setShadowStyle:1</code>、<code>setLayers:</code>），按时、分、秒的顺序交给 <code>-[ISIcon initWithTypeIdentifier:@"com.apple.application-icon.clock.base"[.&lt;数字系统&gt;] layerGroups:]</code>（<code>@32@0:8@16@24</code>）。角度：时针 (h mod 12)·π/6 + m·π/360，分针 m·π/30 + s·π/1800，秒针 s·π/30。默认每分钟整点重画一次；<code>com.apple.clock.docktile.showSecondHand</code> 打开时每秒一次，这个键默认没有。插件自己有两处毛病：秒针分支取的是分针的图与角度，外观变化后要等下一分钟才重画——复刻不照抄。</li>
+        <li><strong>iOS 的时钟</strong>（iOS 27.2 <code>SBHClockApplicationIconImageView</code>）：表盘同样是 <code>com.apple.application-icon.clock.base</code>，指针用路径画。秒针连续扫动，角度 (秒 + 小数秒)/30·π；display link 首选 10 fps。秒针颜色：浅、深外观为橙色，透明与着色浅色为白，着色深色为着色乘白 0.745。</li>
+        <li><strong>iOS 的角标</strong>（iOS 27.2 <code>SBIconBadgeView</code>）：26×26 的圆，右缘伸出图标右缘 11 pt、上缘高出图标顶 11 pt；宽 = max(文字宽 + 12, 26)；字体 system 16 regular，单个字符用等宽数字；数字经十进制 <code>NSNumberFormatter</code>，带千分位，没有「99+」，文字最宽 65 pt，超出时中间截断。颜色：浅、深外观底 <code>systemRed</code> 字白；透明底白字黑 0.65；着色浅色底是着色亮度 −0.5 再混 90% 白，字是着色亮度 −0.5；着色深色底是着色加亮度 0.1，字黑 0.55。出现与消失是 0.01 ↔ 1 的缩放，0.34071 秒、阻尼比 0.9 的弹簧；数字变化时交叉淡化。</li>
+      </ul>
+    </div>
+  </details>
+
+  <details>
+    <summary>验证过什么（两个小实验）</summary>
+    <div class="details-body">
+      <ul>
+        <li><strong>小实验：不注入的进程能不能按日期画日历、拼出带指针的时钟，六种图标样式是否都对</strong> —— 做法：一个只做离屏渲染的 Objective-C 命令行程序，用 <code>StandaloneIconStyle</code> 的描述符表（默认、深色、透明浅/深、着色浅/深）渲染 <code>initWithDate:</code> 的日历、<code>com.apple.application-icon.clock.base</code> 的表盘、照插件拼的时钟；结论：全部成功，日历显示今天的「Fri 18」，表盘没有指针，拼出的时钟指针随样式变色（透明与着色样式出来的是给合成滤镜用的底图，和现有 App 图标一样）；照插件设色，深色样式下秒针是白的而不是橙的。每次新建指针组并整张重画要 205 ms（128 pt @2x，30 次平均），每秒重画太重。证据：<code>/tmp/spikes/live-icons/LiveIconsSpike /tmp/spikes/live-icons/output</code> → <code>clockcomposed-*.png: written 256x256 (ISLayeredIcon)</code>、<code>clock re-render: 205.4 ms each</code>；与项目无关，放在 <code>/tmp/spikes/live-icons/</code>。</li>
+        <li><strong>小实验：独立版不经授权能不能读到通知中心的角标数据库</strong> —— 做法：一个临时签名、<code>LSUIElement</code> 的小 App，在测试 MacBook（27.2.1）上用 <code>open</code> 启动（它自己是责任进程，不沿用 ssh 的权限），<code>sqlite3_open_v2</code> 只读打开后查 <code>badge &gt; 0</code> 的行；结论：直接读到，没有弹授权框，TCC 日志里没有它的记录。证据：<code>/tmp/BadgeDatabaseSpike.txt</code> → <code>open(): ok</code>、<code>row: com.apple.mobilesms badge 250</code>、<code>row: com.apple.mobilephone badge 1</code>；与项目无关，放在 <code>/tmp/spikes/badge-database/</code>，MacBook 上的拷贝已删。macOS 26 上没验证（虚拟机没开着），留到第 4 步。</li>
+      </ul>
+    </div>
+  </details>
+
+  <details>
+    <summary>推测，待验证（3 条）</summary>
+    <div class="details-body">
+      <ul>
+        <li>独立版怎么知道用户关掉了某个 App 的角标：推测在 <code>com.apple.ncprefs</code> 的每个 App 的标志位里，第 4 步查清；查不到时独立版不过滤，并记进已知降级。</li>
+        <li><code>_send_connection_authentication</code> 重发一次没有副作用：第 3 步在测试机上看 usernoted 与 Dock 的日志。</li>
+        <li>15 的 Launchpad 里角标的位置与抖动时显不显示：第 5 步读 15.5 的 <code>ECSBItemLayer</code> 与 27.2 的 <code>-[ECStatusLabelLayer layoutForFrame:]</code> 定下来。</li>
+      </ul>
+    </div>
+  </details>
+</section>
+
+<section id="steps">
+  <h2>落地步骤</h2>
+  <details>
+    <summary>8 步加 1 个检查点，带验收；证据都还没填</summary>
+    <div class="details-body">
+      <ol>
+        <li><strong>角标的数据模型与合并规则</strong> —— 改动地图 <code>BadgeLabels.swift</code>、<code>SpringboardHost</code>（协议与 <code>DetachedSpringboardHost</code>）、<code>BadgeLabelStoreTests</code>、术语表
+          <ul>
+            <li>依赖：无</li>
+            <li>行为：<code>appliesSourcesInDockOrder</code>；<code>hidesEveryLabelOfDisabledApplication</code>；<code>matchesBundleIdentifiersCaseInsensitively</code>；<code>sumsNumericLabelsForFolder</code>；<code>ignoresNonNumericLabelsInFolderSum</code>；<code>returnsNoFolderLabelForZero</code>；<code>replaceAllDropsLabelsMissingFromTheNewSet</code></li>
+            <li>验收：<code>queued-build swift test --filter BadgeLabelStoreTests --scratch-path …</code> → 退出码 0（只有单元测试）</li>
+            <li>证据：</li>
+          </ul>
+        </li>
+        <li><strong>运行中 App 的角标（两版共用）</strong> —— <code>RunningApplicationStatusLabels.swift</code>、私有接口头文件的 LaunchServices 部分、<code>RunningApplicationStatusLabelsTests</code>
+          <ul>
+            <li>依赖：步骤 1</li>
+            <li>行为：<code>readsStatusLabelOfRunningApplications</code>；<code>reportsChangeWhenStatusLabelChanges</code>；<code>treatsEmptyLabelAsNoBadge</code>；<code>stopsNotificationsOnStop</code></li>
+            <li>验收：测试进程给自己设 <code>StatusLabel</code>，经来源读回并收到变化 → 测试退出码 0；测试 MacBook 上独立版 <code>--self-check</code> 的日志列出运行中带角标的 App</li>
+            <li>证据：</li>
+          </ul>
+        </li>
+        <li><strong>注入版：通知中心的角标</strong> —— <code>DockNotificationBadges.swift</code>、<code>DockNotificationBadgeHooks</code>、<code>PayloadEntry.swift</code>、<code>DockBadgeSource</code>、<code>DockSignatureTests</code>
+          <ul>
+            <li>依赖：步骤 1、2</li>
+            <li>行为：<code>recordsBadgeCountsAfterDockHandlesThem</code>；<code>asksUsernotedToResendOnLoad</code>；<code>skipsResendWhenConnectionIsNil</code>；<code>tracksDisabledBundleIdentifiers</code>；<code>losesOnlyBadgesWhenSignaturesMismatch</code></li>
+            <li>验收：在 26 与 27 的 Dock 二进制上核对编码（<code>DockSignatureTests</code>）；测试 MacBook 部署后重启 Dock，payload 日志出现 <code>com.apple.mobilesms</code> 250，usernoted 与 Dock 的日志里没有连接错误</li>
+            <li>证据：</li>
+          </ul>
+        </li>
+        <li><strong>独立版：通知中心数据库与关掉角标的设置</strong> —— <code>StandaloneBadgeSource.swift</code>、<code>StandaloneSpringboardHost.swift</code>、<code>NotificationCenterBadgeDatabaseTests</code>
+          <ul>
+            <li>依赖：步骤 1、2</li>
+            <li>行为：<code>readsBadgeCountsReadOnly</code>；<code>rereadsWhenWriteAheadLogChanges</code>；<code>appliesUserDisabledBadges</code>（查不到设置时此条改为记进已知降级）；<code>reportsNothingWhenDatabaseIsMissing</code></li>
+            <li>验收：测试 MacBook（27）与 26 虚拟机上 <code>open -n /Applications/Launchpad.app --args --self-check</code>，日志列出 <code>com.apple.mobilesms</code>，两台都不弹授权框（TCC 日志里没有 Launchpad 的询问）</li>
+            <li>证据：</li>
+          </ul>
+        </li>
+        <li><strong>15 样式的角标图层</strong> —— <code>SpringboardLayerFactory</code>、<code>DockLayerFactory</code>、<code>ReplicaStatusLabelLayer</code>、<code>SpringboardItemLayer</code>、<code>SpringboardInterface</code>、<code>StatusLabelLayerTests</code>、<code>DockSignatureTests</code>
+          <ul>
+            <li>依赖：步骤 1</li>
+            <li>行为：<code>placesBadgeAsLaunchpad15Did</code>（位置读自 15.5 与 27.2，结论写进实现说明）；<code>replicaMatchesDockColorsForEachIconStyle</code>；<code>showsFolderSumOnFolderIcon</code>；<code>hidesBadgeDuringFolderThumbnailAnimation</code>；<code>keepsBadgeOutOfImageGroupBlending</code></li>
+            <li>验收：离屏 <code>CARenderer</code> 画出等价图层与预期像素比对 → 测试退出码 0；要你看：测试 MacBook 上 Launchpad 里信息图标的「250」与 Dock 栏里的角标同色同字</li>
+            <li>证据：</li>
+          </ul>
+        </li>
+        <li><strong>日历的实时图标</strong> —— <code>LiveIconRenderer</code>（日历）、<code>SpringboardIconProvider</code>、<code>SpringboardLiveIcons</code>（日期变化）、<code>Package.swift</code>、私有接口头文件、<code>LiveIconRendererTests</code>
+          <ul>
+            <li>依赖：无</li>
+            <li>行为：<code>rendersCalendarForGivenDate</code>；<code>rendersDifferentImagesForDifferentDays</code>；<code>rerendersAfterDayChangeWhileShown</code>；<code>fallsBackToStaticIconWhenRenderingFails</code></li>
+            <li>验收：单元测试退出码 0；测试 MacBook 上 <code>--self-check</code> 日志写出「calendar icon for 2026-12-…」</li>
+            <li>证据：</li>
+          </ul>
+        </li>
+        <li><strong>时钟的实时图标</strong> —— <code>LiveIconRenderer</code>（时钟）、<code>SpringboardLiveIcons</code>（整分定时器与通知）、<code>LiveIconRendererTests</code>
+          <ul>
+            <li>依赖：步骤 6</li>
+            <li>行为：<code>composesHourAndMinuteHandsIntoClockFace</code>；<code>rendersDifferentImagesForDifferentMinutes</code>；<code>schedulesNextRenderOnMinuteBoundary</code>；<code>rerendersOnClockTimeZoneLocaleAndAppearanceChange</code>；<code>stopsTimersOnTearDown</code>；<code>readsShowSecondHandPreferenceInDefaultStyle</code></li>
+            <li>验收：单元测试退出码 0；<code>--self-check</code> 日志写出时钟出图的时刻与耗时</li>
+            <li>证据：</li>
+          </ul>
+        </li>
+        <li><strong>iOS 风格的角标与秒针</strong> —— <code>SpringboardBadgeLayer</code>、<code>SpringboardClockSecondHandLayer</code>、<code>SpringboardItemLayer</code>、<code>SpringboardBadgeLayerTests</code>
+          <ul>
+            <li>依赖：步骤 5、7，以及提案「iOS 风格开关、液态玻璃、搜索胶囊与飞入动画」的开关（第 1 步）</li>
+            <li>行为：<code>sizesBadgeAsSpringBoard</code>；<code>colorsBadgeForEachIconStyle</code>；<code>truncatesBadgeTextBeyond65Points</code>；<code>popsBadgeInAndOutWithSpring</code>；<code>sweepsSecondHandContinuously</code>；<code>colorsSecondHandForEachIconStyle</code>；<code>switchesAppearanceWhenStyleToggles</code></li>
+            <li>验收：离屏渲染单元测试退出码 0；要你看：开关打开后测试 MacBook 上角标与秒针的样子</li>
+            <li>证据：</li>
+          </ul>
+        </li>
+      </ol>
+      <div class="callout callout-warning">
+        <p class="callout-title">C1. 检查点：两版、两个系统上角标与实时图标都对</p>
+        <ul>
+          <li>依赖：步骤 3、4、5、6、7</li>
+          <li>验收：要你看：测试 MacBook（27）与 26 虚拟机，注入版与独立版各打开一次 Launchpad，信息的角标、日历的日期、时钟的时刻都对；切换一次图标样式，日历与时钟随之变</li>
+          <li>证据：</li>
+        </ul>
+      </div>
+    </div>
+  </details>
+</section>
+
+<section id="results">
+  <h2>实测结果</h2>
+  <p>实现后填写。</p>
+</section>
+
+<section id="follow-ups">
+  <h2>后续项</h2>
+  <ul>
+    <li><strong>插件的角标与插件画的图</strong>：App Store、系统设置的更新角标来自它们的 Dock 图标插件。注入版可以照 15 用 <code>DockExtraManager dockExtraForEnvironment:url:context:delegate:</code>（<code>@48@0:8@16@24@32@40</code>，27.2 仍在）加载，独立版要自己托管插件；这次不做，留给单独的提案。</li>
+  </ul>
+</section>
+
+<section id="log">
+  <h2>决策日志</h2>
+  <details>
+    <summary>6 条，最近一条：通知中心的角标注入版走 hook 加重发，独立版读数据库</summary>
+    <div class="details-body">
+      <div class="table-wrap">
+      <table>
+        <thead><tr><th>日期</th><th>变更</th><th>说明</th></tr></thead>
+        <tbody>
+          <tr><td class="numeric">2026-12-18</td><td>Created as Draft</td><td>用户想要 iOS SpringBoard 那样的效果；调研发现 15 的 Launchpad 本来就有角标与实时图标，复刻版漏了</td></tr>
+          <tr><td class="numeric">2026-12-18</td><td>角标与实时图标两种模式都显示，iOS 风格只改外观</td><td>用户批准；15 本来就有，放进开关反而离 15 更远</td></tr>
+          <tr><td class="numeric">2026-12-18</td><td>可选工序：用了带验收、做小实验，没用独立方案对比</td><td>用户选择</td></tr>
+          <tr><td class="numeric">2026-12-18</td><td>实时图标两版都在本进程用 IconServices 画，不照 15 加载插件</td><td>一套代码两版共用；iOS 风格要连续扫动的秒针，插件只给整分的位图</td></tr>
+          <tr><td class="numeric">2026-12-18</td><td>时钟整分重画，iOS 秒针单独一层旋转</td><td>小实验量得整张重画 205 ms，每秒一次太重</td></tr>
+          <tr><td class="numeric">2026-12-18</td><td>通知中心的角标注入版走 hook 加重发，独立版读数据库</td><td>usernoted 只认 Dock 的签名，另开连接会顶掉 Dock 的；小实验证实不授权也读得到数据库</td></tr>
+        </tbody>
+      </table>
+      </div>
+    </div>
+  </details>
+</section>
+
+</main>
+</div>
+</body>
+</html>

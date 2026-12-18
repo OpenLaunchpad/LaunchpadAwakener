@@ -1,0 +1,807 @@
+<!DOCTYPE html>
+<html lang="zh-Hans">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Draft - iOS 风格开关、液态玻璃、搜索胶囊与飞入动画</title>
+<style id="proposal-page-style">
+/* Evolution proposal page, shared style (style A, "Apple documentation").
+   The source is ProposalPage.css next to the proposals. Pages do not link it: Quick Look
+   previews run sandboxed and read only the previewed file, so each page carries a copy in
+   <style id="proposal-page-style">, written by sync_proposal_styles.py (evolution skill).
+   Edit ProposalPage.css, then run the script; never edit the copy inside a page.
+   Page-specific rules go in a separate <style> block in the page, never here. */
+:root {
+  --background: #ffffff; --foreground: #1d1d1f; --secondary: #6e6e73; --separator: #d2d2d7;
+  --panel: #f5f5f7; --code-background: #f2f2f4; --accent: #0071e3;
+  --added: #1f8a4c; --added-fill: #e3f5ea;
+  --changed: #b26a00; --changed-fill: #fdf0db;
+  --removed: #c62828; --removed-fill: #fbe4e4;
+  --moved: #0066cc; --moved-fill: #e5f0fc;
+  --kept: #6e6e73; --kept-fill: #ececef;
+  --token-keyword: #ad3da4; --token-type: #3900a0; --token-string: #c41a16; --token-number: #1c00cf;
+  --token-comment: #707f8c; --token-macro: #643820;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --background: #1c1c1e; --foreground: #f2f2f7; --secondary: #a1a1a6; --separator: #3a3a3c;
+    --panel: #2c2c2e; --code-background: #2a2a2d; --accent: #4ea1ff;
+    --added: #4cd281; --added-fill: #183826;
+    --changed: #ffb340; --changed-fill: #3d2c10;
+    --removed: #ff6b6b; --removed-fill: #3d1a1a;
+    --moved: #5aa9ff; --moved-fill: #142b45;
+    --kept: #b0b0b5; --kept-fill: #333336;
+    --token-keyword: #fc5fa3; --token-type: #d0a8ff; --token-string: #fc6a5d; --token-number: #d0bf69;
+    --token-comment: #7f8c98; --token-macro: #fd8f3f;
+  }
+}
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--background); color: var(--foreground);
+  font: 15px/1.65 -apple-system, BlinkMacSystemFont, "PingFang SC", "Helvetica Neue", sans-serif;
+  -webkit-font-smoothing: antialiased; }
+.page { max-width: 1080px; margin: 0 auto; padding: 28px 24px 72px; }
+.svg-definitions { position: absolute; width: 0; height: 0; overflow: hidden; }
+
+/* Header */
+.eyebrow { margin: 0 0 6px; font-size: 13px; color: var(--secondary); }
+.crumb + .crumb::before { content: " / "; }
+h1 { font-size: 28px; line-height: 1.3; letter-spacing: -0.01em; margin: 0 0 12px; }
+h1 code { font-size: 0.8em; }
+.proposal-number { color: var(--secondary); margin-right: 4px; }
+.meta { display: flex; flex-wrap: wrap; gap: 6px 20px; margin: 0; font-size: 13px; color: var(--secondary); }
+.meta div { display: flex; gap: 6px; align-items: baseline; }
+.meta dd { margin: 0; color: var(--foreground); }
+.meta dd code { font-size: 12px; }
+.status { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; color: var(--kept); background: var(--kept-fill); }
+.status-accepted { color: var(--moved); background: var(--moved-fill); }
+.status-in-progress { color: var(--changed); background: var(--changed-fill); }
+.status-implemented { color: var(--added); background: var(--added-fill); }
+.status-rejected, .status-withdrawn { color: var(--removed); background: var(--removed-fill); }
+
+/* Table of contents */
+.toc { margin: 22px 0 8px; padding: 8px 10px; background: var(--panel); border-radius: 12px; }
+.toc ol { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 2px 4px; }
+.toc li { margin: 0; }
+.toc a { display: inline-block; padding: 3px 11px; border-radius: 999px; color: var(--accent); text-decoration: none; font-size: 14px; }
+.toc a:hover { background: var(--background); }
+
+/* Text */
+section { scroll-margin-top: 16px; }
+h2 { font-size: 21px; margin: 40px 0 12px; padding-bottom: 8px; border-bottom: 1px solid var(--separator); }
+h3 { font-size: 16px; margin: 22px 0 8px; }
+h4 { font-size: 15px; margin: 18px 0 6px; }
+p { margin: 10px 0; }
+a { color: var(--accent); }
+ul, ol { padding-left: 22px; }
+li { margin: 4px 0; }
+blockquote { margin: 12px 0; padding: 2px 14px; border-left: 3px solid var(--separator); color: var(--secondary); }
+hr { border: none; border-top: 1px solid var(--separator); margin: 24px 0; }
+
+/* Code */
+code { font: 0.86em/1.4 ui-monospace, "SF Mono", Menlo, monospace; background: var(--code-background); padding: 1px 5px; border-radius: 5px; }
+pre { background: var(--code-background); border-radius: 10px; padding: 14px 16px; overflow-x: auto; -webkit-overflow-scrolling: touch; font: 12.5px/1.6 ui-monospace, "SF Mono", Menlo, monospace; }
+pre code { font: inherit; background: none; padding: 0; border-radius: 0; }
+.token-keyword { color: var(--token-keyword); font-weight: 600; }
+.token-type { color: var(--token-type); }
+.token-string { color: var(--token-string); }
+.token-number { color: var(--token-number); }
+.token-comment { color: var(--token-comment); }
+.token-macro { color: var(--token-macro); }
+
+/* Callouts */
+.callout { background: var(--panel); border-left: 4px solid var(--accent); border-radius: 10px; padding: 12px 16px; margin: 14px 0; }
+.callout-note { border-left-color: var(--secondary); }
+.callout-warning { border-left-color: var(--changed); }
+.callout-title { margin: 0 0 6px; font-weight: 600; }
+.callout > :last-child { margin-bottom: 0; }
+.callout ol, .callout ul { margin: 6px 0 0; }
+
+/* Diagrams */
+.legend { list-style: none; padding: 0; margin: 8px 0 12px; display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 13px; color: var(--secondary); }
+.legend li { margin: 0; }
+.swatch { display: inline-block; width: 14px; height: 14px; border-radius: 4px; border: 1.5px solid; vertical-align: -2px; margin-right: 6px; }
+.swatch-added { background: var(--added-fill); border-color: var(--added); }
+.swatch-changed { background: var(--changed-fill); border-color: var(--changed); }
+.swatch-removed { background: var(--removed-fill); border-color: var(--removed); border-style: dashed; }
+.swatch-moved { background: var(--moved-fill); border-color: var(--moved); }
+.swatch-kept { background: var(--kept-fill); border-color: var(--kept); }
+.figure { overflow-x: auto; -webkit-overflow-scrolling: touch; border: 1px solid var(--separator); border-radius: 12px; padding: 12px; margin: 12px 0; }
+.figure svg { display: block; width: 100%; min-width: 760px; height: auto; }
+.figure-narrow svg { min-width: 0; max-width: 640px; margin: 0 auto; }
+.figure-caption { font-size: 13px; color: var(--secondary); margin-top: 8px; }
+svg text { font: 12px ui-monospace, "SF Mono", Menlo, monospace; fill: var(--foreground); }
+svg .group-label { font-size: 13px; font-weight: 700; }
+svg .caption { font-size: 10.5px; fill: var(--secondary); }
+svg .strike { text-decoration: line-through; }
+svg .group { fill: none; stroke: var(--separator); stroke-width: 1.5; stroke-dasharray: 5 4; }
+svg .box-added { fill: var(--added-fill); stroke: var(--added); stroke-width: 1.5; }
+svg .box-changed { fill: var(--changed-fill); stroke: var(--changed); stroke-width: 1.5; }
+svg .box-removed { fill: var(--removed-fill); stroke: var(--removed); stroke-width: 1.5; stroke-dasharray: 4 3; }
+svg .box-moved { fill: var(--moved-fill); stroke: var(--moved); stroke-width: 1.5; }
+svg .box-kept { fill: var(--kept-fill); stroke: var(--kept); stroke-width: 1.2; }
+svg .arrow { fill: none; stroke: var(--secondary); stroke-width: 1.4; marker-end: url(#arrowhead); }
+svg .arrow-weak { stroke-dasharray: 4 3; }
+svg .arrow-removed { stroke: var(--removed); stroke-dasharray: 4 3; }
+svg .arrowhead { fill: var(--secondary); }
+
+/* Hierarchy trees: nested ul/li drawn with connector lines; never a text tree in a pre */
+.tree { overflow-x: auto; -webkit-overflow-scrolling: touch; border: 1px solid var(--separator); border-radius: 12px; padding: 10px 14px; margin: 12px 0;
+  font: 12.5px/1.5 ui-monospace, "SF Mono", Menlo, monospace; }
+.tree ul { list-style: none; margin: 0; padding: 0; }
+.tree li { position: relative; margin: 0; padding: 3px 0; }
+.tree li li { padding-left: 24px; }
+.tree li li::before { content: ""; position: absolute; left: 8px; top: 0; bottom: 0; border-left: 1px solid var(--kept); }
+.tree li li:last-child::before { bottom: auto; height: 15px; }
+.tree li li::after { content: ""; position: absolute; left: 8px; top: 15px; width: 12px; border-top: 1px solid var(--kept); }
+.tree .node { display: inline-block; white-space: nowrap; padding: 1px 8px; border-radius: 6px; border: 1.2px solid var(--kept); background: var(--kept-fill); }
+.tree .node-added { border: 1.5px solid var(--added); background: var(--added-fill); }
+.tree .node-changed { border: 1.5px solid var(--changed); background: var(--changed-fill); }
+.tree .node-removed { border: 1.5px dashed var(--removed); background: var(--removed-fill); text-decoration: line-through; }
+.tree .node-moved { border: 1.5px solid var(--moved); background: var(--moved-fill); }
+.tree .type { color: var(--secondary); }
+.tree .note { margin-left: 10px; font-size: 11.5px; color: var(--secondary); overflow-wrap: anywhere; }
+
+/* Tables */
+.table-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; margin: 10px 0; }
+table { border-collapse: collapse; width: 100%; font-size: 13.5px; }
+th, td { border: 1px solid var(--separator); padding: 7px 9px; text-align: left; vertical-align: top; }
+th { background: var(--panel); font-weight: 600; }
+.numeric { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.tag { display: inline-block; white-space: nowrap; padding: 0 7px; border-radius: 5px; font-size: 12px; font-weight: 600; color: var(--kept); background: var(--kept-fill); }
+.tag-added { color: var(--added); background: var(--added-fill); }
+.tag-changed { color: var(--changed); background: var(--changed-fill); }
+.tag-removed { color: var(--removed); background: var(--removed-fill); }
+.tag-moved { color: var(--moved); background: var(--moved-fill); }
+
+/* Collapsible sections */
+details { border: 1px solid var(--separator); border-radius: 12px; margin: 12px 0; overflow: hidden; }
+summary { cursor: pointer; list-style: none; padding: 11px 16px; font-weight: 600; background: var(--panel); }
+summary::-webkit-details-marker { display: none; }
+summary::before { content: "›"; display: inline-block; width: 1em; color: var(--secondary); -webkit-transition: -webkit-transform 0.15s; transition: transform 0.15s; }
+details[open] > summary::before { -webkit-transform: rotate(90deg); transform: rotate(90deg); }
+details[open] > summary { border-bottom: 1px solid var(--separator); }
+.details-body { padding: 4px 16px 12px; }
+
+@media (max-width: 640px) {
+  .page { padding: 20px 16px 56px; }
+  h1 { font-size: 23px; }
+}
+</style>
+</head>
+<body>
+<svg class="svg-definitions" aria-hidden="true" focusable="false">
+  <defs><marker id="arrowhead" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="arrowhead" d="M 0 0 L 10 5 L 0 10 z"/></marker></defs>
+</svg>
+<div class="page">
+
+<header class="doc-header">
+  <p class="eyebrow"><span class="crumb">LaunchpadAwakener</span><span class="crumb">Evolutions</span><span class="crumb">Draft</span></p>
+  <h1>iOS 风格开关、液态玻璃、搜索胶囊与飞入动画</h1>
+  <dl class="meta">
+    <div><dt>状态</dt><dd><span class="status status-accepted">Accepted</span></dd></div>
+    <div><dt>最后更新</dt><dd>2026-12-18</dd></div>
+    <div><dt>创建日期</dt><dd>2026-12-18</dd></div>
+    <div><dt>作者</dt><dd>JH</dd></div>
+    <div><dt>项目类型</dt><dd>App</dd></div>
+    <div><dt>原文</dt><dd><code>draft-ios-style-foundation.md</code></dd></div>
+  </dl>
+  <dl class="meta">
+    <div><dt>所属愿景</dt><dd><a href="../Visions/IOSStyleLaunchpad.md">iOS 风格的 Launchpad</a></dd></div>
+    <div><dt>关联提案</dt><dd><a href="draft-badges-and-live-icons.md">补上 macOS 15 的 App 角标与日历、时钟的实时图标</a>（第 8 步用本提案的开关）、<a href="draft-ios-style-folders.md">iOS 式文件夹</a>（用本提案的开关与玻璃）</dd></div>
+    <div><dt>实现分支 / PR</dt><dd>待定</dd></div>
+    <div><dt>配套文档</dt><dd>待定 —— 落地时登记实现说明的链接</dd></div>
+  </dl>
+</header>
+
+<nav class="toc" aria-label="目录">
+  <ol>
+    <li><a href="#summary">摘要</a></li>
+    <li><a href="#architecture">架构图</a></li>
+    <li><a href="#interface">界面原型图</a></li>
+    <li><a href="#map">改动地图</a></li>
+    <li><a href="#motivation">动机</a></li>
+    <li><a href="#research">前期调研</a></li>
+    <li><a href="#proposal">提议方案</a></li>
+    <li><a href="#design">详细设计</a></li>
+    <li><a href="#impact">影响</a></li>
+    <li><a href="#steps">落地步骤</a></li>
+    <li><a href="#results">实测结果</a></li>
+    <li><a href="#follow-ups">后续项</a></li>
+    <li><a href="#log">决策日志</a></li>
+  </ol>
+</nav>
+
+<main class="content">
+
+<section id="summary">
+  <h2>摘要</h2>
+  <p>两个 App 的设置里加一个「iOS 风格」开关，默认关，下次打开 Launchpad 生效。打开后：</p>
+  <ul>
+    <li>打开 Launchpad 时，图标像 iOS 解锁后那样从屏幕外围飞进各自的格位，外圈的晚到；收起时反过来飞出。</li>
+    <li>顶部的搜索框变成一枚液态玻璃的小胶囊，点进去或直接打字时展开成输入框。</li>
+  </ul>
+  <p>本提案还搭好两个宿主共用的玻璃。整屏背景仍是 15 的模糊壁纸；文件夹的样子在另一份提案里。</p>
+</section>
+
+<section id="architecture">
+  <h2>架构图</h2>
+  <h3>改了什么</h3>
+  <ul class="legend">
+    <li><i class="swatch swatch-added"></i>新增</li>
+    <li><i class="swatch swatch-changed"></i>修改</li>
+  </ul>
+  <div class="figure">
+  <svg viewBox="0 0 1000 700" role="img" aria-label="Changed modules and types">
+    <!-- Row 1 -->
+    <rect class="group" x="10" y="10" width="470" height="84" rx="10"/>
+    <text class="group-label" x="22" y="30">LaunchpadAwakenerShared</text>
+    <rect class="box-added" x="25" y="42" width="440" height="40" rx="6"/><text x="35" y="60">LaunchpadStyleIdentity</text><text class="caption" x="35" y="75">domain com.apple.dock · key springboard-style · value "ios"</text>
+
+    <rect class="group" x="510" y="10" width="480" height="84" rx="10"/>
+    <text class="group-label" x="522" y="30">LaunchpadAwakenerSharedUI</text>
+    <rect class="box-added" x="525" y="42" width="450" height="40" rx="6"/><text x="535" y="60">LaunchpadStyleSetting</text><text class="caption" x="535" y="75">@Observable read / write (injectable UserDefaults)</text>
+
+    <!-- Row 2 -->
+    <rect class="group" x="10" y="140" width="470" height="84" rx="10"/>
+    <text class="group-label" x="22" y="160">LaunchpadAwakenerAppUI</text>
+    <rect class="box-changed" x="25" y="172" width="440" height="40" rx="6"/><text x="35" y="190">ControlPanelViewController</text><text class="caption" x="35" y="205">+ "iOS style" row</text>
+
+    <rect class="group" x="510" y="140" width="480" height="84" rx="10"/>
+    <text class="group-label" x="522" y="160">LaunchpadAwakenerStandaloneCore</text>
+    <rect class="box-changed" x="525" y="172" width="450" height="40" rx="6"/><text x="535" y="190">StandaloneSettingsViewController</text><text class="caption" x="535" y="205">+ "iOS Style:" row</text>
+
+    <path class="arrow" d="M 245 172 L 245 117 L 650 117 L 650 84"/>
+    <path class="arrow" d="M 850 172 L 850 84"/>
+
+    <!-- Row 3: SpringboardCore -->
+    <rect class="group" x="10" y="250" width="980" height="340" rx="10"/>
+    <text class="group-label" x="22" y="270">LaunchpadAwakenerSpringboardCore</text>
+    <rect class="group" x="25" y="282" width="950" height="188" rx="8"/>
+    <text class="group-label" x="37" y="300">Interface/</text>
+    <rect class="box-changed" x="40" y="312" width="455" height="44" rx="6"/><text x="50" y="330">SpringboardPreferences</text><text class="caption" x="50" y="347">+ style: SpringboardStyle (.launchpad15 / .ios)</text>
+    <rect class="box-changed" x="505" y="312" width="455" height="44" rx="6"/><text x="515" y="330">SpringboardController</text><text class="caption" x="515" y="347">reads style once per show</text>
+    <rect class="box-changed" x="40" y="364" width="455" height="44" rx="6"/><text x="50" y="382">SpringboardInterface</text><text class="caption" x="50" y="399">style-dependent entrance / exit / visibility / search field</text>
+    <rect class="box-added" x="505" y="364" width="455" height="44" rx="6"/><text x="515" y="382">SpringboardFlyIn</text><text class="caption" x="515" y="399">per-icon spread + z springs, perspective, blur</text>
+    <rect class="box-changed" x="40" y="416" width="455" height="44" rx="6"/><text x="50" y="434">SpringboardMetrics</text><text class="caption" x="50" y="451">+ capsule geometry (collapsed / expanded)</text>
+    <rect class="box-changed" x="505" y="416" width="455" height="44" rx="6"/><text x="515" y="434">SpringboardControlLayers</text><text class="caption" x="515" y="451">+ SpringboardSearchCapsuleLayer</text>
+
+    <rect class="group" x="25" y="482" width="950" height="96" rx="8"/>
+    <text class="group-label" x="37" y="500">System/</text>
+    <rect class="box-added" x="40" y="510" width="920" height="56" rx="6"/><text x="50" y="528">SpringboardGlassLayer</text><text class="caption" x="50" y="544">CABackdropLayer(glassBackground) ▸ CASDFLayer ▸ CASDFElementLayer</text><text class="caption" x="50" y="559">fallback: 15 blur backdrop</text>
+
+    <!-- Row 4 -->
+    <rect class="group" x="10" y="610" width="980" height="84" rx="10"/>
+    <text class="group-label" x="22" y="630">LaunchpadAwakenerPrivateInterfaces</text>
+    <rect class="box-changed" x="25" y="642" width="950" height="40" rx="6"/><text x="35" y="660">LaunchpadAwakenerPrivateInterfaces.h</text><text class="caption" x="35" y="675">+ CABackdropLayer / CASDFLayer / CASDFElementLayer / CASDFOutputEffect declarations</text>
+  </svg>
+  </div>
+  <p class="figure-caption">虚线框是模块与目录；箭头表示两个 App 的设置界面都经 <code>LaunchpadStyleSetting</code> 读写开关。</p>
+
+  <h3>打开与收起的流程（iOS 风格）</h3>
+  <ul class="legend">
+    <li><i class="swatch swatch-added"></i>新增</li>
+    <li><i class="swatch swatch-changed"></i>修改</li>
+    <li><i class="swatch swatch-kept"></i>不变</li>
+  </ul>
+  <div class="figure">
+  <svg viewBox="0 0 1000 680" role="img" aria-label="Show and hide flow in the iOS style">
+    <!-- show -->
+    <rect class="box-changed" x="20" y="20" width="250" height="44" rx="6"/><text x="30" y="47">SpringboardController.show</text>
+    <path class="arrow" d="M 145 64 L 145 90"/>
+    <rect class="box-changed" x="20" y="90" width="420" height="44" rx="6"/><text x="30" y="108">interface.style = SpringboardPreferences.style</text><text class="caption" x="30" y="125">read once</text>
+    <path class="arrow" d="M 440 112 L 478 112"/>
+    <rect class="box-kept" x="480" y="90" width="150" height="44" rx="6"/><text x="490" y="117">setVisibility(0)</text>
+    <path class="arrow" d="M 630 112 L 658 112"/>
+    <rect class="box-kept" x="660" y="90" width="110" height="44" rx="6"/><text x="670" y="117">orderIn</text>
+    <path class="arrow" d="M 770 112 L 798 112"/>
+    <rect class="box-changed" x="800" y="90" width="180" height="44" rx="6"/><text x="810" y="117">animateEntrance</text>
+
+    <!-- branches -->
+    <path class="arrow" d="M 850 134 L 850 158 L 255 158 L 255 180"/>
+    <path class="arrow" d="M 960 134 L 960 250"/>
+    <rect class="box-kept" x="20" y="180" width="470" height="44" rx="6"/><text x="30" y="198">.launchpad15 (unchanged)</text><text class="caption" x="30" y="215">scalingLayer 1.05 → 1, containerLayer opacity 0 → 1</text>
+
+    <rect class="group" x="20" y="250" width="960" height="265" rx="10"/>
+    <text class="group-label" x="32" y="270">.ios</text>
+    <rect class="box-added" x="35" y="282" width="440" height="40" rx="6"/><text x="45" y="300">containerLayer opacity 0 → 1</text><text class="caption" x="45" y="315">background, as 15</text>
+    <rect class="box-added" x="495" y="282" width="470" height="40" rx="6"/><text x="505" y="300">scrollLayer.sublayerTransform.m34 = −1/5082.2</text><text class="caption" x="505" y="315">blur 6 → 0</text>
+    <rect class="group" x="35" y="335" width="930" height="168" rx="8"/>
+    <text class="group-label" x="47" y="355">for item in current page</text>
+    <rect class="box-added" x="50" y="365" width="900" height="32" rx="6"/><text x="60" y="386">SpringboardFlyIn.parameters(item.position, center, screen)</text>
+    <rect class="box-added" x="50" y="405" width="900" height="40" rx="6"/><text x="60" y="423">+ additive spring transform.translation   (P − C)·0.7 → 0</text><text class="caption" x="60" y="438">ζ 1, response 0.36</text>
+    <rect class="box-added" x="50" y="453" width="900" height="40" rx="6"/><text x="60" y="471">+ additive spring zPosition   10000 → 0</text><text class="caption" x="60" y="486">ζ 0.82, response 0.42 + (d/R)³/1.4</text>
+
+    <!-- hide -->
+    <rect class="box-changed" x="20" y="545" width="250" height="44" rx="6"/><text x="30" y="572">SpringboardController.hide</text>
+    <path class="arrow" d="M 270 567 L 308 567"/>
+    <rect class="box-changed" x="310" y="545" width="420" height="44" rx="6"/><text x="320" y="563">animateExit</text><text class="caption" x="320" y="580">.ios: reverse, blur 0 → 10, opacity s²</text>
+    <path class="arrow" d="M 730 567 L 768 567"/>
+    <rect class="box-kept" x="770" y="545" width="210" height="44" rx="6"/><text x="780" y="572">finishHiding</text>
+
+    <!-- pinch -->
+    <rect class="box-kept" x="20" y="615" width="250" height="44" rx="6"/><text x="30" y="642">pinch (60 Hz)</text>
+    <path class="arrow" d="M 270 637 L 308 637"/>
+    <rect class="box-changed" x="310" y="615" width="670" height="44" rx="6"/><text x="320" y="633">setVisibility(v)</text><text class="caption" x="320" y="650">.ios: spread = v, blur, opacity; z stays 0</text>
+  </svg>
+  </div>
+  <p class="figure-caption">上半是打开：<code>animateEntrance</code> 按样式分两支，15 的那支不变；下半是收起与捏合。</p>
+</section>
+
+<section id="interface">
+  <h2>界面原型图</h2>
+  <p>只有搜索框换了样子与大小，其余排布不变。收起与展开两种状态：</p>
+  <ul class="legend">
+    <li><i class="swatch swatch-added"></i>新增</li>
+    <li><i class="swatch swatch-kept"></i>不变</li>
+  </ul>
+  <div class="figure">
+  <svg viewBox="0 0 1000 320" role="img" aria-label="Search capsule, collapsed and expanded">
+    <rect class="group" x="10" y="10" width="480" height="300" rx="10"/>
+    <text class="group-label" x="22" y="30">collapsed (.ios)</text>
+    <rect class="box-kept" x="25" y="42" width="450" height="255" rx="6"/><text x="35" y="60">springboardLayer</text>
+    <rect class="box-added" x="180" y="72" width="140" height="30" rx="15"/><text x="194" y="91">loupe  Search</text>
+    <text class="caption" x="330" y="91">h 30</text>
+    <rect class="box-kept" x="40" y="118" width="420" height="130" rx="6"/><text x="50" y="136">icons (7 × 5)</text>
+    <text x="240" y="275">• •</text>
+
+    <rect class="group" x="510" y="10" width="480" height="300" rx="10"/>
+    <text class="group-label" x="522" y="30">expanded (.ios, focused or typing)</text>
+    <rect class="box-kept" x="525" y="42" width="450" height="255" rx="6"/><text x="535" y="60">springboardLayer</text>
+    <rect class="box-added" x="575" y="72" width="330" height="30" rx="15"/><text x="589" y="91">loupe  text|</text><text x="880" y="91">⊗</text>
+    <text class="caption" x="915" y="91">w 250</text>
+    <rect class="box-kept" x="540" y="118" width="420" height="130" rx="6"/><text x="550" y="136">icons / search results</text>
+    <text x="740" y="275">• •</text>
+  </svg>
+  </div>
+  <p class="figure-caption">左：收起的玻璃胶囊（高 30）；右：点进去或打字后展开到 250 宽，放大镜在左、清除按钮在右。下方圆点是翻页指示。</p>
+
+  <h3>图层层级</h3>
+  <ul class="legend">
+    <li><i class="swatch swatch-added"></i>新增</li>
+    <li><i class="swatch swatch-changed"></i>修改</li>
+    <li><i class="swatch swatch-kept"></i>不变</li>
+  </ul>
+  <div class="tree">
+  <ul>
+    <li><span class="node">springboardLayer <span class="type">: CALayer</span></span>
+      <ul>
+        <li><span class="node">noResultsLayer <span class="type">: CATextLayer</span></span></li>
+        <li><span class="node node-changed">mainPages.scrollLayer <span class="type">: CALayer</span></span><span class="note">.ios: sublayerTransform m34, blur filter</span>
+          <ul>
+            <li><span class="node">page grids <span class="type">(ECGridLayer / replica)</span></span>
+              <ul>
+                <li><span class="node node-changed">SpringboardItemLayer</span><span class="note">.ios: fly-in springs (transform, zPosition)</span></li>
+              </ul>
+            </li>
+          </ul>
+        </li>
+        <li><span class="node">mainPages.pagerControlLayer <span class="type">: CALayer</span></span></li>
+        <li><span class="node node-changed">searchFieldLayer <span class="type">: SpringboardSearchFieldLayer</span></span><span class="note">.launchpad15 (unchanged)</span></li>
+        <li><span class="node node-added">searchFieldLayer <span class="type">: SpringboardSearchCapsuleLayer</span></span><span class="note">.ios</span>
+          <ul>
+            <li><span class="node node-added">glassLayer <span class="type">: SpringboardGlassLayer</span></span><span class="note">backdrop ▸ CASDFLayer ▸ element</span></li>
+            <li><span class="node">loupeLayer <span class="type">: CALayer</span></span><span class="note">15 texture</span></li>
+            <li><span class="node">placeholderLayer <span class="type">: CATextLayer</span></span><span class="note">"Search", Medium 12</span></li>
+            <li><span class="node">clippingLayer <span class="type">: CALayer</span></span><span class="note">selection, text, caret (as 15)</span></li>
+            <li><span class="node">clearButtonLayer <span class="type">: CALayer</span></span><span class="note">action: clear search (as 15)</span></li>
+          </ul>
+        </li>
+      </ul>
+    </li>
+  </ul>
+  </div>
+  <p class="figure-caption">两个 <code>searchFieldLayer</code> 按样式二选一：15 模式用原来的搜索框，iOS 风格用胶囊。</p>
+
+  <h3>控制面板与独立版设置</h3>
+  <p>控制面板与独立版设置只各加一行开关：</p>
+  <div class="tree">
+  <ul>
+    <li><span class="node">ControlPanelViewController <span class="type">: NSViewController</span></span><span class="note">FormView, section "Launchpad"</span>
+      <ul>
+        <li><span class="node">killSwitchRow</span></li>
+        <li><span class="node">dockAppsIconRow</span></li>
+        <li><span class="node node-added">launchpadStyleRow <span class="type">: FormRowView</span></span><span class="note">"iOS style" / NSSwitch · action: LaunchpadStyleSetting.isIOSStyle</span></li>
+        <li><span class="node">dockBuildRow</span></li>
+        <li><span class="node">layoutRow</span></li>
+      </ul>
+    </li>
+  </ul>
+  </div>
+  <div class="tree">
+  <ul>
+    <li><span class="node">StandaloneSettingsViewController <span class="type">: NSViewController</span></span><span class="note">FormView, one section</span>
+      <ul>
+        <li><span class="node">"Show Launchpad:" <span class="type">recorder</span></span></li>
+        <li><span class="node">"Open at Login" <span class="type">switch</span></span></li>
+        <li><span class="node node-added">"iOS Style:" <span class="type">NSSwitch</span></span><span class="note">action: LaunchpadStyleSetting.isIOSStyle</span></li>
+        <li><span class="node">update rows</span></li>
+      </ul>
+    </li>
+  </ul>
+  </div>
+</section>
+
+<section id="map">
+  <h2>改动地图</h2>
+  <p>路径省略前缀 <code>LaunchpadAwakenerPackage/</code>。</p>
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th>文件 / 类型</th><th>动作</th><th>改什么</th><th>为什么</th><th>步骤</th></tr></thead>
+    <tbody>
+      <tr><td><code>Sources/LaunchpadAwakenerShared/LaunchpadStyleIdentity.swift</code> · <code>LaunchpadStyleIdentity</code></td><td><span class="tag tag-added">新增</span></td><td>偏好域 <code>com.apple.dock</code>、键 <code>springboard-style</code>、取值 <code>ios</code></td><td>App 与界面层共用一处定义</td><td class="numeric">1</td></tr>
+      <tr><td><code>Sources/LaunchpadAwakenerSpringboardCore/Interface/SpringboardPreferences.swift</code> · <code>SpringboardStyle</code>、<code>SpringboardPreferences.style</code></td><td><span class="tag tag-changed">修改</span> / <span class="tag tag-added">新增</span></td><td>读开关</td><td>界面层的分支</td><td class="numeric">1</td></tr>
+      <tr><td><code>Sources/LaunchpadAwakenerSpringboardCore/Interface/SpringboardController.swift</code>、<code>SpringboardInterface.swift</code></td><td><span class="tag tag-changed">修改</span></td><td><code>show</code> 时读一次样式，存进这次的界面</td><td>显示期间不变</td><td class="numeric">1</td></tr>
+      <tr><td><code>Sources/LaunchpadAwakenerSharedUI/LaunchpadStyleSetting.swift</code> · <code>LaunchpadStyleSetting</code></td><td><span class="tag tag-added">新增</span></td><td><code>@Observable</code>，读写偏好键（可注入 <code>UserDefaults</code>），关掉时删键</td><td>两个 App 的开关共用</td><td class="numeric">2</td></tr>
+      <tr><td><code>Sources/LaunchpadAwakenerAppUI/ControlPanel/ControlPanelViewController.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>「Launchpad」一节加「iOS style」一行</td><td>注入版的入口</td><td class="numeric">2</td></tr>
+      <tr><td><code>Sources/LaunchpadAwakenerStandaloneCore/StandaloneSettings.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>设置窗口加「iOS Style:」一行</td><td>独立版的入口</td><td class="numeric">2</td></tr>
+      <tr><td><code>Sources/LaunchpadAwakenerPrivateInterfaces/include/LaunchpadAwakenerPrivateInterfaces.h</code></td><td><span class="tag tag-changed">修改</span></td><td>声明 <code>CABackdropLayer</code>（<code>groupName</code>、<code>scale</code>、<code>marginWidth</code>、<code>windowServerAware</code>）、<code>CASDFLayer</code>、<code>CASDFElementLayer</code>、<code>CASDFOutputEffect</code> 的用到的成员</td><td>系统框架的私有类一律声明后直接调</td><td class="numeric">3</td></tr>
+      <tr><td><code>Sources/LaunchpadAwakenerSpringboardCore/System/SpringboardGlassLayer.swift</code> · <code>SpringboardGlassLayer</code>、<code>SpringboardGlassParameters</code></td><td><span class="tag tag-added">新增</span></td><td>自搭玻璃；形状与背板一起设、一起动画；三档参数表；建不出时退回 15 的模糊</td><td>两个宿主共用的玻璃</td><td class="numeric">3</td></tr>
+      <tr><td><code>Tests/LaunchpadAwakenerSpringboardCoreTests/SpringboardGlassLayerTests.swift</code></td><td><span class="tag tag-added">新增</span></td><td>层级与滤镜输入、背板随形状、动画、退回；离屏渲染</td><td>第 3 步的行为</td><td class="numeric">3</td></tr>
+      <tr><td><code>Tests/LaunchpadAwakenerSpringboardCoreTests/SystemPrivateInterfaceTests.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>实际调用一次新声明的方法</td><td>项目规则</td><td class="numeric">3</td></tr>
+      <tr><td><code>Sources/LaunchpadAwakenerSpringboardCore/Interface/SpringboardMetrics.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>iOS 胶囊的收起与展开尺寸、位置；托管框的几何</td><td>搜索胶囊</td><td class="numeric">4</td></tr>
+      <tr><td><code>Sources/LaunchpadAwakenerSpringboardCore/Interface/SpringboardControlLayers.swift</code> · <code>SpringboardSearchCapsuleLayer</code></td><td><span class="tag tag-added">新增</span></td><td>玻璃底、放大镜、占位文字；收起与展开两种排布及其动画；复用 15 的文字区与清除按钮</td><td>搜索胶囊</td><td class="numeric">4</td></tr>
+      <tr><td><code>Sources/LaunchpadAwakenerSpringboardCore/Interface/SpringboardInterface.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>按样式建 15 的搜索框或胶囊；托管框的几何取展开后的</td><td>搜索胶囊</td><td class="numeric">4</td></tr>
+      <tr><td><code>Tests/LaunchpadAwakenerSpringboardCoreTests/SpringboardSearchCapsuleTests.swift</code></td><td><span class="tag tag-added">新增</span></td><td>尺寸、展开与收回、托管框几何</td><td>第 4 步的行为</td><td class="numeric">4</td></tr>
+      <tr><td><code>Sources/LaunchpadAwakenerSpringboardCore/Interface/SpringboardFlyIn.swift</code> · <code>SpringboardFlyIn</code></td><td><span class="tag tag-added">新增</span></td><td>由图标位置、中心与屏幕算出每个图标的平移、<code>zPosition</code> 弹簧参数；弹簧换算；挂与撤动画</td><td>飞入飞出</td><td class="numeric">5、6</td></tr>
+      <tr><td><code>Sources/LaunchpadAwakenerSpringboardCore/Interface/SpringboardInterface.swift</code></td><td><span class="tag tag-changed">修改</span></td><td><code>animateEntrance</code> / <code>animateExit</code> / <code>setVisibility</code> 按样式分支；图标区的透视与模糊</td><td>飞入飞出</td><td class="numeric">5、6</td></tr>
+      <tr><td><code>Tests/LaunchpadAwakenerSpringboardCoreTests/SpringboardFlyInTests.swift</code></td><td><span class="tag tag-added">新增</span></td><td>散开位置、按距离的 response、弹簧换算、只动当前页、捏合映射、减少动态效果</td><td>第 5、6 步的行为</td><td class="numeric">5、6</td></tr>
+      <tr><td><code>Documentations/Internal/LaunchpadReplica.md</code>、<code>Documentations/Internal/StandaloneLaunchpad.md</code>、<code>Documentations/Internal/ControlPanel.md</code></td><td><span class="tag tag-changed">修改</span></td><td>样式开关、玻璃的搭法与参数的取法、搜索胶囊、飞入飞出</td><td>文档与代码同批</td><td class="numeric">1–6</td></tr>
+      <tr><td><code>Documentations/Glossary.md</code></td><td><span class="tag tag-changed">修改</span></td><td>加「iOS 风格」「自搭玻璃」「散开值」</td><td>新术语</td><td class="numeric">1、3、5</td></tr>
+      <tr><td><code>CLAUDE.md</code></td><td><span class="tag tag-changed">修改</span></td><td>「结构」表里 SpringboardCore 的说明提一句样式；改玻璃参数时要做什么</td><td>项目指令跟上</td><td class="numeric">3</td></tr>
+    </tbody>
+  </table>
+  </div>
+</section>
+
+<section id="motivation">
+  <h2>动机</h2>
+  <details>
+    <summary>四处现状不够用：没有样式开关、进场只有一种、玻璃只有整屏一种、搜索框是 15 的贴图</summary>
+    <div class="details-body">
+      <p>完整动机见愿景《<a href="../Visions/IOSStyleLaunchpad.md">iOS 风格的 Launchpad</a>》。这一步特有的：</p>
+      <ul>
+        <li><strong>没有「样式」的概念</strong>：<code>SpringboardPreferences</code>（<code>LaunchpadAwakenerPackage/Sources/LaunchpadAwakenerSpringboardCore/Interface/SpringboardPreferences.swift</code>）里的键全是 15 的 <code>springboard-*</code>，两个 App 也都没有改它们的界面，只能在终端里 <code>defaults write com.apple.dock …</code>。后两份提案都要一个开关来分支，没有它就无从下手。</li>
+        <li><strong>进场只有一种</strong>：<code>SpringboardInterface.animateEntrance(duration:)</code>（<code>SpringboardInterface.swift:287</code>）把整个界面从 1.05 倍缩到 1 并淡入，<code>animateExit</code> 反过来；没有任何逐个图标的动画。用户给的参考视频（Starbow）开场就是 iOS 那种图标从外围收拢进格位的动画。</li>
+        <li><strong>玻璃只有整屏一种，且只在注入版的 27 上有</strong>：<code>DockGlassMaterial</code>（<code>PayloadCore/Host/DockGlassMaterial.swift</code>）借 Dock 的玻璃控制器画一整块圆角矩形，不带动画；独立版完全没有玻璃（<code>StandaloneSpringboardHost.offersGlassBackground</code> 为 false）。用户要求文件夹与搜索框改成玻璃，需要一份能画成小形状、能动画、两个宿主都有的玻璃。</li>
+        <li><strong>搜索框是 15 的贴图</strong>：<code>SpringboardSearchFieldLayer</code>（<code>SpringboardControlLayers.swift:71</code>）用 Dock 资源里的 <code>ectl_search_background</code> 拉伸成 250×25 的框，和 iOS 的小胶囊不一样。</li>
+      </ul>
+    </div>
+  </details>
+</section>
+
+<section id="research">
+  <h2>前期调研</h2>
+  <details>
+    <summary>现状代码</summary>
+    <div class="details-body">
+      <ul>
+        <li><strong>偏好怎么读</strong>：<code>SpringboardPreferences</code> 每次访问都经 <code>SpringboardHostSystem.preferences</code> 读：注入版是 Dock 进程的 <code>UserDefaults.standard</code>，即 <code>com.apple.dock</code> 域（<code>DockSpringboardHost.swift:18</code>）；独立版是 <code>UserDefaults(suiteName: "com.apple.dock")</code>（<code>StandaloneEnvironment.swift:9</code>）；单元测试读测试进程自己的 <code>.standard</code>。行列数等在每次 <code>show</code> 时读（<code>SpringboardController.metrics(onDisplay:)</code>，<code>:242</code>），所以别的进程写进 <code>com.apple.dock</code> 的值下次打开就生效——提案 0004 设计控制面板开关时核实过这条路，它被否是因为玻璃背景不好看，不是因为写偏好的做法。</li>
+        <li><strong>两个 App 的设置</strong>：注入版控制面板的「Launchpad」一节（<code>AppUI/ControlPanel/ControlPanelViewController.swift:246</code>）有退回开关、Apps 图标、Dock 构建、布局四行；<code>DockAppsIconController</code>（<code>AppCore/DockAppsIconController.swift</code>）是带可注入 <code>UserDefaults</code> 的设置控制器的先例，测试在 <code>DockAppsIconControllerTests</code>。独立版的 <code>StandaloneSettingsViewController</code>（<code>StandaloneCore/StandaloneSettings.swift:59</code>）一节里有快捷键、登录时打开与更新。两个 App 都没开沙盒。</li>
+        <li><strong>进场与退场</strong>：<code>SpringboardController.show(reason:animated:)</code>（<code>:91</code>）每次新建 <code>SpringboardInterface</code>，<code>setVisibility(0)</code> → 窗口上屏 → <code>animateEntrance</code>；<code>hide</code>（<code>:158</code>）→ <code>animateExit</code> → <code>finishHiding</code>。<code>setVisibility(_:)</code>（<code>:274</code>）设 <code>containerLayer.opacity</code>，并把 <code>scalingLayer</code>（开着的文件夹或 <code>springboardLayer</code>）缩到 <code>SpringboardPinch.gridScale(v)</code> = 1.05 − 0.05·v；捏合期间由 60 Hz 的弹簧逐帧调用它（<code>runVisibilitySpring</code>，<code>:612</code>）。打开「减少动态效果」时只淡入淡出。时长取 <code>springboard-show-duration</code> / <code>springboard-hide-duration</code>，默认 0.25 秒。</li>
+        <li><strong>图标的位置归网格</strong>：每页一个 <code>ECGridLayer</code>（注入版是 Dock 的真类，独立版是等价图层），它排版时关掉隐式动画、直接设每个图标的 frame。逐个图标的动画只能加在 frame 以外的属性上：图标的 <code>jitterLayer</code> 已经挂着抖动的叠加动画；每次 <code>show</code> 都新建图层，动画前要先 <code>CATransaction.flush()</code> 提交起始状态（实现说明 <code>LaunchpadReplica.md:128</code>）。</li>
+        <li><strong>页面的图层</strong>：<code>springboardLayer</code> → <code>mainPages.scrollLayer</code>（各页的网格并排其中）、<code>pagerControlLayer</code>、<code>searchFieldLayer</code>；背景是 <code>containerLayer</code> 里 <code>springboardLayer</code> 下面的 <code>background.layer</code>。</li>
+        <li><strong>搜索框</strong>：<code>SpringboardSearchFieldLayer</code> 由 <code>backgroundLayer</code>（贴图）、<code>loupeLayer</code>、<code>placeholderLayer</code>、<code>clippingLayer</code>（选区、文字、光标）与 <code>clearButtonLayer</code> 组成，<code>layoutSublayers</code> 在「占位文字居中」与「输入中」两种排布之间做 easeInEaseOut 动画（<code>:317</code>）。尺寸 <code>SpringboardMetrics.searchFieldSize = 250×25</code>（<code>SpringboardMetrics.swift:56</code>），水平居中、离顶 <code>topMargin + notch + 15</code>（<code>:154</code>），字体 Light 16。托管给输入法辅助进程的框的大小与位置按几何规格算（<code>searchFieldTextAreaFrame</code>，<code>SpringboardInterface.swift:876</code>），辅助进程照配置里的大小与字号建 <code>NSTextField</code>。</li>
+        <li><strong>QuartzCore 的私有类</strong>：<code>QuartzCorePrivate</code>（<code>SpringboardCore/System/QuartzCorePrivate.swift</code>）已经用 <code>CAFilter</code> 建背景的三个滤镜与 <code>CABackdropLayer</code>。</li>
+      </ul>
+    </div>
+  </details>
+  <details>
+    <summary>iOS 的飞入飞出（iOS 27.2 真机 cache，<code>SBCoverSheetIconFlyInAnimator</code> 与 <code>CSCoverSheetFlyInSettings</code>）</summary>
+    <div class="details-body">
+      <ul>
+        <li><strong>散开值 s</strong>：0 表示散开，1 表示归位。图标位置 = C + (P − C)·(1.7 − 0.7·s)，C 是图标区中心再往上 16 pt（<code>_effectiveCenterPoint</code> <code>0x224D13298</code>）。s 的弹簧：阻尼比 1、response 0.36 秒（<code>_setFlyInResponseMultiplier:</code> <code>0x2244FA690</code>），飞出相同。</li>
+        <li><strong>每个图标的纵深</strong>：<code>zPosition</code> 从 10000 弹到 0，透视 m34 = −1/5082.2（<code>0x224D1328C</code>），消失点在图标区中心。起点在视点之后，z 降到 5082 以下才出现，由大缩到正常——近大远小全靠透视，图标自身不缩放。</li>
+        <li><strong>纵深的弹簧</strong>：阻尼比 min(0.82, 0.82 − 0.22·(v − 3)/7)，v 是手势速度，按键打开时 v = 0，即 0.82（<code>0x224D1382C</code>）；response = 0.42 ± (min(d/R, 1))³/1.4，d 是图标中心到 C 的距离，R 在 iPhone 是 366、iPad 是 666（<code>_responseForPoint:center:</code> <code>0x224D13BF0</code>、<code>0x2253961b0</code>）。飞入取「+」，外圈更慢更晚到；飞出取「−」。</li>
+        <li><strong>模糊与不透明度</strong>：图标容器加低质量高斯模糊，飞入半径 6·(1 − s)，飞出 10·(1 − s)；飞出时容器不透明度再乘 s²（<code>0x224D147A0</code>、<code>0x224D14798</code>）。图标自身的不透明度不变。</li>
+        <li><strong>减少动态效果</strong>：改用 <code>SBIconFadeAnimator</code>，只淡入淡出。</li>
+        <li><strong>另一套经典的 center zoom</strong>（<code>SBCenterIconZoomAnimator</code>，透视 −1/300，按跳数给质量）是开机进主屏用的，本提案不用：用户的参考与模拟器上录到的都是解锁那一套。</li>
+        <li><strong>实测</strong>：iPad Pro 13 寸模拟器（iOS 27.3）锁屏后按主屏幕键解锁，逐帧看：图标先大、向外散开，带一点回弹收拢到格位，约 0.3 到 0.5 秒，离中心越远的越晚到，最外圈从屏幕外进来。关掉 App 回主屏幕时不走这个动画。</li>
+      </ul>
+    </div>
+  </details>
+  <details>
+    <summary>iOS 的搜索胶囊（<code>SBHSearchPillView</code>）</summary>
+    <div class="details-body">
+      <p>高 30；宽 = 文字 + 放大镜 + 3 + 2×11.5；圆角为高的一半；文字是 <code>SEARCH_LABEL</code>，Caption1 Medium 12 pt；放大镜是 SF Symbol <code>magnifyingglass</code> semibold，点大小同文字（<code>0x1C4A1D1B4</code>、<code>0x1C4AA6DE4</code>、<code>0x1C4AA6918</code>）。iOS 上它的底是 <code>dockLight</code> / <code>dockDark</code> 的模糊材质，不是玻璃；用户要求改成玻璃。</p>
+    </div>
+  </details>
+  <details>
+    <summary>玻璃（27.2 的 Dock、27.2.1 的 AppKit 与 QuartzCore，26.6.2 的 Dock）</summary>
+    <div class="details-body">
+      <ul>
+        <li><strong><code>NSGlassEffectView</code> 实际建的图层</strong>（27.2.1 实测）：宿主层下的 <code>SwiftUI.SDFLayer</code> 分两支。玻璃支是 <code>CABackdropLayer</code>（name <code>@0</code>，<code>filters</code> 是一个 <code>glassBackground</code> 滤镜，<code>sourceSublayerDefinesBounds = 1</code>、<code>scale 0.5</code>、<code>marginWidth 0.5</code>、<code>windowServerAware = 0</code>，即只采样同一窗口里下层的内容），它的子层是 <code>CASDFLayer</code>（name <code>@0</code>，<code>effect</code> 为 <code>CASDFOutputEffect</code>，minimum −10000、maximum 1.5，<code>smoothness</code> 8），再下面是 <code>CASDFElementLayer</code>（<code>mode "bounds"</code>、<code>operation "union"</code>、连续圆角）。另有一个只在窗口是 key 时才显示的高光层。全部是 QuartzCore 的类。</li>
+        <li><strong>用 <code>NSGlassEffectView</code> 子视图不行</strong>：它们只能是根图层的兄弟视图，插不进图层树中间，不知道外层图层的缩放，改圆角也不通知容器；搜索胶囊会盖在打开的文件夹上面。</li>
+        <li><strong>Dock 的玻璃</strong>：Dock 不链接 AppKit，走 SwiftUI 的材质管线，最后落成的也是 <code>CABackdropLayer</code> + <code>glassBackground</code> + <code>CASDFLayer</code>；一个控制器一个背板，可以放多个形状。27 的 <code>update</code> 不关隐式动画时，根图层与形状的 frame、圆角会跟着当前事务做隐式动画（现有封装关掉了，所以不动）。26 的控制器接口不同（<code>-configureUsingConfiguration:</code> 与 <code>-rebuildLayersWithEnvironment:</code>），没有 clear 变体。</li>
+        <li><strong>参数随形状尺寸变</strong>：<code>NSGlassEffectView</code> 在 250×36 时内折射为 −18/9，120×120 时为 −60/20。regular 浅色：FaceWhite 0.96 / Black 0.4，填充白色 α 0.2，BlurFill 提亮 0.9；regular 深色：FaceWhite 1.125 / Black 0.08，MaxLuma 0.35，BlurFill 压暗 0.9。明暗跟 <code>effectiveAppearance</code>，不按背后亮度自适应（<code>tracksLuma = 0</code>）。</li>
+        <li><strong>26 与 27 的差别</strong>：26.0 与 26.7 也有 <code>glassBackground</code>、<code>inputSourceSublayerName</code> 与这几个 SDF 类，但 26 的 <code>CABackdropLayer</code> <strong>没有</strong> <code>sourceSublayerDefinesBounds</code>，26.7 的滤镜也没有 <code>inputKeyFillHighlight*</code> / <code>inputBlurFill*</code> 两组输入。</li>
+      </ul>
+    </div>
+  </details>
+  <details>
+    <summary>验证过什么</summary>
+    <div class="details-body">
+      <ul>
+        <li><strong>小实验：用 QuartzCore 原语自搭的玻璃能不能画成任意圆角形状、放在缩放变换下、做形状动画</strong> —— 做法：离屏程序照上面的配方搭玻璃（<code>CABackdropLayer</code> 设 <code>scale 0.5</code>、<code>groupName</code>，<code>filters</code> 放 <code>+[CAFilter filterWithType:@"glassBackground"]</code>，<code>inputSourceSublayerName</code> 设 <code>@0</code>；子层 <code>CASDFLayer</code> 与 <code>CASDFElementLayer</code>），叠在彩色条纹上用 <code>CARenderer</code> 离屏渲染；结论：单个形状、两个形状共用一个背板、0.5 倍缩放、对形状的 <code>bounds</code> / <code>position</code> / <code>cornerRadius</code> 做 0.3 秒 <code>CABasicAnimation</code> 都正确，连续渲染的中间帧也对（每帧新建 <code>CARenderer</code> 渲单帧会出垃圾，是离屏渲染器的问题）。证据：<code>/tmp/spikes/glass/recipe.swift</code> → <code>single.png</code>、<code>two.png</code>、<code>scaled.png</code>、<code>seq15.png</code> / <code>seq21.png</code> / <code>seq30.png</code>；与项目无关，放在 <code>/tmp/spikes/glass/</code>。只在 27.2.1 上做过。</li>
+        <li><strong>macOS 26 上没有验证</strong>：26 的虚拟机没开着，没有为此去开它。26 上缺 <code>sourceSublayerDefinesBounds</code>，所以方案一律不用这个属性，背板的范围自己设（见提议方案）；第 3 步先在 26 虚拟机上跑同一个离屏实验，搭不出来就在 26 上退回 15 的模糊。</li>
+      </ul>
+    </div>
+  </details>
+  <details>
+    <summary>推测，待验证</summary>
+    <div class="details-body">
+      <ul>
+        <li>背板设 <code>windowServerAware = NO</code> 时能采到同一窗口里它下层的 Launchpad 图层（壁纸与图标），而不是空白——<code>NSGlassEffectView</code> 就是这样设的，第 3 步在测试机上看。</li>
+        <li>内置的参数表按「小形状」「中形状」「大形状」三档取值就够，动画中途尺寸跨档时折射量跳变不明显——第 3 步看录屏。</li>
+      </ul>
+    </div>
+  </details>
+</section>
+
+<section id="proposal">
+  <h2>提议方案</h2>
+  <details>
+    <summary>开关</summary>
+    <div class="details-body">
+      <ul>
+        <li><strong>一个偏好键，两个 App 共用</strong>：<code>com.apple.dock</code> 域的 <code>springboard-style</code>，值为 <code>ios</code> 时是 iOS 风格，其他或没有时是 15。和其他 <code>springboard-*</code> 键放在一起，注入版的 Dock 与独立版都已经读这个域，下次打开就生效，不需要经 payload 通道传。键名与取值定义在不依赖任何东西的 <code>LaunchpadAwakenerShared</code>，App 与界面层都从这里取。</li>
+        <li><strong>两个 App 各加一行</strong>：
+          <ul>
+            <li>注入版控制面板「Launchpad」一节加「iOS style」开关，副标题「Glass folders and search, iOS animations. Takes effect the next time Launchpad opens.」；SIP 开着、只装独立版时这一行同样显示。</li>
+            <li>独立版设置窗口加「iOS Style:」开关。</li>
+            <li>两边经同一个 <code>LaunchpadStyleSetting</code> 读写，界面每次出现时从偏好读回，终端里改的值也能看到。关掉时删掉这个键，不在 Dock 的偏好里留痕迹。</li>
+          </ul>
+        </li>
+        <li><strong>界面层的分支</strong>：<code>SpringboardPreferences.style</code> 返回 <code>SpringboardStyle</code>（<code>.launchpad15</code> 或 <code>.ios</code>），在每次 <code>show</code> 时读一次，存在这次的 <code>SpringboardInterface</code> 里；显示期间改开关不影响已经开着的界面。</li>
+      </ul>
+    </div>
+  </details>
+  <details>
+    <summary>两个宿主共用的玻璃</summary>
+    <div class="details-body">
+      <ul>
+        <li><strong>自己搭，放在 SpringboardCore</strong>：<code>SpringboardGlassLayer</code> 是一个普通的 <code>CALayer</code>，里面照 <code>NSGlassEffectView</code> 的配方建背板、<code>glassBackground</code> 滤镜、<code>CASDFLayer</code> 与一个 <code>CASDFElementLayer</code>。它就是图层树里的一层，跟着外层缩放、淡入淡出，可以插在任何两层之间。</li>
+        <li><strong>背板的范围自己定</strong>：不用 26 没有的 <code>sourceSublayerDefinesBounds</code>，背板的 frame 设成形状外扩滤镜的边距，与形状一起设、一起动画。</li>
+        <li><strong>只采样窗口里的内容</strong>：背板 <code>windowServerAware = NO</code>，折射的是它下面的 Launchpad 图层，而不是别的 App 的窗口；同一种玻璃共用一个 <code>groupName</code>。</li>
+        <li><strong>形状可以动画</strong>：在一个动画事务里改 <code>shapeFrame</code> 与 <code>cornerRadius</code>，背板与形状按事务的时长和曲线一起动；文件夹的放大动画用它（另一份提案）。</li>
+        <li><strong>参数是内置的表</strong>：regular 的浅色、深色各一组，按形状大小分三档（小于 100 pt、100–300 pt、更大）。数值在第 3 步从两台测试机上的 <code>NSGlassEffectView</code> 取（照「前期调研」里的取法），连同取的系统版本一起写进代码注释与实现说明。26 缺的两组输入在 26 上不设。明暗跟系统外观，每次 <code>show</code> 读一次。</li>
+        <li><strong>画不出就退回</strong>：某个类或滤镜在当前系统上不存在（创建失败）时，<code>SpringboardGlassLayer</code> 退回 15 的模糊（<code>QuartzCorePrivate.blurAndSaturationFilters()</code> 的背板）加同样的圆角，并留一条日志；不会让 iOS 风格整个失效。</li>
+        <li><strong>不画高光层</strong>：系统的高光层只在窗口是 key 时显示，Launchpad 的窗口不是 AppKit 的 key 窗口。</li>
+        <li><strong>整屏背景不变</strong>：两种模式下都是 15 的模糊壁纸（或 <code>springboard-background</code> 选的 Dock 玻璃）。</li>
+      </ul>
+    </div>
+  </details>
+  <details>
+    <summary>搜索胶囊</summary>
+    <div class="details-body">
+      <ul>
+        <li><strong>不在输入时</strong>：水平居中、竖直中心与 15 的搜索框相同；高 30，宽 = 放大镜 + 3 + 文字宽 + 2×11.5，圆角 15；底是 <code>SpringboardGlassLayer</code>；放大镜沿用 15 的 <code>loupeLayer</code> 贴图，文字沿用 15 的占位文字（「Search」的本地化），字号 12、Medium。SpringboardCore 不链接 AppKit，拿不到 SF Symbols，放大镜不换。</li>
+        <li><strong>输入时</strong>：点进去或直接打字，胶囊在 0.25 秒内展开到 250 宽，放大镜移到左边，文字区与清除按钮照 15 的排布；清空且失去焦点时收回。托管给输入法辅助进程的框的大小与位置按展开后的几何算，辅助进程不用改。</li>
+        <li><strong>15 模式不变</strong>：仍是贴图的 250×25。</li>
+      </ul>
+    </div>
+  </details>
+  <details>
+    <summary>打开与收起的飞入飞出</summary>
+    <div class="details-body">
+      <ul>
+        <li><strong>打开</strong>：
+          <ul>
+            <li>图标区（<code>mainPages.scrollLayer</code>，只当前页可见）的 <code>sublayerTransform</code> 设透视 m34 = −1/5082.2，消失点在图标区中心。</li>
+            <li>当前页每个图标挂两段叠加的 <code>CASpringAnimation</code>：一段是 <code>transform</code> 的平移，从 (P − C)·0.7 到 0，阻尼比 1、response 0.36；一段是 <code>zPosition</code>，从 10000 到 0，阻尼比 0.82，response 0.42 + (min(d/R, 1))³/1.4。</li>
+            <li>C 是图标区中心往上 16 pt。R 按屏幕换算：iPad 13 寸（1376 pt 长边）用 666，Mac 上取 666 × 长边 / 1376。</li>
+            <li>图标区的高斯模糊半径随散开值从 6 降到 0。</li>
+            <li>背景照 15 淡入，时长不变。</li>
+          </ul>
+        </li>
+        <li><strong>收起</strong>：反过来。平移从 0 到 (P − C)·0.7；<code>zPosition</code> 从 0 到 10000，response 0.42 − (min(d/R, 1))³/1.4，至少 0.12；模糊从 0 到 10，图标区不透明度按 s² 降。等所有弹簧到达稳定时长（<code>settlingDuration</code>，最长截到 0.6 秒）再收尾。</li>
+        <li><strong>弹簧参数的换算</strong>：response 与阻尼比换成 Core Animation 的弹簧：mass 1，stiffness (2π/response)²，damping 4π·阻尼比/response。</li>
+        <li><strong>只动当前页</strong>：别的页不可见，不加动画。</li>
+        <li><strong>开着的文件夹</strong>：打开时如果要恢复一个开着的文件夹（<code>restore</code>），文件夹照 15 淡入，主页的图标照样飞入。</li>
+        <li><strong>捏合</strong>：可见度 v 由手指逐帧给出，这时不跑弹簧：散开值直接取 v，平移、模糊、不透明度按 v 设，<code>zPosition</code> 不变（保持 0）；松手后 15 的 60 Hz 弹簧把 v 推到 0 或 1，途中照同样的规则设。</li>
+        <li><strong>减少动态效果</strong>：只淡入淡出，与 15 相同。</li>
+        <li><strong>15 模式不变</strong>：仍是整体 1.05 → 1 的缩放与淡入。</li>
+      </ul>
+    </div>
+  </details>
+  <details>
+    <summary>非目标</summary>
+    <div class="details-body">
+      <ul>
+        <li><strong>整屏背景换玻璃</strong>：愿景已排除，用户明确保留模糊壁纸。</li>
+        <li><strong>文件夹的 iOS 样子与玻璃底板</strong>：在提案《<a href="draft-ios-style-folders.md">iOS 式文件夹</a>》里。</li>
+        <li><strong>iOS 的 App 打开动画</strong>（App 从图标放大出来）：Launchpad 打开 App 后自己就收起了，15 的「图标放大淡出」保留。</li>
+        <li><strong>放大镜换成 SF Symbol</strong>：SpringboardCore 不链接 AppKit，Dock 也不链接；15 的放大镜贴图形状相同。</li>
+        <li><strong>跟着系统自动更新玻璃参数</strong>：参数是内置的表；系统升级后照实现说明重新取一次。运行时从 <code>NSGlassEffectView</code> 取参数列进后续项。</li>
+        <li><strong>显示期间切换样式立刻生效</strong>：和其他 <code>springboard-*</code> 键一样下次打开生效。</li>
+      </ul>
+    </div>
+  </details>
+</section>
+
+<section id="design">
+  <h2>详细设计</h2>
+  <details>
+    <summary>类型声明与三条补充规则</summary>
+    <div class="details-body">
+<pre><code><span class="token-comment">// LaunchpadAwakenerShared</span>
+<span class="token-keyword">public enum</span> <span class="token-type">LaunchpadStyleIdentity</span> {
+    <span class="token-keyword">public static let</span> preferencesDomain = <span class="token-string">"com.apple.dock"</span>
+    <span class="token-keyword">public static let</span> key = <span class="token-string">"springboard-style"</span>
+    <span class="token-keyword">public static let</span> iOSValue = <span class="token-string">"ios"</span>
+}
+
+<span class="token-comment">// SpringboardCore</span>
+<span class="token-keyword">package enum</span> <span class="token-type">SpringboardStyle</span>: <span class="token-type">Sendable</span>, <span class="token-type">Equatable</span> {
+    <span class="token-keyword">case</span> launchpad15
+    <span class="token-keyword">case</span> ios
+}
+
+<span class="token-keyword">extension</span> <span class="token-type">SpringboardPreferences</span> {
+    <span class="token-comment">/// `springboard-style`: `ios` for the iOS style; anything else, or nothing, is macOS 15's.</span>
+    <span class="token-keyword">package static var</span> style: <span class="token-type">SpringboardStyle</span> { <span class="token-keyword">get</span> }
+}
+
+<span class="token-comment">/// One shape of glass, drawn the way `NSGlassEffectView` draws it, inside our own layer tree.</span>
+<span class="token-keyword">package final class</span> <span class="token-type">SpringboardGlassLayer</span>: <span class="token-type">CALayer</span> {
+    <span class="token-keyword">package enum</span> <span class="token-type">Appearance</span>: <span class="token-type">Sendable</span> { <span class="token-keyword">case</span> light, dark }
+    <span class="token-keyword">package init</span>(appearance: <span class="token-type">Appearance</span>, groupName: <span class="token-type">String</span>)
+    <span class="token-comment">/// The shape, in this layer's coordinates. Set inside an animated transaction to animate it,</span>
+    <span class="token-comment">/// together with the backdrop that follows it.</span>
+    <span class="token-keyword">package var</span> shapeFrame: <span class="token-type">CGRect</span> { <span class="token-keyword">get set</span> }
+    <span class="token-keyword">package var</span> shapeCornerRadius: <span class="token-type">CGFloat</span> { <span class="token-keyword">get set</span> }
+    <span class="token-comment">/// False when this system could not build the glass, and the layer shows 15's blur instead.</span>
+    <span class="token-keyword">package private(set) var</span> isGlass: <span class="token-type">Bool</span>
+}
+
+<span class="token-keyword">package struct</span> <span class="token-type">SpringboardFlyIn</span> {
+    <span class="token-keyword">package struct</span> <span class="token-type">ItemMotion</span>: <span class="token-type">Equatable</span> {
+        <span class="token-keyword">package let</span> startTranslation: <span class="token-type">CGVector</span>     <span class="token-comment">// (P − C)·0.7</span>
+        <span class="token-keyword">package let</span> zResponse: <span class="token-type">CFTimeInterval</span>      <span class="token-comment">// 0.42 ± (min(d/R, 1))³/1.4</span>
+        <span class="token-keyword">package let</span> zDampingRatio: <span class="token-type">CGFloat</span>         <span class="token-comment">// 0.82 when opened by key or click</span>
+    }
+    <span class="token-keyword">package static let</span> spreadResponse: <span class="token-type">CFTimeInterval</span> = <span class="token-number">0.36</span>
+    <span class="token-keyword">package static let</span> perspective: <span class="token-type">CGFloat</span> = -<span class="token-number">1</span> / <span class="token-number">5082.2</span>
+    <span class="token-keyword">package static let</span> startZPosition: <span class="token-type">CGFloat</span> = <span class="token-number">10_000</span>
+    <span class="token-keyword">package init</span>(iconAreaBounds: <span class="token-type">CGRect</span>, screenSize: <span class="token-type">CGSize</span>)
+    <span class="token-keyword">package func</span> motion(forItemAt position: <span class="token-type">CGPoint</span>, isEntering: <span class="token-type">Bool</span>) -&gt; <span class="token-type">ItemMotion</span>
+    <span class="token-comment">/// mass 1, stiffness (2π/response)², damping 4π·dampingRatio/response.</span>
+    <span class="token-keyword">package static func</span> springAnimation(keyPath: <span class="token-type">String</span>, response: <span class="token-type">CFTimeInterval</span>, dampingRatio: <span class="token-type">CGFloat</span>) -&gt; <span class="token-type">CASpringAnimation</span>
+}</code></pre>
+      <ul>
+        <li><strong>R 的换算</strong>：R = 666 × max(屏宽, 屏高) / 1376。</li>
+        <li><strong>收尾时刻</strong>：所有弹簧的 <code>settlingDuration</code> 取最大值，截到 0.6 秒；界面在那之后 <code>finishHiding</code>。</li>
+        <li><strong>背板的外扩</strong>：滤镜边距取参数表里的 <code>marginWidth</code> 对应的点数；<code>shapeFrame</code> 变化时背板 frame 等于形状外扩这个边距。</li>
+      </ul>
+    </div>
+  </details>
+</section>
+
+<section id="impact">
+  <h2>影响</h2>
+  <details>
+    <summary>用户可见变化、可发现性、数据与配置兼容、平台与最低版本、发布</summary>
+    <div class="details-body">
+      <h3>用户可见变化</h3>
+      <ul>
+        <li>两个 App 的设置里多一个「iOS style」/「iOS Style:」开关，默认关。</li>
+        <li>打开后，下次打开 Launchpad：图标从外围飞入、收起时飞出；搜索框变成玻璃小胶囊，点进去或打字时展开。关掉开关一切回到 15。</li>
+      </ul>
+      <h3>可发现性</h3>
+      <p>开关在控制面板「Launchpad」一节与独立版的设置窗口里，副标题说明下次打开生效。默认关：项目的定位是复刻 15，iOS 风格是选择。</p>
+      <h3>数据与配置兼容</h3>
+      <p>只多一个 <code>com.apple.dock</code> 里的 <code>springboard-style</code> 键；关掉时删掉。布局库不变，两种模式来回切换不改用户的布局。</p>
+      <h3>平台与最低版本</h3>
+      <p>最低系统不变。玻璃在 27.2.1 上验证过；26 上第 3 步验证，搭不出就在 26 上退回 15 的模糊，其余 iOS 风格照常。</p>
+      <h3>发布</h3>
+      <p>不需要新的 entitlement；新声明的 QuartzCore 私有类在两台测试机上核对过签名才合入。</p>
+    </div>
+  </details>
+</section>
+
+<section id="steps">
+  <h2>落地步骤</h2>
+  <details>
+    <summary>6 步加 1 个检查点</summary>
+    <div class="details-body">
+      <ol>
+        <li><strong>样式开关的偏好与界面层的分支</strong> —— 改动地图 <code>LaunchpadStyleIdentity</code>、<code>SpringboardPreferences</code>、<code>SpringboardController</code> / <code>SpringboardInterface</code>（读一次）、术语表
+          <ul>
+            <li>依赖：无</li>
+            <li>行为：<code>readsLaunchpad15StyleWhenKeyIsMissing</code>；<code>readsIOSStyleWhenKeyIsIOS</code>；<code>treatsUnknownValueAsLaunchpad15</code>；<code>readsStyleOncePerShow</code></li>
+            <li>验收：<code>queued-build swift test --filter SpringboardPreferencesTests</code> → 退出码 0（只有单元测试；测试用临时的偏好域，不碰开发机的 <code>com.apple.dock</code>）</li>
+            <li>证据：</li>
+          </ul>
+        </li>
+        <li><strong>两个 App 的开关</strong> —— <code>LaunchpadStyleSetting</code>、<code>ControlPanelViewController</code>、<code>StandaloneSettings</code>
+          <ul>
+            <li>依赖：步骤 1</li>
+            <li>行为：<code>writesIOSValueWhenSwitchedOn</code>；<code>removesKeyWhenSwitchedOff</code>；<code>readsBackValueChangedInTerminal</code></li>
+            <li>验收：单元测试退出码 0；测试 MacBook 上在两个 App 里各切一次，<code>defaults read com.apple.dock springboard-style</code> 随之出现与消失；要你看：两行开关的位置与文字</li>
+            <li>证据：</li>
+          </ul>
+        </li>
+        <li><strong>两个宿主共用的玻璃</strong> —— 私有接口头文件、<code>SpringboardGlassLayer</code>、<code>SpringboardGlassLayerTests</code>、<code>SystemPrivateInterfaceTests</code>、<code>CLAUDE.md</code>
+          <ul>
+            <li>依赖：无</li>
+            <li>行为：<code>buildsBackdropWithGlassFilterAndSignedDistanceFieldShape</code>；<code>keepsBackdropAroundShapeWhenShapeMoves</code>；<code>animatesShapeAndBackdropInOneTransaction</code>；<code>picksParametersByShapeSize</code>；<code>picksLightOrDarkParameters</code>；<code>fallsBackToBlurWhenGlassCannotBeBuilt</code>；<code>rendersUnderScaleTransform</code></li>
+            <li>验收：先在 26 虚拟机与测试 MacBook 上用 <code>osascript -l JavaScript</code> 读新声明方法的类型编码，两边一致才写声明；26 虚拟机上跑「前期调研」那个离屏实验，记下能不能搭出（搭不出就在 26 上退回模糊）；离屏 <code>CARenderer</code> 渲染的单元测试退出码 0；参数表的数值与取自哪个系统写进实现说明</li>
+            <li>证据：</li>
+          </ul>
+        </li>
+        <li><strong>搜索胶囊</strong> —— <code>SpringboardMetrics</code>、<code>SpringboardSearchCapsuleLayer</code>、<code>SpringboardInterface</code>、<code>SpringboardSearchCapsuleTests</code>
+          <ul>
+            <li>依赖：步骤 1、3</li>
+            <li>行为：<code>sizesCollapsedCapsuleFromTextAndLoupe</code>；<code>expandsToSearchFieldWidthWhenFocused</code>；<code>expandsWhenTypingStartsAnywhere</code>；<code>collapsesWhenClearedAndUnfocused</code>；<code>hostsTextFieldAtExpandedGeometry</code>；<code>keepsLaunchpad15FieldInDefaultStyle</code></li>
+            <li>验收：单元测试退出码 0；测试 MacBook 上开关打开后 <code>--self-check</code>（独立版）日志写出胶囊的收起与展开 frame 与玻璃是否建成；要你看：胶囊的样子、点进去展开、输入法能用</li>
+            <li>证据：</li>
+          </ul>
+        </li>
+        <li><strong>打开时的飞入</strong> —— <code>SpringboardFlyIn</code>、<code>SpringboardInterface.animateEntrance</code>、<code>SpringboardFlyInTests</code>
+          <ul>
+            <li>依赖：步骤 1</li>
+            <li>行为：<code>spreadsItemsAboutCenterRaisedBy16Points</code>；<code>delaysOuterItemsByDistance</code>；<code>convertsResponseAndDampingToCoreAnimationSpring</code>；<code>animatesOnlyCurrentPage</code>；<code>fadesOnlyWhenReduceMotionIsOn</code>；<code>keepsLaunchpad15EntranceInDefaultStyle</code></li>
+            <li>验收：单元测试退出码 0；要你看：测试 MacBook 上录屏（<code>screencapture -v</code>）逐帧对照模拟器解锁的录屏，图标从外围收拢、外圈晚到</li>
+            <li>证据：</li>
+          </ul>
+        </li>
+        <li><strong>收起时的飞出与捏合</strong> —— <code>SpringboardFlyIn</code>、<code>SpringboardInterface.animateExit</code> / <code>setVisibility</code>、<code>SpringboardFlyInTests</code>
+          <ul>
+            <li>依赖：步骤 5</li>
+            <li>行为：<code>fliesItemsOutAndFadesBySquareOfSpread</code>；<code>clampsExitResponseAtMinimum</code>；<code>finishesHidingAfterLongestSettlingDuration</code>；<code>mapsPinchVisibilityToSpreadWithoutDepth</code>；<code>reversesCleanlyWhenReopenedWhileClosing</code></li>
+            <li>验收：单元测试退出码 0；要你看：测试 MacBook 上点空白处收起、捏合打开与收起的录屏</li>
+            <li>证据：</li>
+          </ul>
+        </li>
+      </ol>
+      <div class="callout callout-note">
+        <p class="callout-title">C1. 检查点：iOS 风格的地基在两版、两个系统上都能用 —— 依赖：步骤 2、3、4、5、6</p>
+        <ul>
+          <li>验收：要你看：测试 MacBook（27）与 26 虚拟机，注入版与独立版各打开开关、打开与收起一次 Launchpad、点一次搜索；关掉开关后一切回到 15</li>
+          <li>证据：</li>
+        </ul>
+      </div>
+    </div>
+  </details>
+</section>
+
+<section id="results">
+  <h2>实测结果</h2>
+  <p>实现后填写。</p>
+</section>
+
+<section id="follow-ups">
+  <h2>后续项</h2>
+  <ul>
+    <li><strong>运行时取玻璃参数</strong>：独立版可以离屏建一个隐藏的 <code>NSGlassEffectView</code>，按目标尺寸把滤镜的输入拷过来，参数就跟着系统走；注入版没有 AppKit，要由 App 取好经 payload 通道送进去。先用内置的表，系统升级后玻璃明显不对再做。</li>
+  </ul>
+</section>
+
+<section id="log">
+  <h2>决策日志</h2>
+  <details>
+    <summary>7 条，最近一条：开关存在 <code>com.apple.dock</code> 的 <code>springboard-style</code>，不经 payload 通道</summary>
+    <div class="details-body">
+      <div class="table-wrap">
+      <table>
+        <thead><tr><th>日期</th><th>变更</th><th>说明</th></tr></thead>
+        <tbody>
+          <tr><td class="numeric">2026-12-18</td><td>Created as Draft</td><td>用户想要 iOS SpringBoard 那样的效果，选了做成开关；后又要求除了整屏背景，其他模糊都换成玻璃</td></tr>
+          <tr><td class="numeric">2026-12-18</td><td>做成两个 App 设置里的开关，默认关</td><td>用户选择</td></tr>
+          <tr><td class="numeric">2026-12-18</td><td>可选工序：用了带验收、做小实验，没用独立方案对比</td><td>用户选择</td></tr>
+          <tr><td class="numeric">2026-12-18</td><td>飞入照 iOS 解锁那一套（<code>SBCoverSheetIconFlyInAnimator</code>），不用开机的 center zoom</td><td>用户的参考与模拟器上录到的都是这一套</td></tr>
+          <tr><td class="numeric">2026-12-18</td><td>玻璃两个宿主共用一份自搭的，不用 <code>NSGlassEffectView</code> 子视图，也不借 Dock 的控制器</td><td>子视图插不进图层树、不知道外层缩放；Dock 的控制器 26、27 接口不同，独立版也没有它</td></tr>
+          <tr><td class="numeric">2026-12-18</td><td>背板范围自己设，不用 <code>sourceSublayerDefinesBounds</code></td><td>26 的 <code>CABackdropLayer</code> 没有这个属性，一套做法两个系统通用</td></tr>
+          <tr><td class="numeric">2026-12-18</td><td>开关存在 <code>com.apple.dock</code> 的 <code>springboard-style</code>，不经 payload 通道</td><td>与其他 <code>springboard-*</code> 键一致，两个宿主都已读这个域，下次打开即生效</td></tr>
+        </tbody>
+      </table>
+      </div>
+    </div>
+  </details>
+</section>
+
+</main>
+</div>
+</body>
+</html>
