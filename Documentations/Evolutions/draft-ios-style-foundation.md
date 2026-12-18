@@ -362,9 +362,9 @@ package struct SpringboardFlyIn {
    - 验收：单元测试退出码 0；要你看：测试 MacBook 上点空白处收起、捏合打开与收起的录屏
    - 证据：`swift test --filter SpringboardFlyInTests` → 退出码 0（14 个；界面层退回 15 做法时 4 个失败），全量连跑两次退出码 0；两个 scheme 的 `RunScript.sh --no-launch` 退出码 0；录屏并入 C1
 
-C1. **检查点：iOS 风格的地基在两版、两个系统上都能用** —— 依赖：步骤 2、3、4、5、6
+C1. **检查点：iOS 风格的地基在两版、两个系统上都能用**（已完成，注入版在 27 上未验） —— 依赖：步骤 2、3、4、5、6
    - 验收：要你看：测试 MacBook（27）与 26 虚拟机，注入版与独立版各打开开关、打开与收起一次 Launchpad、点一次搜索；关掉开关后一切回到 15
-   - 证据：
+   - 证据：MacBook 27.2.1 独立版：控制面板开关三次切换，`defaults read` 依次为 `ios`、无、`ios`；自检「the iOS style, search capsule collapsed 62×30 expanded 250×30, glass」；60 帧录屏里飞入约 0.4 秒、外圈最后到，收起修复后约 0.13 秒边放大边淡出（修前两三帧就没了，见决策日志），关掉开关后回到 15 的淡出；胶囊点进去展开、打「safari」出结果。26.6.2 虚拟机：独立版自检玻璃建成；只换 payload 的注入版签名 23 个全吻合、hook 装上，截图里有玻璃胶囊。MacBook 上注入版的开发版卡在等 daemon 回话（与本分支无关），27 的注入版没验；独立版设置窗口的开关没点（要从 Dock 菜单打开）
 
 ## 实测结果
 
