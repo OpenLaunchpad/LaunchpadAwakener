@@ -30,7 +30,7 @@ rsync -a --delete /Volumes/DerivedData/Agents.noindex/<agent>/DerivedData/Launch
 ssh JH@192.168.50.13 'open -n /Applications/Launchpad.app --args --self-check'
 ```
 
-带 `--self-check` 的开发构建只在离屏建一次界面、把宿主找到的东西（Dock 的位置与厚度、壁纸来源、图标样式、布局库、窗口）写进日志，15 秒后自己退出，不上屏。不带参数打开就是显示界面，属于交互操作，用户没提就不做。界面卡住时：`touch /tmp/LaunchpadAwakener.disabled` 后它不再显示，`pkill -x Launchpad` 直接结束它；主线程卡住超过 3 秒，它自己的看门狗也会经窗口服务器把窗口撤下。
+带 `--self-check` 的开发构建只在离屏建一次界面、把宿主找到的东西（Dock 的位置与厚度、壁纸来源、图标样式、运行中带角标的 App、通知中心的角标与关掉角标的 App 数、今天的日历图标与此刻的时钟图标及各自的出图耗时、布局库、窗口）写进日志，15 秒后自己退出，不上屏。不带参数打开就是显示界面，属于交互操作，用户没提就不做。界面卡住时：`touch /tmp/LaunchpadAwakener.disabled` 后它不再显示，`pkill -x Launchpad` 直接结束它；主线程卡住超过 3 秒，它自己的看门狗也会经窗口服务器把窗口撤下。
 
 **macOS 26 上的验证**用 Ultra 上 VirtualBuddy 的 macOS 26 虚拟机：26.6.2（25G83），机器名 `VMdexuniji`，账户 `vm`，`ssh vm@<地址>` 免密（地址由 Ultra 的 `/var/db/dhcpd_leases` 按机器名查，2026-11-08 是 `192.168.64.16`），SIP 已关，App 装在 `/Applications/LaunchpadAwakener.app`（开发构建改名之前装的，换成 `LaunchpadAwakenerDebug.app` 时要重新批准 daemon），daemon 已在登录项里批准。部署照上面的命令，把地址换成虚拟机的。它和 15 的虚拟机一样没装开发工具（`otool`、`strings`、`python3` 会弹安装提示），查东西用 `md5`、`osascript -l JavaScript` 这类系统自带的命令。
 
@@ -50,7 +50,7 @@ ssh JH@192.168.50.13 'open -n /Applications/Launchpad.app --args --self-check'
 | `LaunchpadAwakenerTextInput/` | 文本输入辅助进程的 `main.swift`：嵌在 App 里的 LaunchAgent，替 Launchpad 托管搜索框与改名框，好让输入法能用；也替它弹删除 App 的确认 popover |
 | `LaunchpadAwakenerStandalone/` | 独立版 App「Launchpad」的外壳：只有 `main.swift` 与图标 |
 | `LaunchpadAwakenerPackage/Sources/LaunchpadAwakenerShared` | 服务名、版本、路径，以及 payload 与文本输入辅助进程之间的 `Codable` 消息。**不依赖任何东西** |
-| `LaunchpadAwakenerPackage/Sources/LaunchpadAwakenerPrivateInterfaces` | 只有头文件：IconServices、IconFoundation、SkyLight、QuartzCore 导出的私有类的声明，供直接调用。不引入 AppKit |
+| `LaunchpadAwakenerPackage/Sources/LaunchpadAwakenerPrivateInterfaces` | 只有头文件：IconServices、IconFoundation、CoreUI、SkyLight、QuartzCore 导出的私有类，以及 LaunchServices 与 libSystem（特性开关）导出的私有 C 函数的声明，供直接调用。不引入 AppKit |
 | `LaunchpadAwakenerPackage/Sources/LaunchpadAwakenerAppKitPrivateInterfaces` | 只有头文件：AppKit 私有方法的声明，只给文本输入辅助进程用 |
 | `LaunchpadAwakenerPackage/Sources/LaunchpadAwakenerAppCore` | daemon 生命周期与自愈、进程监视、注入编排、payload 通道的 App 一侧、控制面板要显示的状态与文案、整理 Launchpad 窗口的逻辑与视图模型 |
 | `LaunchpadAwakenerPackage/Sources/LaunchpadAwakenerAppUI` | 注入版 App 的 AppKit 界面：delegate、控制面板、菜单栏、整理窗口。App target 只链接这一个产物 |
@@ -72,7 +72,7 @@ hook 与 Dock 自己的类（Dock 不导出任何类）用 FrameworkToolbox 的 
 | 目录 | 放什么 |
 |---|---|
 | `SpringboardCore/Hosting/` | 宿主接口，以及选定宿主的 `SpringboardHostSystem` |
-| `SpringboardCore/System/` | 系统框架的私有接口（Core Animation 滤镜、IconServices、SkyLight），两个宿主都能用 |
+| `SpringboardCore/System/` | 系统框架的私有接口（Core Animation 滤镜、IconServices 与 CoreUI 拼的实时图标、SkyLight、LaunchServices 里运行中 App 的角标），两个宿主都能用 |
 | `SpringboardCore/Data/` | 布局库、旧库导入、App 的发现 |
 | `SpringboardCore/Interface/` | 界面层，按 15.5 的 `ECSB*` / `ECPager*` 划分 |
 | `PayloadCore/Host/` | 调用 Dock 内部方法的地方，也是 Dock 这一侧的宿主：全局扫描、签名校验、`WALayerKitWindow`、`EC*` 图层类 |
@@ -82,7 +82,7 @@ hook 与 Dock 自己的类（Dock 不导出任何类）用 FrameworkToolbox 的 
 
 私有方法的写法：
 
-- **系统框架导出的类**（IconServices、IconFoundation、SkyLight、QuartzCore、AppKit）在两个 `PrivateInterfaces` 模块的头文件里声明，直接调用，**运行时不再核对**。所以新加的声明必须先在 26 与 27 上确认方法存在、签名一致（两台测试机上用 `osascript -l JavaScript` 调 `class_getInstanceMethod` 与 `method_getTypeEncoding`，它们没装开发工具也能跑），再在 `SystemPrivateInterfaceTests` 或 `StandaloneIconStyleTests` 里实际调用一次。私有框架经 `Package.swift` 的 `linkingPrivateFrameworks` 链接；类簇照样声明在对外的那个类上（`ISIcon` 的 `+alloc` 给的是 `ISIconFactory`）。
+- **系统框架导出的类与 C 函数**（IconServices、IconFoundation、CoreUI、SkyLight、QuartzCore、AppKit 的类，LaunchServices 与 libSystem 的 C 函数）在两个 `PrivateInterfaces` 模块的头文件里声明，直接调用，**运行时不再核对**。所以新加的声明必须先在 26 与 27 上确认方法存在、签名一致（两台测试机上用 `osascript -l JavaScript` 调 `class_getInstanceMethod` 与 `method_getTypeEncoding`，它们没装开发工具也能跑；C 函数核对两个系统的导出与反汇编），再在 `SystemPrivateInterfaceTests` 或 `StandaloneIconStyleTests` 里实际调用一次。私有框架经 `Package.swift` 的 `linkingPrivateFrameworks` 链接；类簇照样声明在对外的那个类上（`ISIcon` 的 `+alloc` 给的是 `ISIconFactory`）。
 - **自搭玻璃的参数是读来的表**：`SpringboardGlassParameters` 的数值是 2026-12 从 26.6.2 与 27.2.1 的 `NSGlassEffectView` 身上读的，系统不会替它更新。升级系统后玻璃看着不对，或新出了大版本，照实现说明「自搭玻璃：参数从哪来」重新读一次再改表。玻璃的几个 QuartzCore 类在头文件里弱链接，碰之前先 `NSClassFromString` 确认。
 - **Dock 里类名固定的类**写成 `@RuntimeClassProxy("类名")` 协议：选择子与编码由 Swift 声明推出，第一次调用前整批核对。实例方法与属性照常写；构造写成 `init?(…)`（第一个标签决定选择子，`init(frame:)` 即 `initWithFrame:`）；类方法写成 `static func`；block 参数写成 `@escaping @convention(block) (…) -> …`。Dock 的要把协议的 `methodRequirements` 加进 `DockHostInterface.requiredMethods`（或玻璃、Dock 显隐各自的清单），编码记进 `DockSignatureTests`（类方法的键前加 `+`）。可选功能的方法单独成协议，一个不符整个协议就停用。
 - **经别的对象拿到、类名随系统版本变的对象**（`DockBar.environment` 交出的那些，环境对象在 26 上叫 `Environment`、27 上叫 `_TtC8DockCore11Environment`）写成 `@RuntimeObjectProxy` 协议：写法相同，按对象自己的类核对，每个类核对一次。它没有类可调，不能写 `init?` 与 `static`。编码同样记进 `DockSignatureTests`。
@@ -174,7 +174,7 @@ daemon 必须带 arm64e 切片才能注入 Dock 这类 arm64e 系统进程 —�
 
 安装是原子的：任何一个描述符校验失败，整批都不装，payload 保持加载但什么也不做，并留一条日志。**不要为了让 hook 装上而放宽校验** —— 装了一半的宿主进程混合运行着 hook 过和没 hook 过的行为，那是谁都没设计过的状态。
 
-Launchpad 离了也能用的功能，hook 各自成一批：主批装好之后逐批原子安装，对不上只失去那一项、留一条日志，「没有它」是事先想好的状态。现在有两批——`optionalDescriptors()`（显示期间把 Dock 留在原屏）与 `dockAppsIconDescriptors()`（Apps 格子显示 Launchpad 的图标）。**再加这类功能就再开一批，不要并进已有的批**：并进去就等于让两项功能同生共死。打开 Launchpad 与接管事件的 hook 只能放主批。
+Launchpad 离了也能用的功能，hook 各自成一批：主批装好之后逐批原子安装，对不上只失去那一项、留一条日志，「没有它」是事先想好的状态。现在有三批——`optionalDescriptors()`（显示期间把 Dock 留在原屏）、`dockAppsIconDescriptors()`（Apps 格子显示 Launchpad 的图标）与 `badgeDescriptors()`（抄下 Dock 收到的通知中心角标）。**再加这类功能就再开一批，不要并进已有的批**：并进去就等于让两项功能同生共死。打开 Launchpad 与接管事件的 hook 只能放主批。
 
 ## 两条注入路径
 

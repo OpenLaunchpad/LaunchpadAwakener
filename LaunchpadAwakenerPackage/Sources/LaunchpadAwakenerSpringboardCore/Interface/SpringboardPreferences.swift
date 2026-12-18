@@ -100,6 +100,25 @@ package enum SpringboardPreferences {
         preferences.string(forKey: LaunchpadStyleIdentity.key) == LaunchpadStyleIdentity.iOSValue ? .ios : .launchpad15
     }
 
+    /// Where Clock's Dock tile plug-in reads its preferences: it calls `+[NSUserDefaults standardUserDefaults]`,
+    /// and macOS 26 and 27 load Apple's plug-ins into the Dock's `com.apple.dock.extra` service, whose standard
+    /// defaults are that domain (and the global one). macOS 15 loaded them into the Dock, `com.apple.dock`.
+    static let clockPreferencesDomain = "com.apple.dock.extra"
+
+    /// The Clock plug-in's preferences, for ``showsClockSecondHand(style:in:)``.
+    package static var clockPreferences: UserDefaults? {
+        UserDefaults(suiteName: clockPreferencesDomain)
+    }
+
+    /// `com.apple.clock.docktile.showSecondHand`, which Clock's plug-in reads before each redraw: whether its icon
+    /// shows a second hand, redrawn each second. Off unless set, as in the plug-in. Only macOS 15's style reads
+    /// it; the iOS style never draws a second hand into the icon, redrawing it each second costs too much for a
+    /// hand that is to sweep.
+    /// `defaults write com.apple.dock.extra com.apple.clock.docktile.showSecondHand -bool YES` turns it on.
+    static func showsClockSecondHand(style: SpringboardStyle, in preferences: UserDefaults) -> Bool {
+        style == .launchpad15 && preferences.bool(forKey: "com.apple.clock.docktile.showSecondHand")
+    }
+
     /// `springboard-edit-group-title`: whether clicking an open folder's title renames it. On unless set.
     package static var allowsRenamingFolders: Bool {
         SpringboardHostSystem.preferences.object(forKey: "springboard-edit-group-title") as? Bool ?? true

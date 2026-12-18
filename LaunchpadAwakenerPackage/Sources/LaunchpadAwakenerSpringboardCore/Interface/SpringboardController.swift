@@ -124,6 +124,8 @@ package final class SpringboardController {
         newInterface.setVisibility(0)
         window = newWindow
         interface = newInterface
+        newInterface.startBadges(from: SpringboardHostSystem.host.badgeSource)
+        newInterface.startLiveIcons()
         // A gesture on the Dock from an earlier showing ended while nothing was watching.
         dockGestures.reset()
         newInterface.folderOpennessDidChange = { [weak self] in
@@ -236,9 +238,9 @@ package final class SpringboardController {
         let scale = SpringboardDisplay.backingScaleFactor(of: displayIdentifier)
         let iconProvider = SpringboardIconProvider.shared
         iconProvider.refreshIconStyle()
-        let bundleURLs = layout.applications.compactMap(\.bundleURL)
-        iconProvider.prefetchIcons(forApplicationsAt: bundleURLs, pointSide: metrics.iconSide, scale: scale)
-        #log(.info, "Prefetching \(bundleURLs.count, privacy: .public) icon(s) at \(Int(metrics.iconSide), privacy: .public) points, scale \(scale, privacy: .public), for display \(displayIdentifier, privacy: .public)")
+        let applications = layout.applications.filter { $0.bundleURL != nil }
+        iconProvider.prefetchIcons(for: applications, pointSide: metrics.iconSide, scale: scale)
+        #log(.info, "Prefetching \(applications.count, privacy: .public) icon(s) at \(Int(metrics.iconSide), privacy: .public) points, scale \(scale, privacy: .public), for display \(displayIdentifier, privacy: .public)")
     }
 
     private static func metrics(onDisplay displayIdentifier: CGDirectDisplayID) -> SpringboardMetrics {

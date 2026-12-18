@@ -2,6 +2,7 @@ import CoreGraphics
 import Foundation
 import ObjCRuntimeToolbox
 import OSToolbox
+import LaunchpadAwakenerPrivateInterfaces
 import LaunchpadAwakenerSpringboardCore
 
 /// What the payload reads from the Dock's `DockBar`. Every one of these is among the methods checked
@@ -109,6 +110,12 @@ enum DockEnvironment {
         let iconDescriptor: NSObject
         /// `IconStyle`: 0 and 1 default, 2 and 3 clear, 4 and 5 tinted (light and dark each).
         let style: UInt8
+
+        /// The style as the springboard takes it, with the descriptor's tint: the iOS style's badges and the
+        /// Clock's second hand are coloured from it in the tinted styles, as the standalone app's are.
+        var springboardIconStyle: SpringboardIconStyle {
+            SpringboardIconStyle(iconDescriptor: iconDescriptor, style: style, tintColor: (iconDescriptor as? ISImageDescriptor)?.tintColor?.cgColor)
+        }
     }
 
     /// `DockBar.environment.iconAppearanceMonitor.appearance`; nil when any step is missing.

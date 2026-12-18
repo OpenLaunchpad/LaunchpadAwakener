@@ -30,6 +30,12 @@ Dock 里打开 Apps 的那一格。Dock 没有「Apps 格子」这个概念—�
 
 - **主要出现在**：`LaunchpadAwakenerPayloadCore/Host/DockAppsTile.swift`、[实现说明](Internal/DockAppsIcon.md)
 
+### Badge source（角标来源）
+
+App 图标右上角那个红色角标的出处。和 Dock 一样分三种，按这个顺序取第一个非空的：App 自己设的（`NSDockTile.badgeLabel`，经 LaunchServices 的 `StatusLabel` 读）、App 的 Dock 图标插件给的（暂未接入）、通知中心给的未读数。用户在「系统设置 › 通知」里关掉了某个 App 的角标，三种都不显示。文件夹的角标是里面各 App 纯数字角标之和，和为 0 不显示，与 15 相同。代码里的枚举是 `BadgeLabelSource`，合并规则在 `BadgeLabelStore`，两版共用；把数据送给界面的是宿主的 `SpringboardBadgeSource`，各宿主自己去拿，没有来源的宿主（如单元测试里的）不显示角标。
+
+- **主要出现在**：`LaunchpadAwakenerSpringboardCore/Data/BadgeLabels.swift`、`LaunchpadAwakenerSpringboardCore/Hosting/SpringboardHost.swift`、[提案](Evolutions/draft-badges-and-live-icons.md)
+
 ### Dock gap（间隙）
 
 拖着东西停在 Dock 上时，Dock 在自己的图标之间让出的空位：它往图标列表里插一个占位图标（`dummyTile`），每帧按指针挪动，放下时新图标顶替它。拖 App 时只在 App 区出现（访达之后、分隔条之前）。Dock 的 `dummyTileInDock` 标志会误报——指针直接落到某个图标正中时它为真，却没有让出空位——所以复刻松手前在 Dock 的锁内确认占位图标真在图标列表里，才让 Dock 收下 App。
@@ -85,6 +91,12 @@ Launchpad 的另一种样式，与默认的「15 的样子」相对：图标打�
 文件 `/tmp/LaunchpadAwakener.disabled`（路径常量 `KillSwitchIdentity.path`）。它存在时，所有「打开 Apps」的入口退回系统的 Apps，正在显示的界面在下一个事件时收起。界面失控、屏幕不能用时，经 ssh 创建它是出路；平时在注入版 App 的窗口与菜单栏里叫「Open the system's Apps instead」。在 `/tmp` 里，重启后自动消失。
 
 - **主要出现在**：`LaunchpadAwakenerSpringboardCore/Interface/SpringboardController.swift`、`LaunchpadAwakenerAppCore/KillSwitchController.swift`、项目 `CLAUDE.md`
+
+### Live icon（实时图标）
+
+图标随时间变的 App：日历显示今天的星期与日期，时钟显示当前时刻。15 的 Launchpad 靠各 App 的 Dock 图标插件画；复刻不加载插件，两版都在本进程用 IconServices 拼（`LiveIconRenderer`；日历照 CalendarUIKit 的做法自己画星期与日期，不加载 CalendarUIKit），所以跟着图标样式变。`SpringboardIconProvider` 按「显示的内容」（日历是哪一天，时钟是几点几分）缓存它们，界面显示期间由 `SpringboardLiveIcons` 在每个整分、换天、改时间、时区或语言变化时让它们重放，图标外观一变就按新样式全部重放，收起时停掉。15 样式下时钟按插件的偏好画秒针、每秒重画；iOS 风格的秒针是叠在图上的一层，连续扫动。画不出时显示 App 自己的静态图标。
+
+- **主要出现在**：`LaunchpadAwakenerSpringboardCore/System/LiveIconRenderer.swift`、`LaunchpadAwakenerSpringboardCore/System/CalendarIconText.swift`、`LaunchpadAwakenerSpringboardCore/Interface/SpringboardLiveIcons.swift`、`LaunchpadAwakenerSpringboardCore/Interface/SpringboardClockSecondHandLayer.swift`、[实现说明](Internal/LaunchpadReplica.md)「日历的实时图标」「时钟的实时图标」、[提案](Evolutions/draft-badges-and-live-icons.md)
 
 ### Payload channel（payload 通道）
 

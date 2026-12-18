@@ -1,13 +1,13 @@
 # Draft - 补上 macOS 15 的 App 角标与日历、时钟的实时图标
 
-- **状态**: Accepted
+- **状态**: In Progress
 - **作者**: JH
 - **创建日期**: 2026-12-18
 - **最后更新**: 2026-12-18
 - **所属愿景**: [iOS 风格的 Launchpad](../Visions/IOSStyleLaunchpad.md)
 - **关联提案**: [iOS 风格开关、液态玻璃、搜索胶囊与飞入动画](draft-ios-style-foundation.md)（本提案第 8 步用它的开关）、[iOS 式文件夹](draft-ios-style-folders.md)
 - **实现分支 / PR**: `feature/badges-and-live-icons`（叠在 `feature/ios-style-foundation` 上）
-- **配套文档**: 待定 —— 落地时登记实现说明的链接
+- **配套文档**: 实现说明 [Launchpad 复刻](../Internal/LaunchpadReplica.md)（角标的来源与图层、实时图标）、[独立版](../Internal/StandaloneLaunchpad.md)（通知中心数据库、替身角标）
 - **网页版**: 同目录同名的 `.html`
 
 ## 摘要
@@ -40,12 +40,12 @@ Launchpad 里的 App 图标右上角显示红色数字角标（信息、邮件�
 - **usernoted 的协议**：Dock 用裸 XPC 连 `com.apple.usernoted.dock`，`message_type` 1 是认证；usernoted 每收到一次认证，先回发「关掉角标的 App」集合（`message_type` 2，`bundle_identifiers`，全小写，Dock 侧 `_handleDisabledBadgesSet:`），再把角标 ≥ 1 的**所有** App 逐个发一遍（`message_type` 1，`bundle_identifier` 与 `badge_count`）。usernoted 只认签名标识为 `com.apple.dock` 的对端，也只给当前唯一的 Dock 连接发——payload 另开连接会顶掉 Dock 自己的。
 - **让它重发一遍**：对现有实例调 `_send_connection_authentication`（`v16@0:8`）。实例在全局 `0x100329BB0`，也可经 `DockAgent.dockNotificationCenterBadgeConnection` 拿；这个方法直接用 `_connection`（偏移 16），为 nil 时会崩，调之前要判空。重发有没有副作用没有实测，读汇编没看到 usernoted 有防重复的状态。
 - **用户的「显示角标」开关**：`-[DockNotificationCenterBadgeConnection badgesDisabledForIdentifier:]`（`B24@0:8@16`，内部先转小写）。它屏蔽该 App 的全部三种角标。
-- **画角标的图层**：`-[DOCKTileLayer setStatusLabel:]` 先 `-[ECStatusLabelLayer initWithMaxSize:128.0 scaleFactor:<屏幕倍率> rightToLeft:<全局字节 0x100329C08>]`（`@32@0:8d16f24B28`），再 `setLabelDescription:`（`v24@0:8@16`），描述是 `-[ECStatusLabelDescription initWithDefaultPositioningAndString:]`（`@24@0:8@16`），最后 `layoutForFrame:`（`v48@0:8{CGRect=…}16`）。配色读 `DockGlobals` 的图标外观、高对比、降低透明度与深色 Dock：默认 sRGB (1, .2314, .1882, α .92)；高对比或降低透明度时浅色 (1, .259, .212, 1)、深色 (.843, 0, .082, 1)；图标样式 2、3（透明）时变白，4、5（着色）时套颜色矩阵；字体 `CTFontCreateUIFontForLanguage(2, 25)`，按最大尺寸 128 计。位置公式在 `layoutForFrame:`（`0x1000a1a28`）里，还没读。
+- **画角标的图层**：`-[DOCKTileLayer setStatusLabel:]` 先 `-[ECStatusLabelLayer initWithMaxSize:128.0 scaleFactor:<屏幕倍率> rightToLeft:<全局字节 0x100329C08>]`（`@32@0:8d16f24B28`），再 `setLabelDescription:`（`v24@0:8@16`），描述是 `-[ECStatusLabelDescription initWithDefaultPositioningAndString:]`（`@24@0:8@16`），最后 `layoutForFrame:`（`v48@0:8{CGRect=…}16`）。配色读 `DockGlobals` 的图标外观、高对比、降低透明度与深色 Dock：默认 sRGB (1, .2314, .1882, α .92)；高对比或降低透明度时浅色 (1, .259, .212, 1)、深色 (.843, 0, .082, 1)；图标样式 2、3（透明）时变白，4、5（着色）时套颜色矩阵；字体 `CTFontCreateUIFontForLanguage(2, 25)`，按最大尺寸 128 计。`layoutForFrame:` 在 `0x1000101BC`（它调用的 `0x1000a1a28` 只是把归一化的框乘到图标上的辅助函数）：以图标右上角 (1, 1) 为中心，再推回 (0, 0, 1.01, 1.02) 的框里；图片宽 max(文字宽 + 20, 54)、高 54，胶囊比图片窄 4、高 50，文字超过 129.28 从中间截断。
 - **26.6.2 的差别**：锁换成 pthread mutex，结构相同；`_handleDockBadgeSet:` 之后仍调 `-[LPSpringboard setStatusLabel:forPushNotificationWithBundleID:]`（全局 `0x100488018`），运行时有没有实例没查。
 
 ### 不注入时能拿到什么
 
-- **运行中 App 的角标**：`_LSCopyApplicationInformationItem(-2, asn, CFSTR("StatusLabel"))`，值形如 `{label = "3"}`。没有特殊权限的进程读得到别的 App 的值（`lsappinfo -all list` 里有别的 App 的 `StatusLabel`）。变化通知：`_LSScheduleNotificationOnQueueWithBlock(-2, 0, queue, block)` 加 `_LSModifyNotification(id, 1, codes, 0, 0, 0, 0)`，码 0x220 InformationChanged、0x221 KeyAdded、0x222 KeyChanged、0x223 KeyRemoved；`StatusLabel` 不在三个不广播的键里。这几个函数在 SDK 的 `LaunchServices.tbd` 里都有（还有 `_LSCopyRunningApplicationArray`），能直接链接。
+- **运行中 App 的角标**：`_LSCopyApplicationInformationItem(-2, asn, CFSTR("StatusLabel"))`，值形如 `{label = "3"}`。没有特殊权限的进程读得到别的 App 的值（`lsappinfo -all list` 里有别的 App 的 `StatusLabel`）。**改它时不发通知**：小实验在 27.2.1 与 26.6.2 上订阅了 0x100–0x4FF 的全部通知码，再从另一个进程改自己的 `StatusLabel`（`_LSSetApplicationInformationItem` 与 `NSApp.dockTile.badgeLabel` 各一次），一条也没收到，`lsappinfo listen +all` 也没有；同时别的键照常广播。原因在 launchservicesd 改键的函数里（27.2.1 `0x10000b08c`）：不在「特殊键」表里的键只改值、打日志 `Item is not a special type, so just changing value in fInfo` 就返回，不发 0x220–0x223。Dock 拿这类角标走的是 AppKit 的 `CoreDockSetProcessLabel`（MIG），我们用不了。App 启动与退出的通知（0x101、0x102）照常广播。全扫一遍运行中的进程读 `StatusLabel`，本机 185 个进程首次约 22 ms、之后 5–8 ms。这几个函数在 SDK 的 `LaunchServices.tbd` 里都有（还有 `_LSCopyRunningApplicationArray`），能直接链接，签名与探针见实现说明。
 - **通知中心的数据库**：`~/Library/Group Containers/group.com.apple.usernoted/db2/db`，表 `app(app_id, identifier, badge)`，identifier 全小写，存所有 App 的数量，不管在不在 Dock、有没有运行。
 - **usernoted 的 XPC 不行**：`com.apple.usernoted.dock` 核对对端签名标识必须是 `com.apple.dock`（usernoted `0x1000f7c8c`）。
 - **插件的角标（type 1）**：App Store、系统设置的角标属于这一类，普通 App 只能自己加载插件，可行性没验证。
@@ -53,6 +53,7 @@ Launchpad 里的 App 图标右上角显示红色数字角标（信息、邮件�
 ### 日历与时钟
 
 - **日历有现成接口**：日历的插件在 `Calendar.app/Contents/Resources/Calendar.docktileplugin`，`-[CalDockImageView drawRect:]` 调 `[[ISIcon alloc] initWithDate:calendar:format:0]`。这是 CalendarUIKit 给 `ISIcon` 加的分类（`@40@0:8@16@24q32`，26.6 的 cache 里也有），返回 `CUIKIcon`，按 `ISImageDescriptor` 的外观、变体与着色出图。iOS 的 SpringBoard 用的是同一个生成器（`CUIKDefaultIconGenerator`）。
+- **日历图标的分层**（27.2.1 与 26.6 的 `-[CUIKIcon prepareImagesForImageDescriptors:]`，两版绘制代码一致）：`initWithTypeIdentifier:@"com.apple.application-icon.calendar.base" layerGroups:`，星期与日期各一个 `ISIconLayerGroup`，文字由 AppKit 画成 Generic RGB 位图；日期用 `.SFSoftNumeric-Regular`，星期用 semibold 系统字体、放不下时缩到 0.8 倍。只有 27 且 `SwiftUI/Calistoga` 开着时走 27 的样子（日期组高光位置 1、半透明 0.2），否则日期组半透明 0.3（深色与着色 0.5）。
 - **时钟要自己拼**：`ClockDockTile.docktileplugin` 的做法——从插件的 Assets.car 取 `HourHand`、`MinuteHand`（1024×1024，黑色，以图片中心为轴）与 `Secondhand`；用 `NSAffineTransform` 把整张图顺时针转好，`[[IFImage alloc] initWithCGImage:scale:2.0]` 包成 `ISIconLayerElement`（`initWithImages:`，`@24@0:8@16`；`setOpacity:` 0.95；外观 1、2 的 `setOpacity:forAppearance:` 1.0 与 `setFillColor:forAppearance:` `[IFColor white]`；`setHasEffects:YES`），每根指针一个 `ISIconLayerGroup`（`setOpacity:1`、`setHasOverlappingChildSpecularsCombined:NO`、`setHasSpecular:NO`、`setShadow:0.125`、`setShadowStyle:1`、`setLayers:`），按时、分、秒的顺序交给 `-[ISIcon initWithTypeIdentifier:@"com.apple.application-icon.clock.base"[.<数字系统>] layerGroups:]`（`@32@0:8@16@24`）。角度：时针 (h mod 12)·π/6 + m·π/360，分针 m·π/30 + s·π/1800，秒针 s·π/30。默认每分钟整点重画一次；`com.apple.clock.docktile.showSecondHand` 打开时每秒一次，这个键默认没有。插件自己有两处毛病：秒针分支取的是分针的图与角度，外观变化后要等下一分钟才重画——复刻不照抄。
 - **iOS 的时钟**（iOS 27.2 `SBHClockApplicationIconImageView`）：表盘同样是 `com.apple.application-icon.clock.base`，指针用路径画。秒针连续扫动，角度 (秒 + 小数秒)/30·π；display link 首选 10 fps。秒针颜色：浅、深外观为橙色，透明与着色浅色为白，着色深色为着色乘白 0.745。
 - **iOS 的角标**（iOS 27.2 `SBIconBadgeView`）：26×26 的圆，右缘伸出图标右缘 11 pt、上缘高出图标顶 11 pt；宽 = max(文字宽 + 12, 26)；字体 system 16 regular，单个字符用等宽数字；数字经十进制 `NSNumberFormatter`，带千分位，没有「99+」，文字最宽 65 pt，超出时中间截断。颜色：浅、深外观底 `systemRed` 字白；透明底白字黑 0.65；着色浅色底是着色亮度 −0.5 再混 90% 白，字是着色亮度 −0.5；着色深色底是着色加亮度 0.1，字黑 0.55。出现与消失是 0.01 ↔ 1 的缩放，0.34071 秒、阻尼比 0.9 的弹簧；数字变化时交叉淡化。
@@ -64,9 +65,9 @@ Launchpad 里的 App 图标右上角显示红色数字角标（信息、邮件�
 
 ### 推测，待验证
 
-- 独立版怎么知道用户关掉了某个 App 的角标：推测在 `com.apple.ncprefs` 的每个 App 的标志位里，第 4 步查清；查不到时独立版不过滤，并记进已知降级。
+- 独立版怎么知道用户关掉了某个 App 的角标（第 4 步查清）：设置在 usernoted 群组容器里的偏好文件 `~/Library/Group Containers/group.com.apple.usernoted/Library/Preferences/group.com.apple.usernoted.plist` 的 `apps` 数组，不在 `com.apple.ncprefs`（26 起不再更新，26 的虚拟机上没有这个域）。照 27.2.1 usernoted 的判断：允许通知（`flags & 0x2000000`）、授权显示角标（`auth & 0x1`，没有 `auth` 的按默认授权）、「标记应用程序图标」（`flags & 0x2`）三条都成立才显示。
 - `_send_connection_authentication` 重发一次没有副作用：第 3 步在测试机上看 usernoted 与 Dock 的日志。
-- 15 的 Launchpad 里角标的位置与抖动时显不显示：第 5 步读 15.5 的 `ECSBItemLayer` 与 27.2 的 `-[ECStatusLabelLayer layoutForFrame:]` 定下来。
+- 15 的 Launchpad 里角标的位置与显隐（第 5 步查清）：`-[ECSBItemLayer setStatus:]`（15.5 `0x100021638`）把 `ECStatusLabelLayer` 加到 `jitterLayer` 最上面，`layout` 按图片的框调 `layoutForFrame:`；抖动、拖动时不藏；文件夹开合时第一页的角标不带动画地藏起，打开完成后 0.1 秒里与页码点一起淡回（`-[ECSBGroupLayer _showItemElements:]` `0x10004D07C`）；文件夹的和用 `-[NSNumber description]`，不带分隔符。
 
 ## 提议方案
 
@@ -74,7 +75,7 @@ Launchpad 里的 App 图标右上角显示红色数字角标（信息、邮件�
 
 - **合并规则照 Dock**：每个 App 最多三份角标（运行中 App 自己设的、插件的、通知中心的），按这个顺序取第一个非空的；用户关掉了该 App 的角标就一份都不显示。文件夹的角标是里面各 App 的纯数字角标之和，没有数字的不算，和为 0 不显示，与 15 的 `-[LPGroup _recalculateStatusLabel]` 相同。这套规则放在 SpringboardCore 的数据层，两个宿主共用。
 - **宿主只负责送数据**：`SpringboardHost` 加一个可选的角标来源，开始后把「某个来源下，某个 App 的角标变成了什么」与「哪些 App 关掉了角标」送给界面；界面收起时停掉。
-- **运行中 App 的角标两版共用**：读 LaunchServices 的 `StatusLabel`，并订阅它的变化通知。注入版也走这条，不去读 Dock 格子上的 type 0：两条路的结果相同，共用一份代码。
+- **运行中 App 的角标两版共用**：读 LaunchServices 的 `StatusLabel`；改它时不发通知，所以界面显示期间每秒重读一次（打开时先读一次），只报出变了的。注入版也走这条，不去读 Dock 格子上的 type 0：两条路的结果相同，共用一份代码。
 - **通知中心的角标分宿主**：
   - 注入版 hook `DockNotificationCenterBadgeConnection` 的 `_handleDockBadgeSet:` 与 `_handleDisabledBadgesSet:`，先交给 Dock 原来的实现，再把 bundle ID 与数量、关掉的集合抄进自己的表；payload 加载后对现有实例调一次 `_send_connection_authentication`，让 usernoted 把全部角标重发一遍。这两个 hook 自成一批（`badgeDescriptors()`），对不上只失去角标。消息在 XPC 队列上来，抄完转回主线程。
   - 独立版只读打开通知中心的数据库，界面显示时读一次，并监视 `db-wal` 的变化重读。
@@ -88,8 +89,8 @@ Launchpad 里的 App 图标右上角显示红色数字角标（信息、邮件�
 
 ### 实时图标
 
-- **只做日历与时钟**：两版都用 IconServices 在本进程里画，和其他图标用同一个描述符，所以样式一致。`SpringboardIconProvider` 遇到这两个 bundle ID 时不走普通缓存，改由实时图标的渲染器按「日期」或「时、分」出图，缓存键里带上它。
-- **刷新**：
+- **只做日历与时钟**：两版都用 IconServices 在本进程里画，和其他图标用同一个描述符，所以样式一致。日历照 CalendarUIKit 的 `CUIKIcon` 在 26、27 上的分层自己拼（星期与日期各一个 `ISIconLayerGroup`，叠在 `com.apple.application-icon.calendar.base` 上），任何时候都不加载 CalendarUIKit；保真由与 `CUIKIcon` 逐像素对照的测试守着。`SpringboardIconProvider` 遇到这两个 bundle ID 时不走普通缓存，改由实时图标的渲染器按「日期」或「时、分」出图，缓存键里带上它。
+- **刷新**（时钟出图实测约 31–35 ms，比小实验量的 205 ms 低：小实验是用 NSImage 在 1024 像素上转指针）：
   - 日历在跨午夜、系统时间或时区变化、语言变化时重画。
   - 时钟在每个整分重画表盘与时、分针（一次约 0.2 秒，在渲染队列上做）；系统时间、时区、语言、图标外观变化时也重画，不照插件那样等下一分钟。
   - 定时器只在界面显示时跑，`tearDown()` 里停掉。
@@ -109,9 +110,9 @@ Launchpad 里的 App 图标右上角显示红色数字角标（信息、邮件�
 |---|---|---|---|---|
 | `Sources/LaunchpadAwakenerSpringboardCore/Data/BadgeLabels.swift` · `BadgeLabelSource`、`BadgeLabelStore` | 新增 | 三种来源的枚举；按 bundle ID（小写）存每个来源的角标与关掉的集合，给出单个 App 的角标与文件夹的和 | 合并规则两版共用，可单元测试 | 1 |
 | `Sources/LaunchpadAwakenerSpringboardCore/Hosting/SpringboardHost.swift` · `SpringboardHost`、`SpringboardBadgeSource` | 修改 / 新增 | 宿主加 `badgeSource`；协议定义开始、停止与回送更新；`DetachedSpringboardHost` 给 nil | 来源归宿主，界面不认识 Dock | 1 |
-| `Sources/LaunchpadAwakenerSpringboardCore/System/RunningApplicationStatusLabels.swift` · `RunningApplicationStatusLabels` | 新增 | 读运行中 App 的 `StatusLabel` 并订阅变化 | 两版共用的 type 0 来源 | 2 |
-| `Sources/LaunchpadAwakenerPrivateInterfaces/include/LaunchpadAwakenerPrivateInterfaces.h` | 修改 | 声明 `_LSCopyRunningApplicationArray`、`_LSCopyApplicationInformationItem`、`_LSScheduleNotificationOnQueueWithBlock`、`_LSModifyNotification`；`ISIcon` 的 `initWithDate:calendar:format:`、`initWithTypeIdentifier:layerGroups:`；`ISIconLayerElement`、`ISIconLayerGroup`、`IFImage`、`+[IFColor white]` | 系统框架导出的私有接口一律在这里声明 | 2、6、7 |
-| `Package.swift` | 修改 | SpringboardCore 链接 CalendarUIKit（`linkingPrivateFrameworks`） | 日历的分类在 CalendarUIKit 里 | 6 |
+| `Sources/LaunchpadAwakenerSpringboardCore/System/RunningApplicationStatusLabels.swift` · `RunningApplicationStatusLabels` | 新增 | 读运行中 App 的 `StatusLabel`，显示期间每秒重读 | 两版共用的 type 0 来源 | 2 |
+| `Sources/LaunchpadAwakenerPrivateInterfaces/include/LaunchpadAwakenerPrivateInterfaces.h` | 修改 | 声明 LaunchServices 的 `_LSCopyRunningApplicationArray`、`_LSCopyApplicationInformationItem`（测试另用 `_LSSetApplicationInformationItem`、`_LSGetCurrentApplicationASN`）；IconServices / IconFoundation 的 `initWithTypeIdentifier:layerGroups:`、`ISIconLayerElement`、`ISIconLayerGroup`（含按外观的 translucency / shadow / shadowStyle 与 `setSpecularPlacement:`）、`IFImage`、`IFColor`（`white`、`initWithSystemColor:`、`cgColor`）、`IFIconSpecification`、`IFImageSpecification`；CoreUI 的 `CUICatalog`、`CUINamedImage`；SkyLight 的图标外观通知；libSystem 的 `_os_feature_enabled_impl` | 系统框架导出的私有接口一律在这里声明 | 2、5、6、7 |
+| `Sources/LaunchpadAwakenerSpringboardCore/System/CalendarIconText.swift` · `CalendarIconText` | 新增 | 照 CalendarUIKit 的规则排星期与日期的文字（字体、基线、缩字、语言），用 Core Text 画成位图 | 不加载 CalendarUIKit：它会把 AppKit、EventKit 等三十来个框架带进 Dock | 6 |
 | `Sources/LaunchpadAwakenerPayloadCore/Host/DockNotificationBadges.swift` · `DockNotificationBadges`、`DockNotificationCenterBadgeConnection` proxy | 新增 | 拿 Dock 的通知中心连接实例，判空后请它重发；查某个 App 关没关角标；把 hook 抄来的数据转成 `BadgeLabelStore` 的更新 | 注入版的 type 2 来源 | 3 |
 | `Sources/LaunchpadAwakenerPayloadCore/Integration/PayloadHooks.swift` · `DockNotificationBadgeHooks`、`PayloadHooks.badgeDescriptors()` | 新增 | hook `_handleDockBadgeSet:` 与 `_handleDisabledBadgesSet:`，自成一批 | 对不上只失去角标 | 3 |
 | `Sources/LaunchpadAwakenerPayloadCore/PayloadEntry.swift` | 修改 | 在 Dock 栏图标那批之后装角标这一批 | 逐批原子安装 | 3 |
@@ -129,7 +130,7 @@ Launchpad 里的 App 图标右上角显示红色数字角标（信息、邮件�
 | `Sources/LaunchpadAwakenerSpringboardCore/Interface/SpringboardBadgeLayer.swift` · `SpringboardBadgeLayer` | 新增 | iOS 风格的角标：尺寸、配色、弹簧缩放与交叉淡化 | iOS 风格的外观 | 8 |
 | `Sources/LaunchpadAwakenerSpringboardCore/Interface/SpringboardClockSecondHandLayer.swift` · `SpringboardClockSecondHandLayer` | 新增 | iOS 风格下叠在时钟上的秒针，60 秒一圈的重复旋转，颜色随样式 | 不每秒重画整张图 | 8 |
 | `Tests/LaunchpadAwakenerSpringboardCoreTests/BadgeLabelStoreTests.swift` | 新增 | 合并顺序、关掉角标、文件夹求和、大小写 | 第 1 步的行为 | 1 |
-| `Tests/LaunchpadAwakenerSpringboardCoreTests/RunningApplicationStatusLabelsTests.swift` | 新增 | 测试进程给自己设 `StatusLabel` 后能读回、能收到变化 | 第 2 步的行为 | 2 |
+| `Tests/LaunchpadAwakenerSpringboardCoreTests/RunningApplicationStatusLabelsTests.swift` | 新增 | 测试进程给自己设 `StatusLabel` 后能读回，下一次重读报出变化 | 第 2 步的行为 | 2 |
 | `Tests/LaunchpadAwakenerPayloadCoreTests/DockSignatureTests.swift` | 修改 | 记下新调用与 hook 的编码 | 项目约定 | 3、5 |
 | `Tests/LaunchpadAwakenerStandaloneCoreTests/NotificationCenterBadgeDatabaseTests.swift` | 新增 | 用临时目录里按同样表结构建的库，测读取与 `db-wal` 变化 | 第 4 步的行为 | 4 |
 | `Tests/LaunchpadAwakenerSpringboardCoreTests/StatusLabelLayerTests.swift` | 新增 | 等价图层的宽度、位置，离屏 `CARenderer` 比对像素 | 第 5 步的行为 | 5 |
@@ -151,8 +152,9 @@ LaunchpadAwakenerSpringboardCore
 +   SpringboardBadgeSource       start(update:), stop()
 ~   SpringboardLayerFactory      + makeStatusLabelLayer, setStatusLabel
   System/
-+   RunningApplicationStatusLabels.swift   LaunchServices StatusLabel + change notifications
-+   LiveIconRenderer.swift                 Calendar (ISIcon initWithDate:) / Clock (ISIconLayerGroup hands)
++   RunningApplicationStatusLabels.swift   LaunchServices StatusLabel, reread every second while shown
++   LiveIconRenderer.swift                 Calendar (ISIconLayerGroup text) / Clock (ISIconLayerGroup hands)
++   CalendarIconText.swift                 weekday / day text laid out as CalendarUIKit does (Core Text)
   Interface/
 ~   SpringboardItemLayer         + statusLabelLayer (in jitterLayer, outside imageGroupLayer)
 ~   SpringboardIconProvider      Calendar / Clock → LiveIconRenderer
@@ -163,7 +165,7 @@ LaunchpadAwakenerSpringboardCore
 
 LaunchpadAwakenerPayloadCore
   Host/
-+   DockNotificationBadges.swift      proxy: _send_connection_authentication, badgesDisabledForIdentifier:
++   DockNotificationBadges.swift      proxy: _send_connection_authentication
 ~   DockLayerFactory.swift            + ECStatusLabelLayer, ECStatusLabelDescription proxies
 ~   DockSpringboardHost.swift         + DockBadgeSource
   Integration/PayloadHooks.swift
@@ -275,7 +277,7 @@ package enum LiveIconRenderer {
 ```
 
 - **角度**：时针 (h mod 12)·π/6 + m·π/360，分针 m·π/30（整分重画时秒取 0）；iOS 秒针图层的初始角度是 (秒 + 小数秒)/30·π，动画从这个角度起转一整圈、`repeatCount = .infinity`、线性。
-- **数字格式**：角标原样显示来源给的字符串；文件夹的和用十进制 `NumberFormatter`（带千分位），与 iOS 一致。
+- **数字格式**：App 自己设的角标原样显示；通知中心的数量照 Dock 的 `_handleDockBadgeSet:` 用十进制 `NumberFormatter`（带千分位）；15 样式下文件夹的和照 15 不带分隔符，iOS 样式下带千分位，与 iOS 一致。
 - **iOS 角标宽度**：`max(textWidth + 12, 26)`，文字超过 65 pt 时中间截断。
 
 ## 影响
@@ -303,58 +305,67 @@ package enum LiveIconRenderer {
 
 ## 落地步骤
 
-1. **角标的数据模型与合并规则** —— 改动地图 `BadgeLabels.swift`、`SpringboardHost`（协议与 `DetachedSpringboardHost`）、`BadgeLabelStoreTests`、术语表
+1. **角标的数据模型与合并规则**（已完成） —— 改动地图 `BadgeLabels.swift`、`SpringboardHost`（协议与 `DetachedSpringboardHost`）、`BadgeLabelStoreTests`、术语表
    - 依赖：无
    - 行为：`appliesSourcesInDockOrder`；`hidesEveryLabelOfDisabledApplication`；`matchesBundleIdentifiersCaseInsensitively`；`sumsNumericLabelsForFolder`；`ignoresNonNumericLabelsInFolderSum`；`returnsNoFolderLabelForZero`；`replaceAllDropsLabelsMissingFromTheNewSet`
    - 验收：`queued-build swift test --filter BadgeLabelStoreTests --scratch-path …` → 退出码 0（只有单元测试）
-   - 证据：
-2. **运行中 App 的角标（两版共用）** —— `RunningApplicationStatusLabels.swift`、私有接口头文件的 LaunchServices 部分、`RunningApplicationStatusLabelsTests`
+   - 证据：`swift test --filter BadgeLabelStoreTests` → 退出码 0（7 个；先跑时编译失败），全量退出码 0
+2. **运行中 App 的角标（两版共用）**（已完成） —— `RunningApplicationStatusLabels.swift`、私有接口头文件的 LaunchServices 部分、`RunningApplicationStatusLabelsTests`
    - 依赖：步骤 1
-   - 行为：`readsStatusLabelOfRunningApplications`；`reportsChangeWhenStatusLabelChanges`；`treatsEmptyLabelAsNoBadge`；`stopsNotificationsOnStop`
-   - 验收：测试进程给自己设 `StatusLabel`，经来源读回并收到变化 → 测试退出码 0；测试 MacBook 上独立版 `--self-check` 的日志列出运行中带角标的 App
-   - 证据：
-3. **注入版：通知中心的角标** —— `DockNotificationBadges.swift`、`DockNotificationBadgeHooks`、`PayloadEntry.swift`、`DockBadgeSource`、`DockSignatureTests`
+   - 行为：`readsStatusLabelOfRunningApplications`；`reportsChangeWithinOneReadInterval`；`treatsEmptyLabelAsNoBadge`；`stopsRereadingOnStop`
+   - 验收：测试进程给自己设 `StatusLabel`，经来源读回，改值后一个重读周期内报出变化 → 测试退出码 0；测试 MacBook 上独立版 `--self-check` 的日志列出运行中带角标的 App
+   - 证据：`swift test --filter RunningApplicationStatusLabelsTests` → 退出码 0（4 个；把 `stop()` 改成空操作、把读出的角标改错时有 2 个失败），全量退出码 0；独立版构建退出码 0；测试机上的自检并入 C1
+3. **注入版：通知中心的角标**（已完成） —— `DockNotificationBadges.swift`、`DockNotificationBadgeHooks`、`PayloadEntry.swift`、`DockBadgeSource`、`DockSignatureTests`
    - 依赖：步骤 1、2
    - 行为：`recordsBadgeCountsAfterDockHandlesThem`；`asksUsernotedToResendOnLoad`；`skipsResendWhenConnectionIsNil`；`tracksDisabledBundleIdentifiers`；`losesOnlyBadgesWhenSignaturesMismatch`
    - 验收：在 26 与 27 的 Dock 二进制上核对编码（`DockSignatureTests`）；测试 MacBook 部署后重启 Dock，payload 日志出现 `com.apple.mobilesms` 250，usernoted 与 Dock 的日志里没有连接错误
-   - 证据：
-4. **独立版：通知中心数据库与关掉角标的设置** —— `StandaloneBadgeSource.swift`、`StandaloneSpringboardHost.swift`、`NotificationCenterBadgeDatabaseTests`
+   - 证据：17 个 Dock 构建（26.0–27.2）的 ObjC 元数据编码一致，`DockSignatureTests` 与 `DockNotificationBadgesTests` 退出码 0；MacBook 27.2.1 上注入后日志依次为「Installed 2 hook(s) on the Dock's Notification Center badges」「Asked Notification Center to send every badge again」「badges turned off for 79 application(s)」。具体角标数没观察到：MacBook 上有未读数的信息与电话都关着角标，usernoted 不发
+4. **独立版：通知中心数据库与关掉角标的设置**（已完成） —— `StandaloneBadgeSource.swift`、`StandaloneSpringboardHost.swift`、`NotificationCenterBadgeDatabaseTests`
    - 依赖：步骤 1、2
    - 行为：`readsBadgeCountsReadOnly`；`rereadsWhenWriteAheadLogChanges`；`appliesUserDisabledBadges`（查不到设置时此条改为记进已知降级）；`reportsNothingWhenDatabaseIsMissing`
    - 验收：测试 MacBook（27）与 26 虚拟机上 `open -n /Applications/Launchpad.app --args --self-check`，日志列出 `com.apple.mobilesms`，两台都不弹授权框（TCC 日志里没有 Launchpad 的询问）
-   - 证据：
-5. **15 样式的角标图层** —— `SpringboardLayerFactory`、`DockLayerFactory`、`ReplicaStatusLabelLayer`、`SpringboardItemLayer`、`SpringboardInterface`、`StatusLabelLayerTests`、`DockSignatureTests`
+   - 证据：`NotificationCenterBadgeDatabaseTests` 与全量 `swift test` 退出码 0；MacBook 27.2.1 独立版自检「Notification Center badges: com.apple.mobilephone 1, com.apple.mobilesms 250」「badges turned off for 78 application(s); hidden counts: com.apple.mobilephone, com.apple.mobilesms」，TCC 日志里没有询问；26.6.2 虚拟机上用同样读法的小 App 只读打开成功、没有询问（那里没有带数量的 App）
+5. **15 样式的角标图层**（已完成） —— `SpringboardLayerFactory`、`DockLayerFactory`、`ReplicaStatusLabelLayer`、`SpringboardItemLayer`、`SpringboardInterface`、`StatusLabelLayerTests`、`DockSignatureTests`
    - 依赖：步骤 1
    - 行为：`placesBadgeAsLaunchpad15Did`（位置读自 15.5 与 27.2，结论写进实现说明）；`replicaMatchesDockColorsForEachIconStyle`；`showsFolderSumOnFolderIcon`；`hidesBadgeDuringFolderThumbnailAnimation`；`keepsBadgeOutOfImageGroupBlending`
    - 验收：离屏 `CARenderer` 画出等价图层与预期像素比对 → 测试退出码 0；要你看：测试 MacBook 上 Launchpad 里信息图标的「250」与 Dock 栏里的角标同色同字
-   - 证据：
-6. **日历的实时图标** —— `LiveIconRenderer`（日历）、`SpringboardIconProvider`、`SpringboardLiveIcons`（日期变化）、`Package.swift`、私有接口头文件、`LiveIconRendererTests`
+   - 证据：离屏 `CARenderer` 读到替身胶囊 (235, 54, 44) 带白字，`StatusLabelLayerTests` 等与全量 `swift test` 退出码 0；4 个 Dock 方法的编码在 17 个构建（26.0–27.2）里一致；两个 scheme 构建退出码 0；`-[IFColor cgColor]` 在 MacBook 27.2.1 与 26.6.2 虚拟机上用 JXA 读到 `^{CGColor=}16@0:8`。上屏对照并入 C1
+6. **日历的实时图标**（已完成） —— `LiveIconRenderer`（日历）、`CalendarIconText`、`SpringboardIconProvider`、`SpringboardLiveIcons`（日期变化）、私有接口头文件、`LiveIconRendererTests`、`CalendarIconCompositionTests`
    - 依赖：无
-   - 行为：`rendersCalendarForGivenDate`；`rendersDifferentImagesForDifferentDays`；`rerendersAfterDayChangeWhileShown`；`fallsBackToStaticIconWhenRenderingFails`
+   - 行为：`rendersCalendarForGivenDate`；`rendersDifferentImagesForDifferentDays`；`rerendersAfterDayChangeWhileShown`；`fallsBackToStaticIconWhenRenderingFails`；`drawsCalendarWithoutCalendarUIKit`；`matchesCalendarUIKitInEveryStyle`；`namesWeekdayAsCalendarUIKitDoes`；`numbersDayInCalendarLanguage`；`coloursWeekdayByRegion`
    - 验收：单元测试退出码 0；测试 MacBook 上 `--self-check` 日志写出「calendar icon for 2026-12-…」
-   - 证据：
-7. **时钟的实时图标** —— `LiveIconRenderer`（时钟）、`SpringboardLiveIcons`（整分定时器与通知）、`LiveIconRendererTests`
+   - 证据：全量 `swift test` 退出码 0；拼出的日历与 `CUIKIcon` 在 6 种样式、8 种语言共 156 张图上任一通道最大差 5/255；payload 与独立版的 `otool -L`、`dyld_info -dependents` 里没有 CalendarUIKit；MacBook 独立版自检「calendar icon for 2026-12-18, 256×256 pixels in 12 ms」
+7. **时钟的实时图标**（已完成） —— `LiveIconRenderer`（时钟）、`SpringboardLiveIcons`（整分定时器与通知）、`LiveIconRendererTests`
    - 依赖：步骤 6
    - 行为：`composesHourAndMinuteHandsIntoClockFace`；`rendersDifferentImagesForDifferentMinutes`；`schedulesNextRenderOnMinuteBoundary`；`rerendersOnClockTimeZoneLocaleAndAppearanceChange`；`stopsTimersOnTearDown`；`readsShowSecondHandPreferenceInDefaultStyle`
    - 验收：单元测试退出码 0；`--self-check` 日志写出时钟出图的时刻与耗时
-   - 证据：
-8. **iOS 风格的角标与秒针** —— `SpringboardBadgeLayer`、`SpringboardClockSecondHandLayer`、`SpringboardItemLayer`、`SpringboardBadgeLayerTests`
+   - 证据：`LiveIconRendererTests` 与全量 `swift test` 退出码 0；新声明的编码在 MacBook 27.2.1 与 26.6.2 虚拟机上一致；MacBook 独立版自检「clock icon showing 17:50 … second hand off, 256×256 pixels in 32 ms」（修复资产目录释放后才画指针导致的崩溃之后，连跑两次正常）
+8. **iOS 风格的角标与秒针**（已完成） —— `SpringboardBadgeLayer`、`SpringboardClockSecondHandLayer`、`SpringboardItemLayer`、`SpringboardBadgeLayerTests`
    - 依赖：步骤 5、7，以及提案「iOS 风格开关、液态玻璃、搜索胶囊与飞入动画」的开关（第 1 步）
    - 行为：`sizesBadgeAsSpringBoard`；`colorsBadgeForEachIconStyle`；`truncatesBadgeTextBeyond65Points`；`popsBadgeInAndOutWithSpring`；`sweepsSecondHandContinuously`；`colorsSecondHandForEachIconStyle`；`switchesAppearanceWhenStyleToggles`
    - 验收：离屏渲染单元测试退出码 0；要你看：开关打开后测试 MacBook 上角标与秒针的样子
-   - 证据：
+   - 证据：`SpringboardBadgeLayerTests`（7 个，离屏渲染红底白字、白底灰字、橙色秒针）与全量 `swift test` 退出码 0；两个 scheme 构建退出码 0；上屏并入 C1
 
-C1. **检查点：两版、两个系统上角标与实时图标都对** —— 依赖：步骤 3、4、5、6、7
+C1. **检查点：两版、两个系统上角标与实时图标都对**（已完成） —— 依赖：步骤 3、4、5、6、7
    - 验收：要你看：测试 MacBook（27）与 26 虚拟机，注入版与独立版各打开一次 Launchpad，信息的角标、日历的日期、时钟的时刻都对；切换一次图标样式，日历与时钟随之变
-   - 证据：
+   - 证据：MacBook 27.2.1 注入版（临时放进一个给自己设角标「7」的探针 App）：15 样式是 Dock 那种圆角角标、压在图标角上，iOS 风格是外伸的红色圆形；文件夹缩略图里日历显示「18」，时钟 18:12，iOS 风格下橙色秒针两张截图间走了一截，15 样式没有秒针；独立版同样显示。26.6.2 虚拟机：独立版自检出日历与时钟，只换 payload 的注入版截图里日历「周五 18」、时钟带秒针。没做：切换图标样式后看日历、时钟随之变（有单元测试，没上屏）；日历改为自己拼之后重验：MacBook 注入版与独立版都画出「周五 18」，Dock 进程里只映射了 CalendarUIKit 的字符串资源、没加载它的代码；26 虚拟机注入版截图里的日历与改拼之前（调 CalendarUIKit）那张逐像素一致（最大差 0）
 
 ## 实测结果
 
-实现后填写。
+- **完整验证**（最后一次修复之后）：`swift test` 全部 9 个测试目标通过，退出码 0；`RunScript.sh --no-launch` 与 `--scheme LaunchpadAwakenerStandalone` 退出码 0，daemon 与 payload 带 `x86_64 arm64 arm64e`。
+- **测试机**：见 C1 的证据。注入版 MacBook 上要先绕过开发版登录项记录指向正式版的问题（见提案《iOS 风格开关、玻璃搜索框与 iOS 动画》决策日志）。没做：在测试机上切换图标样式看角标与秒针换色（单元测试覆盖）。
+- **出图耗时**：日历 12 ms、时钟 10 ms（MacBook 独立版自检）；26 虚拟机日历 159 ms。
+- **日历保真**：与 `CUIKIcon` 在 6 种样式、8 种语言共 156 张图上任一通道最大差 5/255（27.2 单元测试）；26 上截图逐像素一致。
+- **Dock 多占的内存**：时钟指针常驻约 0.75 MB（256 像素见方三张）；CalendarUIKit 不再加载。
 
 ## 后续项
 
 - **插件的角标与插件画的图**：App Store、系统设置的更新角标来自它们的 Dock 图标插件。注入版可以照 15 用 `DockExtraManager dockExtraForEnvironment:url:context:delegate:`（`@48@0:8@16@24@32@40`，27.2 仍在）加载，独立版要自己托管插件；这次不做，留给单独的提案。
+- **普通图标换着色色不重画**：普通图标的缓存键只带样式编号，只换着色色时不重画；本提案之前就如此。
+- **实时图标画不出时每次都留 error 日志**：时钟每分钟一条；画不出的情况罕见，先不节流。
+- **全量测试里偶发超时的一条**：`ApplicationDiscoveryTests` 的「sixteen discoveries at once all finish」在一次全量运行中 30 秒超时，前后都通过；注释说超时意味着死锁，与本提案无关，留给单独排查。
+- **iOS 秒针中心的小圆点**：SpringBoard 里它的尺寸没读出来，先不画。
+- **显示期间换图标样式要上屏看一次**：复刻在外观通知后等一轮主队列就向宿主读样式；Dock 若更晚才更新自己的样式，这次显示期间图标停在旧样式。没有证据表明会发生，要在测试机上切换样式时核对。
 
 ## 决策日志
 
@@ -368,3 +379,38 @@ C1. **检查点：两版、两个系统上角标与实时图标都对** —— �
 | 2026-12-18 | 通知中心的角标注入版走 hook 加重发，独立版读数据库 | usernoted 只认 Dock 的签名，另开连接会顶掉 Dock 的；小实验证实不授权也读得到数据库 |
 | 2026-12-18 | 用户批准，开始实现 | 三份提案一起批准，按地基、角标与实时图标、文件夹的顺序实现 |
 | 2026-12-18 | 实现方式：每步交给 subagent；验收中的界面操作、开 26 虚拟机与 iOS 模拟器获授权 | 用户选择 |
+| 2026-12-18 | 功能分支从 `feature/ios-style-foundation` 切出 | 第 8 步要用地基的开关，地基已合进本地 `main` 但还没推送 |
+| 2026-12-18 | 「纯数字」指去掉首尾空格后全是 ASCII 数字；空字符串当作没有角标；文件夹的和按当前地区带千分位 | 与 15 的 `_recalculateStatusLabel` 只合计数字角标一致 |
+| 2026-12-18 | 两个宿主先各给一个返回 nil 的 `badgeSource`，不用协议扩展给默认值 | 以后漏实现时编译器会报错 |
+| 2026-12-18 | 运行中 App 的角标改为界面显示期间每秒重读，不订阅通知 | 第 2 步的小实验证实 LaunchServices 改 `StatusLabel` 时不发通知（26、27 都一样）；全扫一遍只要 5–8 ms |
+| 2026-12-18 | 测试进程先 `NSApplication.shared` 让 LaunchServices 登记它，再给自己设角标；在 GitHub Actions 上跳过 | 不登记就拿不到自己的 ASN；runner 上登记不一定成功 |
+| 2026-12-18 | `RunningApplicationStatusLabels` 直接遵循 `SpringboardBadgeSource`；打开时整组以 `replaceAll` 报出，之后只报变化 | 第 3、4 步的宿主来源合用它 |
+| 2026-12-18 | 连接实例按类扫全局拿，判空先核对 `_connection` 的类型编码再用 `object_getIvar` 按名字读；处理消息的方法实际在主线程，不在主线程时才排到主队列 | `DockAgent` 的那个属性是 Swift ivar、没有 getter；沿用项目读 `_dockForceHiddenReasons` 的做法，不按偏移读 |
+| 2026-12-18 | 不加 `badgesDisabledForIdentifier:` 的 proxy | 关掉角标的集合已由 hook 抄全，加了是死代码 |
+| 2026-12-18 | 通知中心的数量存成不带分隔符的数字 | 文件夹求和要能算进去；显示时是否带千分位由第 5 步定 |
+| 2026-12-18 | 关掉角标的设置改读 usernoted 群组容器里的偏好文件，规则照 usernoted 的三条 | `com.apple.ncprefs` 从 26 起不再更新；只看 0x2 一位不够（电话开着这一位但不允许通知） |
+| 2026-12-18 | 独立版每次读库都只读打开、跑一条 `SELECT` 就关，不用 `immutable` / `nolock`；监视 `db-wal` 与所在目录，250 ms 内的改动并成一次重读 | WAL 下读者不挡 usernoted 写，也读不到写了一半的页 |
+| 2026-12-18 | 已知降级：独立版算出关掉角标的 App 78 个，注入版同一天从 usernoted 收到 79 个，差的 1 个没查出来；MDM 描述文件强加的设置不读 | 影响只在极个别 App 是否显示角标 |
+| 2026-12-18 | 工厂建角标图层时多传一份外观（样式、着色色、增强对比度、降低透明度、深色），只给替身用；`SpringboardIconStyle` 加 `tintColor` | 替身要照 Dock 的配色表画，Dock 的真类自己读 `DockGlobals` |
+| 2026-12-18 | Dock 的 4 个角标方法单独成一张清单，第一次用时核对，对不上只是不显示角标 | 角标是可选功能 |
+| 2026-12-18 | 最后启动角标来源的那个界面才停它 | 离屏自检启动来源 5 秒后才拆界面，期间真正打开的界面会接管来源 |
+| 2026-12-18 | 已知降级（独立版替身）：文字宽用 `CTLineGetTypographicBounds` 量、截断符用「…」、着色样式缺着色色时画默认红色 | Dock 用的是私有函数与自己的本地化字符串 |
+| 2026-12-18 | 日历的缓存键带年月日、日历种类、时区与语言；重画期间先用前一天的图顶着；画不出时用静态图标顶一整天 | 换天、换时区、换语言都自动重画，换图不闪 |
+| 2026-12-18 | `SpringboardLiveIcons` 听日期、时钟、时区、语言四种 Foundation 通知，另按墙上时钟在下一个午夜后 1 秒醒一次 | SpringboardCore 不链接 AppKit；睡眠期间也计时 |
+| 2026-12-18 | 指针图用 CoreUI 的 `CUICatalog` 直接读插件的 `Assets.car`，趁目录还在就画进自己的位图；秒针取 Aqua 外观那份（橙色） | SpringboardCore 不链接 AppKit；目录释放后再画，27.2.1 上会崩 |
+| 2026-12-18 | 秒针偏好读 `com.apple.dock.extra` 域（加全局域） | 26、27 把苹果自己的插件加载进 Dock.app 的 `com.apple.dock.extra` XPC 服务，它没另设偏好域 |
+| 2026-12-18 | 图标外观变化听 SkyLight 的 `SLSCoordinatedLocalNotificationCenter()` 上的外观配置通知，变化后所有图标重放、实时图标的缓存键加一代 | 插件听的是 AppKit 的私有通知，源头在 SkyLight |
+| 2026-12-18 | iOS 角标与秒针的尺寸按「图标圆角方块边长 ÷ 64」缩放，圆角方块取图标框的 824/1024 | SpringBoard 的数值对应 60–76 pt 的图标，Mac 的图标更大；比例一致 |
+| 2026-12-18 | 只有来源报来的单个变化带弹簧缩放与交叉淡化，打开时整组出现的角标直接显示 | 否则每次打开 Launchpad 所有角标都会弹出来 |
+| 2026-12-18 | iOS 角标的浅深按图标样式编号的奇偶取；增强对比度、降低透明度不改它的颜色 | 照 SpringBoard 的 appearanceType |
+| 2026-12-18 | 秒针放在 `imageGroupLayer` 里、`imageLayer` 之上；每次时钟重画都从当时的时刻重新起转 | 跟着图标抖、按下时一起变暗，不经过图片的合成滤镜 |
+| 2026-12-18 | CalendarUIKit 不再硬链接，第一次画日历时才加载，加载不了或不响应那个初始化方法就用静态图标 | 自审发现硬链接会把三十来个框架带进 Dock，违背「payload 要尽量小」 |
+| 2026-12-18 | 时钟指针只按 256 像素见方保留（最大图标 128 点 × 2 倍） | 原图 1024 像素三张约 12 MB 常驻 Dock；256 时与原图最大差 58、肉眼无别 |
+| 2026-12-18 | 15 样式的替身角标随图标外观就地换色；Dock 的真类自己换色 | 自审发现显示期间换图标样式后替身不变色 |
+| 2026-12-18 | 日历改为照 `CUIKIcon` 的分层自己拼，两版都不再加载 CalendarUIKit | 第 2 轮自审发现按需加载在注入版里一预渲染就发生，照样把 AppKit 等带进 Dock；拼出的图与 `CUIKIcon` 在 6 种样式、8 种语言下最大差 5/255 |
+| 2026-12-18 | 新声明（`IFColor initWithSystemColor:`、`IFIconSpecification`、`IFImageSpecification`、`ISIconLayerGroup` 的 translucency / shadow / shadowStyle 按外观、`setSpecularPlacement:`）在 MacBook 27.2.1 与 26.6.2 虚拟机上用 JXA 核对；26 没有 `setSpecularPlacement:`，代码先判断 `specularPlacement` 再调 | 项目规则要求两台测试机上核对 |
+| 2026-12-18 | 已知偏差：星期名连 0.8 倍都放不下时，AppKit 停在 0.8 之上一两步，我们停在 0.8；两边都截断 | 只出现在极窄的画布或很长的星期名 |
+| 2026-12-18 | 注入版的图标样式也带上 Dock 描述符的着色色 | 第 3 轮自审发现注入版着色样式下 iOS 角标退回红底、秒针用灰色；独立版本来就带 |
+| 2026-12-18 | 15 样式下宿主建不出角标图层时不记标签 | 第 3 轮自审发现自检会把没显示的角标计进去；文件夹合计直接从角标表算，不受影响 |
+| 2026-12-18 | 「显示期间换样式时 Dock 晚更新」登记为不修、记进后续项 | 第 3 轮自审的推测，没有证据 |
+| 2026-12-18 | 实现完成，待用户看过后收尾 | 自审三轮：第 1 轮 7 条、第 2 轮 5 条、第 3 轮 4 条，修 14 条（各带回归测试），文档 2 条，1 条登记为不修 |

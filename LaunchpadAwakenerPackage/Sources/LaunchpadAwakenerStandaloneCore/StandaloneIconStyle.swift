@@ -37,7 +37,8 @@ enum StandaloneIconStyle {
         guard let configuration = fetchConfiguration() else { return nil }
         let settings = descriptorSettings(for: configuration)
         guard let descriptor = makeDescriptor(settings: settings, configuration: configuration) else { return nil }
-        return SpringboardIconStyle(iconDescriptor: descriptor, style: settings.style)
+        // The tint colours the badges' replica in the tinted styles, as the Dock colours its own from it.
+        return SpringboardIconStyle(iconDescriptor: descriptor, style: settings.style, tintColor: (descriptor as? ISImageDescriptor)?.tintColor?.cgColor)
     }
 
     /// `IconAppearanceTheme_ToIconStyle` (27.2 `0x100169F48`) and the descriptor tables at `0x100262A88` and

@@ -1,5 +1,6 @@
 import Foundation
-import OSLog
+import os
+import OSToolbox
 import ObjCRuntimeToolbox
 import LaunchpadAwakenerPayloadInterface
 import LaunchpadAwakenerShared
@@ -15,9 +16,8 @@ public func LaunchpadAwakener_payload_initialize() {
 }
 
 /// Everything the payload does inside the host process starts here.
+@Loggable(subsystem: "com.MxIris.LaunchpadAwakener", category: "Payload")
 public enum PayloadEntry {
-    private static let logger = Logger(subsystem: "com.MxIris.LaunchpadAwakener", category: "Payload")
-
     /// Guards against running twice.
     ///
     /// Both injection paths converge on this function, and a target that gets injected twice — a
@@ -32,7 +32,7 @@ public enum PayloadEntry {
             // our constructor in the wrong process. Bailing out here keeps the payload from starting
             // its real work inside the injector, and costs nothing on the dlopen path, where the
             // host is never the daemon.
-            logger.debug("Loaded inside the injector process; skipping start")
+            #log(.debug, "Loaded inside the injector process; skipping start")
             return
         }
 
@@ -42,11 +42,11 @@ public enum PayloadEntry {
             return true
         }
         guard isFirstStart else {
-            logger.info("Payload already started in this process; ignoring duplicate injection")
+            #log(.info, "Payload already started in this process; ignoring duplicate injection")
             return
         }
 
-        logger.info(
+        #log(.info,
             "Payload attached to \(ProcessInfo.processInfo.processName, privacy: .public) (\(ProcessInfo.processInfo.processIdentifier, privacy: .public))"
         )
 
@@ -83,10 +83,10 @@ public enum PayloadEntry {
         let optionalHooks = PayloadHooks.optionalDescriptors()
         do {
             try RuntimeMethodHook.installAtomically(optionalHooks)
-            logger.notice("Installed \(optionalHooks.count, privacy: .public) optional hook(s): the Dock stays on its display while the springboard shows")
+            #log(.default, "Installed \(optionalHooks.count, privacy: .public) optional hook(s): the Dock stays on its display while the springboard shows")
             return optionalHooks.count
         } catch {
-            logger.error("Optional hooks not installed: \(String(describing: error), privacy: .public); the Dock may move to another display while the springboard shows")
+            #log(.error, "Optional hooks not installed: \(String(describing: error), privacy: .public); the Dock may move to another display while the springboard shows")
             return 0
         }
     }
@@ -103,41 +103,62 @@ public enum PayloadEntry {
         do {
             try RuntimeMethodHook.installAtomically(iconHooks)
             DockAppsIconOverride.noteHookInstalled()
-            logger.notice("Installed \(iconHooks.count, privacy: .public) hook(s) on the Dock's icon path: the Apps tile can show the Launchpad icon")
+            #log(.default, "Installed \(iconHooks.count, privacy: .public) hook(s) on the Dock's icon path: the Apps tile can show the Launchpad icon")
             return iconHooks.count
         } catch {
-            logger.error("The hook on the Dock's icon path is not installed: \(String(describing: error), privacy: .public); the Apps tile keeps the Dock's own icon")
+            #log(.error, "The hook on the Dock's icon path is not installed: \(String(describing: error), privacy: .public); the Apps tile keeps the Dock's own icon")
             return 0
         }
+    }
+
+    /// Installs the hooks that copy Notification Center's badges as the Dock receives them, as a batch of their
+    /// own; returns how many went in. Once they are in, usernoted is asked on the main actor to send every badge
+    /// again (``DockNotificationBadges/startReceiving(resendingThrough:)``). A Dock whose handlers no longer match
+    /// keeps them as they are, and the springboard shows the running applications' own badges only.
+    static func installBadgeHooks(_ badgeHooks: [RuntimeMethodHook.Descriptor]) -> Int {
+        do {
+            try RuntimeMethodHook.installAtomically(badgeHooks)
+        } catch {
+            #log(.error, "The hooks on the Dock's Notification Center badges are not installed: \(String(describing: error), privacy: .public); the springboard shows the applications' own badges only")
+            return 0
+        }
+        #log(.default, "Installed \(badgeHooks.count, privacy: .public) hook(s) on the Dock's Notification Center badges")
+        DispatchQueue.main.async {
+            MainActor.assumeIsolated {
+                DockNotificationBadges.shared.startReceiving(resendingThrough: LiveDockBadgeConnection.current)
+            }
+        }
+        return badgeHooks.count
     }
 
     private static func installHooks() -> HookInstallation {
         let hooks = PayloadHooks.descriptors()
 
         guard !hooks.isEmpty else {
-            logger.info("No hooks declared — payload is attached but inert")
+            #log(.info, "No hooks declared — payload is attached but inert")
             // `descriptors()` declares none for exactly one reason now, and has logged it.
             return .incompatibleDockMethods
         }
 
         do {
             try RuntimeMethodHook.installAtomically(hooks)
-            // `notice` is the default level. Deliberately not info: info-level lines live only in the
+            // The default level (`notice`). Deliberately not info: info-level lines live only in the
             // memory buffer and are gone from the log store within hours, and this line — with the
             // method check above it — is exactly what gets looked up after a system upgrade.
-            logger.notice("Installed \(hooks.count, privacy: .public) hook(s)")
+            #log(.default, "Installed \(hooks.count, privacy: .public) hook(s)")
             let optionalHookCount = installOptionalHooks() + installDockAppsIconHooks()
+                + installBadgeHooks(PayloadHooks.badgeDescriptors())
             let missingVisibilityMembers = LiveDockVisibility.missingMembers()
             if missingVisibilityMembers.isEmpty {
-                logger.info("The Dock's visibility controller matches: the Dock is kept on screen, and slides away for an open folder")
+                #log(.info, "The Dock's visibility controller matches: the Dock is kept on screen, and slides away for an open folder")
             } else {
-                logger.error("The Dock's visibility controller lacks \(missingVisibilityMembers.joined(separator: ", "), privacy: .public); the Dock is left as it is")
+                #log(.error, "The Dock's visibility controller lacks \(missingVisibilityMembers.joined(separator: ", "), privacy: .public); the Dock is left as it is")
             }
             let missingDropMethods = DockDropTarget.missingMethodNames
             if missingDropMethods.isEmpty {
-                logger.info("The Dock's drag events match: an application dragged onto the Dock is kept there")
+                #log(.info, "The Dock's drag events match: an application dragged onto the Dock is kept there")
             } else {
-                logger.error("The Dock lacks \(missingDropMethods.joined(separator: ", "), privacy: .public); nothing dragged onto the Dock is kept there")
+                #log(.error, "The Dock lacks \(missingDropMethods.joined(separator: ", "), privacy: .public); nothing dragged onto the Dock is kept there")
             }
             #if DEBUG
             DispatchQueue.main.asyncAfter(deadline: .now() + 5) {
@@ -152,7 +173,7 @@ public enum PayloadEntry {
             // Deliberately terminal-but-harmless: the payload stays loaded and does nothing.
             // Leaving the host untouched is always better than half-hooking it, and the log line
             // below is what tells you an operating system update moved the target out from under you.
-            logger.error("Hook installation aborted, host left untouched: \(String(describing: error), privacy: .public)")
+            #log(.error, "Hook installation aborted, host left untouched: \(String(describing: error), privacy: .public)")
             return .failed(description: String(describing: error))
         }
     }

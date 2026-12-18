@@ -11,7 +11,10 @@ import PackageDescription
 
 /// Links private frameworks whose classes `LaunchpadAwakenerPrivateInterfaces` declares. Their stubs are in
 /// the SDK's `System/Library/PrivateFrameworks`, which is not searched by default; the linker resolves the
-/// absolute path below inside the SDK. Every process that links these has the frameworks loaded already.
+/// absolute path below inside the SDK. Linking loads them, and makes them a condition of loading at all: link only
+/// what is in every process that links them already. CalendarUIKit, which draws the Calendar's icon of the day, is
+/// neither linked nor loaded: it would bring AppKit, SwiftUI, EventKit and MapKit into the Dock, so the springboard
+/// composes that icon itself (`CalendarIconText`).
 func linkingPrivateFrameworks(_ frameworkNames: [String]) -> [LinkerSetting] {
     [.unsafeFlags(["-F/System/Library/PrivateFrameworks"])] + frameworkNames.map { .linkedFramework($0) }
 }
@@ -200,7 +203,13 @@ let package = Package(
                 "LaunchpadAwakenerPrivateInterfaces",
                 .product(name: "OSToolbox", package: "FrameworkToolbox"),
             ],
-            linkerSettings: linkingPrivateFrameworks(["IconServices"])
+            // CoreServices for LaunchServices' C functions, which reach the running applications' badges;
+            // IconFoundation for the live icons' layers and the canvas the Calendar's text is drawn on, CoreUI for
+            // the Clock's hands, read out of the Clock's asset catalog; SkyLight for the notification that the icon
+            // appearance has changed. Not CalendarUIKit: it would bring some thirty frameworks into the Dock, so the
+            // Calendar's icon of the day is composed here, as CalendarUIKit composes it.
+            linkerSettings: linkingPrivateFrameworks(["IconServices", "IconFoundation", "CoreUI", "SkyLight"])
+                + [.linkedFramework("CoreServices")]
         ),
 
         // Payload side: what runs inside the host process, around the springboard — the Dock's side of

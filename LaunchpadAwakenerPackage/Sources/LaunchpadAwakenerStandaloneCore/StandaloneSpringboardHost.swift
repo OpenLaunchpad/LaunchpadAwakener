@@ -5,7 +5,8 @@ import LaunchpadAwakenerSpringboardCore
 /// the Dock's layer classes, the wallpaper read from its file, and the icon style worked out from the
 /// system's settings rather than read from the Dock.
 ///
-/// There is no Dock to keep clear of, no glass, no uninstaller and no text input helper here.
+/// There is no Dock to keep clear of, no glass, no uninstaller and no text input helper here. Badges come from
+/// LaunchServices and Notification Center's database rather than from the Dock (``StandaloneBadgeSource``).
 final class StandaloneSpringboardHost: SpringboardHost {
     static let shared = StandaloneSpringboardHost()
 
@@ -43,6 +44,11 @@ final class StandaloneSpringboardHost: SpringboardHost {
 
     var applicationUninstaller: (any SpringboardApplicationUninstaller)? {
         nil
+    }
+
+    /// One source for the life of the app, so that whatever started it is what stops it.
+    var badgeSource: (any SpringboardBadgeSource)? {
+        StandaloneBadgeSource.shared
     }
 
     func makeWindow(onDisplay displayIdentifier: CGDirectDisplayID) -> (any SpringboardWindow)? {

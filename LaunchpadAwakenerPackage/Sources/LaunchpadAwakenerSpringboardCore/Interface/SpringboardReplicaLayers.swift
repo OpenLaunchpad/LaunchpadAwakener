@@ -1,4 +1,5 @@
 import CoreGraphics
+import CoreText
 import Foundation
 import QuartzCore
 
@@ -58,6 +59,20 @@ package struct ReplicaSpringboardLayerFactory: SpringboardLayerFactory {
         let material = SpringboardReplicaMaterial.layerMaterial(control: 3, appearance: 1)
         layer.backgroundColor = material.color
         layer.compositingFilter = material.compositingFilterName
+    }
+
+    package func makeStatusLabelLayer(scaleFactor: Float, appearance: SpringboardBadgeAppearance) -> CALayer? {
+        ReplicaStatusLabelLayer(scaleFactor: scaleFactor, appearance: appearance)
+    }
+
+    package func setStatusLabel(_ label: String, of statusLabelLayer: CALayer, in iconFrame: CGRect) {
+        guard let replicaStatusLabelLayer = statusLabelLayer as? ReplicaStatusLabelLayer else { return }
+        replicaStatusLabelLayer.setLabel(label)
+        replicaStatusLabelLayer.layout(forIconFrame: iconFrame)
+    }
+
+    package func setAppearance(_ appearance: SpringboardBadgeAppearance, ofStatusLabelLayer statusLabelLayer: CALayer) {
+        (statusLabelLayer as? ReplicaStatusLabelLayer)?.appearance = appearance
     }
 }
 
@@ -365,5 +380,422 @@ final class SpringboardReplicaShadowTextLayer: SpringboardReplicaTextLayer {
             )
         }
         super.draw(in: context)
+    }
+}
+
+// MARK: - ECStatusLabelLayer
+
+/// What decides the colours the Dock draws a badge in: the icon style and its tint, and — in the default
+/// styles alone — two accessibility settings and whether the Dock is dark. The pill's colour is
+/// `-[ECStatusLabelLayer updateBadgeColor]`'s (27.2 `0x1000A1AE0`), the text's `_renderBadgeImage`'s
+/// (`0x1000103D4`).
+package struct SpringboardBadgeAppearance: Equatable {
+    /// `IconStyle`, as ``SpringboardIconStyle/style``: 0 and 1 default, 2 and 3 clear, 4 and 5 tinted.
+    package var iconStyle: UInt8
+    /// The tinted styles' tint.
+    package var tintColor: CGColor?
+    /// Accessibility's Increase Contrast.
+    package var increasesContrast: Bool
+    /// Accessibility's Reduce Transparency.
+    package var reducesTransparency: Bool
+    /// Whether the Dock is dark, as with the dark appearance.
+    package var isDark: Bool
+
+    package init(iconStyle: UInt8 = 0, tintColor: CGColor? = nil, increasesContrast: Bool = false, reducesTransparency: Bool = false, isDark: Bool = false) {
+        self.iconStyle = iconStyle
+        self.tintColor = tintColor
+        self.increasesContrast = increasesContrast
+        self.reducesTransparency = reducesTransparency
+        self.isDark = isDark
+    }
+
+    /// The default style, light, with neither accessibility setting.
+    package static var standard: SpringboardBadgeAppearance {
+        SpringboardBadgeAppearance()
+    }
+
+    /// The appearance now: `iconStyle`'s style and tint, the accessibility settings from `com.apple.universalaccess`,
+    /// and the system's appearance.
+    static func current(iconStyle: SpringboardIconStyle?) -> SpringboardBadgeAppearance {
+        let accessibilityPreferences = UserDefaults(suiteName: "com.apple.universalaccess")
+        return SpringboardBadgeAppearance(
+            iconStyle: iconStyle?.style ?? 0,
+            tintColor: iconStyle?.tintColor,
+            increasesContrast: accessibilityPreferences?.bool(forKey: "increaseContrast") ?? false,
+            reducesTransparency: accessibilityPreferences?.bool(forKey: "reduceTransparency") ?? false,
+            isDark: UserDefaults.standard.string(forKey: "AppleInterfaceStyle") == "Dark"
+        )
+    }
+
+    /// The pill: the Dock's red, opaque — and darker when dark — with increased contrast or reduced
+    /// transparency; white in the clear styles; the tint brightened by −0.5 under white at 0.9 in the tinted
+    /// light style, and by 0.1 in the tinted dark one. A tinted style without a tint, which the Dock would leave
+    /// without a pill, takes the red.
+    package var backgroundColor: CGColor {
+        switch iconStyle {
+        case 2, 3:
+            return CGColor(gray: 1, alpha: 1)
+        case 4:
+            let tintedColor = tintColor.flatMap(SpringboardColorMatrix.sourceOver(red: 1, green: 1, blue: 1, alpha: 0.9)
+                .concatenating(.brightness(-0.5))
+                .apply(to:))
+            if let tintedColor { return tintedColor }
+        case 5:
+            if let tintedColor = tintColor.flatMap(SpringboardColorMatrix.brightness(0.1).apply(to:)) { return tintedColor }
+        default:
+            break
+        }
+        guard increasesContrast || reducesTransparency else {
+            return CGColor(srgbRed: 1, green: 0.2314, blue: 0.1882, alpha: 0.92)
+        }
+        return isDark ? CGColor(srgbRed: 0.843, green: 0, blue: 0.082, alpha: 1) : CGColor(srgbRed: 1, green: 0.259, blue: 0.212, alpha: 1)
+    }
+
+    /// The text: white; grey 0.35 in the clear styles; the tint brightened by −0.5 in the tinted light style, and
+    /// darkened by plus-darker 0.55 in the tinted dark one. A tinted style without a tint takes white.
+    package var textColor: CGColor {
+        switch iconStyle {
+        case 2, 3:
+            return CGColor(gray: 0.35, alpha: 1)
+        case 4:
+            if let tintedColor = tintColor.flatMap(SpringboardColorMatrix.brightness(-0.5).apply(to:)) { return tintedColor }
+        case 5:
+            if let tintedColor = tintColor.flatMap(SpringboardColorMatrix.plusDarker(red: 0, green: 0, blue: 0, alpha: 0.55).apply(to:)) { return tintedColor }
+        default:
+            break
+        }
+        return CGColor(gray: 1, alpha: 1)
+    }
+}
+
+/// Core Animation's `CAColorMatrix`, as the Dock turns a tint into a badge's colours: four rows — red, green,
+/// blue, alpha — of four factors and an offset each. The constructors are QuartzCore's (27.2.1
+/// `CAColorMatrixMakeBrightness`, `CAColorMatrixMakePlusD`, `CAColorMatrixMakeColorSourceOver`, and
+/// `CA::concat` for `CAColorMatrixConcat`), in `Float` as there.
+struct SpringboardColorMatrix: Equatable {
+    /// Row by row, five entries each.
+    var entries: [Float]
+
+    /// Adds `amount` to red, green and blue.
+    static func brightness(_ amount: Float) -> SpringboardColorMatrix {
+        SpringboardColorMatrix(entries: [
+            1, 0, 0, 0, amount,
+            0, 1, 0, 0, amount,
+            0, 0, 1, 0, amount,
+            0, 0, 0, 1, 0,
+        ])
+    }
+
+    /// Multiplies red, green and blue by `factor`, as a colour times a grey of `factor` would.
+    static func multiplying(by factor: Float) -> SpringboardColorMatrix {
+        SpringboardColorMatrix(entries: [
+            factor, 0, 0, 0, 0,
+            0, factor, 0, 0, 0,
+            0, 0, factor, 0, 0,
+            0, 0, 0, 1, 0,
+        ])
+    }
+
+    /// Plus-darker with a colour: each channel less `alpha` × (1 − the colour's), the alpha more `alpha`.
+    static func plusDarker(red: Float, green: Float, blue: Float, alpha: Float) -> SpringboardColorMatrix {
+        SpringboardColorMatrix(entries: [
+            1, 0, 0, 0, alpha * red - alpha,
+            0, 1, 0, 0, alpha * green - alpha,
+            0, 0, 1, 0, alpha * blue - alpha,
+            0, 0, 0, 1, alpha,
+        ])
+    }
+
+    /// A colour at `alpha` laid over the colour.
+    static func sourceOver(red: Float, green: Float, blue: Float, alpha: Float) -> SpringboardColorMatrix {
+        let remainder = 1 - alpha
+        return SpringboardColorMatrix(entries: [
+            remainder, 0, 0, 0, alpha * red,
+            0, remainder, 0, 0, alpha * green,
+            0, 0, remainder, 0, alpha * blue,
+            0, 0, 0, remainder, alpha,
+        ])
+    }
+
+    /// `first`, then this, as one matrix.
+    func concatenating(_ first: SpringboardColorMatrix) -> SpringboardColorMatrix {
+        var product = [Float](repeating: 0, count: 20)
+        for row in 0..<4 {
+            for column in 0..<5 {
+                var sum: Float = column == 4 ? entries[row * 5 + 4] : 0
+                for inner in 0..<4 {
+                    sum += entries[row * 5 + inner] * first.entries[inner * 5 + column]
+                }
+                product[row * 5 + column] = sum
+            }
+        }
+        return SpringboardColorMatrix(entries: product)
+    }
+
+    /// The colour through the matrix, as the Dock applies it (27.2 `sub_1000E27F0`): an RGB colour's components
+    /// as they are, a grey one's grey for all three, the result generic RGB — clamped here to 0…1. Nil for a
+    /// colour in any other model, as there.
+    func apply(to color: CGColor) -> CGColor? {
+        guard let components = color.components, let model = color.colorSpace?.model else { return nil }
+        let channels: [Float]
+        switch model {
+        case .rgb where components.count >= 3:
+            channels = [Float(components[0]), Float(components[1]), Float(components[2]), components.count > 3 ? Float(components[3]) : 1]
+        case .monochrome where !components.isEmpty:
+            let grey = Float(components[0])
+            channels = [grey, grey, grey, components.count > 1 ? Float(components[1]) : 1]
+        default:
+            return nil
+        }
+        let results = (0..<4).map { row in
+            let sum = entries[row * 5 + 4] + (0..<4).reduce(Float(0)) { partialSum, inner in
+                partialSum + channels[inner] * entries[row * 5 + inner]
+            }
+            return CGFloat(min(max(sum, 0), 1))
+        }
+        return CGColor(red: results[0], green: results[1], blue: results[2], alpha: results[3])
+    }
+}
+
+/// `ECStatusLabelLayer` as the 27.2 Dock draws it: a pill — two soft shadows under it — with the label in white
+/// on the Dock's red, its size worked out for an icon 128 units across and scaled to whichever icon it is laid
+/// out on, as `-[ECSBItemLayer setStatus:]` (15.5 `0x100021638`) made it on macOS 15's icons.
+///
+/// The text is drawn into an image 54 units high and as wide as the text plus 20, at least 54
+/// (`_renderBadgeImage`, 27.2 `0x1000103D4`): system font 25, centred, one unit left for a lone "1", truncated in
+/// the middle beyond 129.28 units. The pill behind it is 4 units narrower and 50 high, its ends round
+/// (`layoutForFrame:`, `0x1000101BC`; `_createLayers`, `0x1000A1D58`). Where it goes on the icon comes from the
+/// description's default positioning (``normalizedFrame(badgeSize:)``).
+///
+/// Two things differ from the Dock's: the text is measured with `CTLineGetTypographicBounds` rather than the
+/// private `CTLineGetDefaultBounds`, and the truncation token is "…" rather than the Dock's localized `ellipsis`.
+final class ReplicaStatusLabelLayer: CALayer {
+    /// The width of the icon the badge is drawn for, as the Dock makes every one (`initWithMaxSize:128`).
+    static let maximumSize: CGFloat = 128
+    static let badgeHeight: CGFloat = 54
+    static let minimumBadgeWidth: CGFloat = 54
+    /// The room beside the text, both sides together.
+    static let textPadding: CGFloat = 20
+    static let backgroundHeight: CGFloat = 50
+    /// How much narrower the pill is than the image.
+    static let backgroundWidthInset: CGFloat = 4
+    /// The default positioning (`-[ECStatusLabelDescription normalizedBounds:normalizedCenter:]`, 27.2
+    /// `0x1000487F0`, positioning 1, left to right): centred on the icon's top right corner, kept inside a box
+    /// 1.01 of the icon wide and 1.02 high from its bottom left.
+    static let normalizedBounds = CGRect(x: 0, y: 0, width: 1.01, height: 1.02)
+    static let normalizedCenter = CGPoint(x: 1, y: 1)
+    /// How wide the text may be before it is truncated: the badge's width across the normalized bounds.
+    static var maximumTextWidth: CGFloat {
+        maximumSize * (normalizedBounds.width - normalizedBounds.minX)
+    }
+
+    /// `CTFontCreateUIFontForLanguage(kCTFontUIFontSystem, 25, NULL)` (`+[ECStatusLabelLayer initialize]`,
+    /// 27.2 `0x100010094`).
+    nonisolated(unsafe) static let font: CTFont = CTFontCreateUIFontForLanguage(.system, 25, nil) ?? CTFontCreateWithName("Helvetica" as CFString, 25, nil)
+
+    /// The colours of the pill and the text. A new appearance — the icon style has changed while the badge shows —
+    /// recolours the pill and draws the text again, as `-[ECStatusLabelLayer updateBadgeColor]` does in the Dock.
+    var appearance: SpringboardBadgeAppearance {
+        didSet {
+            guard appearance != oldValue else { return }
+            backgroundLayer.backgroundColor = appearance.backgroundColor
+            if label != nil {
+                renderImage()
+            }
+        }
+    }
+    let scaleFactor: Float
+    /// The text, drawn into an image of its own.
+    let imageLayer = CALayer()
+    let backgroundLayer = CALayer()
+    private let shadowLayer = CALayer()
+    private let secondShadowLayer = CALayer()
+    private(set) var label: String?
+    /// The image's width in units, ``minimumBadgeWidth`` or more.
+    private(set) var badgeWidth: CGFloat = minimumBadgeWidth
+    private var normalizedFrame = CGRect.zero
+    private var backgroundNormalizedFrame = CGRect.zero
+    /// The icon frame last laid out for, which a new label is laid out for again.
+    private var lastIconFrame = CGRect.zero
+
+    init(scaleFactor: Float, appearance: SpringboardBadgeAppearance) {
+        self.scaleFactor = scaleFactor
+        self.appearance = appearance
+        super.init()
+        imageLayer.minificationFilter = .trilinear
+        imageLayer.minificationFilterBias = -0.5
+        imageLayer.contentsGravity = .resizeAspect
+        backgroundLayer.backgroundColor = appearance.backgroundColor
+        for (layer, radius, offset) in [(shadowLayer, CGFloat(3), CGSize(width: 0, height: -1)), (secondShadowLayer, CGFloat(1.75), CGSize.zero)] {
+            layer.shadowOpacity = 0.2
+            layer.shadowRadius = radius
+            layer.shadowOffset = offset
+            layer.shadowColor = CGColor(gray: 0, alpha: 1)
+        }
+        sublayers = [shadowLayer, secondShadowLayer, backgroundLayer, imageLayer]
+    }
+
+    override init(layer: Any) {
+        let modelLayer = layer as? ReplicaStatusLabelLayer
+        appearance = modelLayer?.appearance ?? .standard
+        scaleFactor = modelLayer?.scaleFactor ?? 1
+        super.init(layer: layer)
+        label = modelLayer?.label
+        badgeWidth = modelLayer?.badgeWidth ?? Self.minimumBadgeWidth
+        normalizedFrame = modelLayer?.normalizedFrame ?? .zero
+        backgroundNormalizedFrame = modelLayer?.backgroundNormalizedFrame ?? .zero
+        lastIconFrame = modelLayer?.lastIconFrame ?? .zero
+    }
+
+    required init?(coder: NSCoder) {
+        nil
+    }
+
+    /// Draws `label` and lays the badge out again for the icon it was last laid out for; does nothing when it
+    /// shows `label` already (`-[ECStatusLabelLayer setLabelDescription:]`, 27.2 `0x100010350`).
+    func setLabel(_ newLabel: String) {
+        guard newLabel != label else { return }
+        label = newLabel
+        renderImage()
+        layout(forIconFrame: lastIconFrame)
+    }
+
+    /// Puts the badge on the icon at `iconFrame`, a rectangle in the superlayer: the badge's normalized frame
+    /// scaled to the icon, every part rounded (27.2 `sub_1000A1A28`), the image filling it and the pill centred
+    /// in it.
+    func layout(forIconFrame iconFrame: CGRect) {
+        lastIconFrame = iconFrame
+        let badgeFrame = Self.denormalize(normalizedFrame, in: iconFrame)
+        frame = badgeFrame
+        imageLayer.frame = CGRect(origin: .zero, size: badgeFrame.size)
+        let backgroundSize = Self.denormalize(backgroundNormalizedFrame, in: iconFrame).size
+        let backgroundFrame = CGRect(
+            x: (badgeFrame.width - backgroundSize.width) * 0.5,
+            y: (badgeFrame.height - backgroundSize.height) * 0.5,
+            width: backgroundSize.width,
+            height: backgroundSize.height
+        )
+        let cornerRadius = backgroundSize.height * 0.5
+        // The Dock's shadow layers cast their bounds' shadow (`shadowPathIsBounds`), rounded like the pill.
+        let shadowPath = CGPath(roundedRect: CGRect(origin: .zero, size: backgroundSize), cornerWidth: cornerRadius, cornerHeight: cornerRadius, transform: nil)
+        for layer in [backgroundLayer, shadowLayer, secondShadowLayer] {
+            layer.frame = backgroundFrame
+            layer.cornerRadius = cornerRadius
+        }
+        shadowLayer.shadowPath = shadowPath
+        secondShadowLayer.shadowPath = shadowPath
+    }
+
+    /// Where a badge `badgeWidth` units wide goes on the icon at `iconFrame`.
+    static func badgeFrame(badgeWidth: CGFloat, iconFrame: CGRect) -> CGRect {
+        denormalize(normalizedFrame(badgeSize: CGSize(width: badgeWidth, height: badgeHeight)), in: iconFrame)
+    }
+
+    /// A badge's frame as a fraction of the icon (27.2 `sub_1000A1F50`): its size over ``maximumSize``, centred on
+    /// ``normalizedCenter``, then moved back inside ``normalizedBounds`` — left or down first, then right or up.
+    static func normalizedFrame(badgeSize: CGSize) -> CGRect {
+        let size = CGSize(width: badgeSize.width / maximumSize, height: badgeSize.height / maximumSize)
+        var origin = CGPoint(x: normalizedCenter.x - size.width * 0.5, y: normalizedCenter.y - size.height * 0.5)
+        if origin.x < normalizedBounds.minX {
+            origin.x = normalizedBounds.minX
+        } else if origin.x + size.width > normalizedBounds.maxX {
+            origin.x = normalizedBounds.maxX - size.width
+        }
+        if origin.y < normalizedBounds.minY {
+            origin.y = normalizedBounds.minY
+        } else if origin.y + size.height > normalizedBounds.maxY {
+            origin.y = normalizedBounds.maxY - size.height
+        }
+        return CGRect(origin: origin, size: size)
+    }
+
+    /// `normalizedFrame` scaled to `frame`, each part rounded half away from zero (27.2 `sub_1000A1A28`).
+    static func denormalize(_ normalizedFrame: CGRect, in frame: CGRect) -> CGRect {
+        CGRect(
+            x: frame.minX + (normalizedFrame.minX * frame.width).rounded(),
+            y: frame.minY + (normalizedFrame.minY * frame.height).rounded(),
+            width: (normalizedFrame.width * frame.width).rounded(),
+            height: (normalizedFrame.height * frame.height).rounded()
+        )
+    }
+
+    /// How wide `label` is drawn, in units: rounded to a whole unit, at most ``maximumTextWidth``.
+    static func textWidth(of label: String) -> CGFloat {
+        guard let line = makeTruncatedLine(label, color: CGColor(gray: 1, alpha: 1)) else { return 0 }
+        return measure(line).width
+    }
+
+    // MARK: - Drawing
+
+    private func renderImage() {
+        guard
+            let label,
+            let line = Self.makeTruncatedLine(label, color: appearance.textColor)
+        else {
+            imageLayer.contents = nil
+            isHidden = true
+            return
+        }
+        let (textWidth, ascent) = Self.measure(line)
+        badgeWidth = max(textWidth + Self.textPadding, Self.minimumBadgeWidth)
+        let wholeBadgeWidth = CGFloat(UInt64(badgeWidth))
+        let pixelWidth = Int(scaleFactor * Float(wholeBadgeWidth))
+        let pixelHeight = Int(scaleFactor * Float(Self.badgeHeight))
+        // A lone "1" sits a unit left of centre.
+        let textOffset: CGFloat = label == "1" ? -1 : 0
+        let textPosition = CGPoint(
+            x: textOffset + (wholeBadgeWidth * 0.5 - textWidth * 0.5).rounded(.up),
+            y: CGFloat(Int(Self.badgeHeight * 0.5 - ascent * 0.5) + 4)
+        )
+        guard
+            pixelWidth > 0, pixelHeight > 0,
+            let context = CGContext(
+                data: nil,
+                width: pixelWidth,
+                height: pixelHeight,
+                bitsPerComponent: 8,
+                bytesPerRow: (4 * pixelWidth + 63) & ~63,
+                space: CGColorSpaceCreateDeviceRGB(),
+                bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue
+            )
+        else {
+            imageLayer.contents = nil
+            isHidden = true
+            return
+        }
+        context.scaleBy(x: CGFloat(scaleFactor), y: CGFloat(scaleFactor))
+        context.clear(CGRect(x: 0, y: 0, width: wholeBadgeWidth, height: Self.badgeHeight))
+        context.setBlendMode(.copy)
+        context.textPosition = textPosition
+        CTLineDraw(line, context)
+        imageLayer.contents = context.makeImage()
+        isHidden = false
+        normalizedFrame = Self.normalizedFrame(badgeSize: CGSize(width: badgeWidth, height: Self.badgeHeight))
+        backgroundNormalizedFrame = Self.normalizedFrame(badgeSize: CGSize(width: badgeWidth - Self.backgroundWidthInset, height: Self.backgroundHeight))
+    }
+
+    /// `label` in the badge's font and `color`, cut in the middle beyond ``maximumTextWidth``.
+    private static func makeTruncatedLine(_ label: String, color: CGColor) -> CTLine? {
+        let attributes = [
+            kCTFontAttributeName: font,
+            kCTForegroundColorAttributeName: color,
+            kCTBaselineReferenceInfoAttributeName: [kCTBaselineReferenceFont: kCTBaselineOriginalFont] as CFDictionary,
+        ] as CFDictionary
+        guard
+            let attributedLabel = CFAttributedStringCreate(nil, label as CFString, attributes),
+            let attributedToken = CFAttributedStringCreate(nil, "…" as CFString, attributes)
+        else { return nil }
+        let line = CTLineCreateWithAttributedString(attributedLabel)
+        let token = CTLineCreateWithAttributedString(attributedToken)
+        return CTLineCreateTruncatedLine(line, Double(maximumTextWidth), .middle, token)
+    }
+
+    /// The line's width — rounded to a whole unit, at most ``maximumTextWidth`` — and its ascent.
+    private static func measure(_ line: CTLine) -> (width: CGFloat, ascent: CGFloat) {
+        var ascent: CGFloat = 0
+        var descent: CGFloat = 0
+        var leading: CGFloat = 0
+        let width = CTLineGetTypographicBounds(line, &ascent, &descent, &leading)
+        return (min(CGFloat(Int(width + 0.5)), maximumTextWidth), ascent)
     }
 }

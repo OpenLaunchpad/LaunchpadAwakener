@@ -4,9 +4,11 @@ import QuartzCore
 import LaunchpadAwakenerSpringboardCore
 
 /// The springboard's host inside the Dock: the Dock's own window, layer classes, glass and uninstaller,
-/// the text input helper for the fields and the deletion confirmation, and the Dock's preferences domain.
+/// the text input helper for the fields and the deletion confirmation, the badges, and the Dock's preferences
+/// domain.
 ///
-/// Holds no state of its own; everything is read from the Dock as it is asked for.
+/// Holds no state of its own; everything is read from the Dock as it is asked for, and the badges are kept by
+/// ``DockBadgeSource/shared``.
 final class DockSpringboardHost: SpringboardHost {
     nonisolated init() {}
 
@@ -41,11 +43,16 @@ final class DockSpringboardHost: SpringboardHost {
     }
 
     var iconStyle: SpringboardIconStyle? {
-        DockEnvironment.iconAppearance.map { SpringboardIconStyle(iconDescriptor: $0.iconDescriptor, style: $0.style) }
+        DockEnvironment.iconAppearance.map(\.springboardIconStyle)
     }
 
     var applicationUninstaller: (any SpringboardApplicationUninstaller)? {
         DockApplicationUninstaller.isAvailable ? DockSpringboardUninstaller.shared : nil
+    }
+
+    /// One source for the life of the Dock, so that whatever started it is what stops it.
+    var badgeSource: (any SpringboardBadgeSource)? {
+        DockBadgeSource.shared
     }
 
     func makeWindow(onDisplay displayIdentifier: CGDirectDisplayID) -> (any SpringboardWindow)? {
@@ -131,6 +138,19 @@ struct DockSpringboardLayerFactory: SpringboardLayerFactory {
     func applySelectionMaterial(to layer: CALayer) {
         DockLayerFactory.setMaterialControl(3, appearance: 1, of: layer)
     }
+
+    /// The Dock's own `ECStatusLabelLayer`, which colours itself from the Dock's settings: `appearance` is the
+    /// replica's.
+    func makeStatusLabelLayer(scaleFactor: Float, appearance: SpringboardBadgeAppearance) -> CALayer? {
+        DockLayerFactory.makeStatusLabelLayer(scaleFactor: scaleFactor)
+    }
+
+    func setStatusLabel(_ label: String, of statusLabelLayer: CALayer, in iconFrame: CGRect) {
+        DockLayerFactory.setStatusLabel(label, of: statusLabelLayer, in: iconFrame)
+    }
+
+    /// Nothing to do: the Dock's `ECStatusLabelLayer` recolours itself when the Dock's settings change.
+    func setAppearance(_ appearance: SpringboardBadgeAppearance, ofStatusLabelLayer statusLabelLayer: CALayer) {}
 }
 
 /// The Dock's uninstaller, through ``DockApplicationUninstaller``.

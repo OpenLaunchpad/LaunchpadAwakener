@@ -44,7 +44,13 @@
 
 **快捷键默认不设，设置从 Dock 图标的菜单进。** 全局快捷键用 [KeyboardShortcuts](https://github.com/sindresorhus/KeyboardShortcuts)：设置里的录制控件，底下是 Carbon 的 `RegisterEventHotKey`，不需要任何权限；按下时切换显示与收起。15 的「显示 Launchpad」快捷键默认是空的，这里也一样。界面打开时盖住菜单栏，所以除了 App 菜单里的「设置…」，Dock 图标的菜单也放一个「设置…」，先收起界面再打开设置窗口（`StandaloneSettings.show()`）。设置窗口是 AppKit 的窗口控制器，直接打开；SwiftUI 时期只能去执行 App 菜单里那个「设置…」菜单项，因为 SwiftUI 的设置场景不理会顺着响应链发出的 `showSettingsWindow:`。录制快捷键用 KeyboardShortcuts 的 AppKit 控件 `RecorderCocoa`。设置窗口另有「登录时打开」，经 `SMAppService.mainApp` 增删；「iOS Style:」开关，与注入版控制面板的「iOS style」是同一份 `LaunchpadStyleSetting`，打开时往 `com.apple.dock` 写 `springboard-style = ios`、关掉时删键，下次显示界面时生效（设置窗口打开前界面已经收起），窗口每次出现时读回一次，终端里改的值也看得到；以及自动检查更新的开关和「Updates」一行（版本号与「Check Now」）。Dock 菜单与 App 菜单也有「Check for Updates…」；定时检查到更新时不让 Sparkle 自己开窗口（藏起来的 App 的窗口看不见，界面开着时又会被盖住），改为 Dock 图标的角标和 Dock 菜单顶上的「Install Update <版本>…」，见[自动更新实现说明](AutomaticUpdates.md)。被 Sparkle 重新打开以完成更新时，与登录时启动一样不显示界面。
 
-**`--self-check` 让测试机上不看屏幕也能核对。** 开发构建带这个参数启动时不显示界面、不注册登录项，只把宿主找到的 Dock 几何、壁纸来源、图标样式、布局库与窗口写进日志，加上共用的离屏自检，15 秒后退出。
+**通知中心的角标读 usernoted 的数据库，只读、不挡它的路。** 注入版从 Dock 收到的消息里抄通知中心的角标，独立版收不到：usernoted 只给签名为 `com.apple.dock` 的对端发。好在它把每个 App 的数量都存在自己的库里——`~/Library/Group Containers/group.com.apple.usernoted/db2/db`，表 `app(app_id, identifier, badge)`，identifier 全小写，在不在 Dock、运行没运行都有。没有任何 entitlement、没有完全磁盘访问权限的 App 读它不弹授权框，27.2.1 与 26.6.2 上都实测过（见「验证」）。`NotificationCenterBadgeDatabase`（`StandaloneBadgeSource.swift`）每次读都用 `SQLITE_OPEN_READONLY` 打开、跑一条 `SELECT identifier, badge FROM app WHERE badge > 0`、随即关掉，两次读之间什么也不占着。usernoted 让这个库跑在预写日志（WAL）模式下：这种模式的读者不挡写者，最多在查询那几毫秒里让检查点不覆盖它正读的页；只读连接关闭时既不做检查点、也不删日志，库不存在时也不会新建。没有用 `immutable=1` 或 `nolock=1`：它们会跳过日志或锁，读到旧的或写了一半的页。usernoted 的每次改动都先写进 `db-wal`，所以界面显示期间用 dispatch source 盯着这个文件的写入（以及所在目录，日志被删掉、重建时换盯新文件），变了就等 250 毫秒、把这一阵的改动并成一次重读，只报出变了的数量。库打不开时这一路什么也不报，界面只有运行中 App 自己设的角标。
+
+**角标是照 27.2 的 `ECStatusLabelLayer` 写的等价图层，颜色从图标样式与系统设置算。** 独立版没有 Dock 的 `ECStatusLabelLayer`，`ReplicaStatusLabelLayer`（`SpringboardReplicaLayers.swift`）照它的大小、位置、字体与两层阴影画（规则见[复刻实现说明](LaunchpadReplica.md)「15 样式的角标」）。颜色交给 `SpringboardBadgeAppearance`：图标样式与着色色取自宿主的 `SpringboardIconStyle`（独立版用 IconFoundation 的 `-[IFColor cgColor]` 把描述符里的着色交出来，这个方法在 26.6 与 27.2.1 的 dyld shared cache 里都在，签名 `^{CGColor=}16@0:8`，`StandaloneIconStyleTests` 实际调了一次），增强对比度与降低透明度读 `com.apple.universalaccess` 的 `increaseContrast`、`reduceTransparency`，深色看 `AppleInterfaceStyle`，每次显示时随图标样式读一次。着色用 Dock 的颜色矩阵算：亮度、plus-darker、源叠加与矩阵的复合都照 QuartzCore 的 `CAColorMatrixMake*` 与 `CA::concat` 写成 `SpringboardColorMatrix`，结果截到 0…1。与 Dock 的两处不同：文字宽度用 `CTLineGetTypographicBounds` 量，Dock 用的是私有的 `CTLineGetDefaultBounds`；截断符用「…」，Dock 用自己本地化的 `ellipsis`。着色样式缺着色色时 Dock 不画胶囊，等价图层改用默认的红色。
+
+**用户关掉的角标照 usernoted 自己的算法从它的设置里算。** Dock 从 usernoted 收「关掉角标的 App」集合，独立版照 usernoted 的算法自己算（27.2.1 的 usernoted，发集合的 `0x1000cb78c` 逐个 App 调 `0x10002b700` 判断能不能显示角标）：一个 App 允许通知、被授权显示角标、用户没关「标记应用程序图标」，三条都成立才显示，否则进集合。设置存在 usernoted 群组容器的偏好里，`~/Library/Group Containers/group.com.apple.usernoted/Library/Preferences/group.com.apple.usernoted.plist` 的 `apps` 数组，每项有 `bundle-id`、`flags` 与（请求过授权的 App 才有的）`auth`：「允许通知」是 `flags` 的 `0x2000000`（usernoted 记授权的 `0x10002f85c` 允许时置位、拒绝时清掉），「标记应用程序图标」是 `0x2`，授权里的角标是 `auth` 的 `0x1`；没有 `auth` 的 App 拿 usernoted 给的默认授权，算作能显示。15 时期的 `~/Library/Preferences/com.apple.ncprefs.plist` 也是同样的数组，但 26 起不再写它：测试 MacBook 上它停在 2025 年 8 月，26 的虚拟机上干脆没有这个域，读它会拿到升级那天的设置。`NotificationCenterBadgeSettings` 每次界面显示时读一次，库每次变了也跟着重读，变了就报新的集合；读不到时当作一个都没关。合并时这个集合同样屏蔽运行中 App 自己设的角标，与 Dock 一样（`BadgeLabelStore`）。`StandaloneBadgeSource` 把这一路与 `RunningApplicationStatusLabels` 合在一起，由 `StandaloneSpringboardHost.badgeSource` 交给界面，整个 App 只有一个。
+
+**`--self-check` 让测试机上不看屏幕也能核对。** 开发构建带这个参数启动时不显示界面、不注册登录项，只把宿主找到的 Dock 几何、壁纸来源、图标样式、运行中带角标的 App、通知中心的角标与关掉角标的 App 数（以及其中有数量却被藏起来的）、布局库与窗口写进日志，加上共用的离屏自检，15 秒后退出。
 
 ## 模块结构
 
@@ -52,7 +58,7 @@
 LaunchpadAwakenerPackage/Sources/LaunchpadAwakenerSpringboardCore/
 ├── Hosting/SpringboardHost.swift          # 宿主接口、SpringboardHostSystem、没有宿主时的 DetachedSpringboardHost
 └── Interface/
-    ├── SpringboardReplicaLayers.swift     # Dock 的 EC* 图层类与选中材质的等价实现，及造它们的工厂
+    ├── SpringboardReplicaLayers.swift     # Dock 的 EC* 图层类、选中材质与角标的等价实现，及造它们的工厂
     └── SpringboardReplicaComparison.swift # 开发构建：在 Dock 里把等价图层与 Dock 的类对照
 
 LaunchpadAwakenerPackage/Sources/LaunchpadAwakenerStandaloneCore/
@@ -64,6 +70,7 @@ LaunchpadAwakenerPackage/Sources/LaunchpadAwakenerStandaloneCore/
 ├── StandaloneIconStyle.swift              # 由 SkyLight 的图标外观配置建 ISImageDescriptor
 ├── StandaloneInputMethod.swift            # 系统输入法：遵循 NSTextInputClient 的内容视图
 ├── StandaloneWatchdog.swift               # 主线程卡住时经窗口服务器撤窗口
+├── StandaloneBadgeSource.swift            # 角标：运行中 App 的加通知中心数据库里的，关掉的按 usernoted 的设置算
 └── StandaloneSettings.swift               # 设置窗口：快捷键录制、登录时打开、iOS 风格、自动更新
 
 LaunchpadAwakenerStandalone/main.swift     # App 外壳：建 delegate 并运行
@@ -85,7 +92,12 @@ LaunchpadAwakenerStandalone/main.swift     # App 外壳：建 delegate 并运行
 - 2026-11-08 经用户同意在 MacBook（27.2）上做了交互验证，测试前备份了独立版的布局库、测后还原：界面盖住菜单栏与 Dock；Esc 收起后前台立刻回到之前的 App（访达）；搜索框与改名框用拼音组字，组字带下划线、候选窗在框下方的界面之上，空格上屏后搜到「日历」、文件夹改名为「测试」；从界面里打开 Safari 后前台是 Safari；Dock 图标菜单的「Settings…」打开设置窗口，录下 F13，从访达按 F13 打开界面并能直接打字，再按一次收起、前台回到访达。测出并修好了三处：收起后焦点不交还、候选窗被界面盖住、设置窗口打不开。
 - 2026-11-08 用户看出独立版的搜索框没复刻完：没有圆角底和放大镜，占位符是英文。改成从 Dock.app 读资源后，两版的离屏自检都报「resources from /System/Library/CoreServices/Dock.app, language zh_CN ("搜索"), 3 of 3 search field image(s)」，同一块屏上两版搜索框的截图一致；整屏对照没有别的差别。单元测试 `Tests/LaunchpadAwakenerSpringboardCoreTests/SpringboardResourceTests.swift`：Dock 包里四张图两种倍率都在、缺的图返回空、按用户的语言偏好挑 Dock 的语言（地区退到语言，都没有时英文）、「未命名」在中文偏好下取自 Dock 的字串；`StandaloneResourceTests`：独立版的宿主指向 `com.apple.dock`。
 - 多显示器（2026-11-11，只在开发机上）：单元测试覆盖 Dock 矩形到显示器的换算（中心所在的屏；藏到底边外时归上面那块；离所有屏都远时不归任何一块）。另有两条在开发机（27.2）上实际问窗口服务器：Dock 的矩形落在一块活动显示器上，换成 AppKit 坐标后正好接在 Dock 那块屏可用区域的下沿。没有在接着第二块屏的真机上看过。
+- 单元测试 `Tests/LaunchpadAwakenerStandaloneCoreTests/NotificationCenterBadgeDatabaseTests.swift`：在临时目录里按 usernoted 的表结构建一个 WAL 模式的库、写一份同格式的设置，读出数量且库与日志的字节不变（`readsBadgeCountsReadOnly`）；写库后经 `db-wal` 的变化报出新数量、`stop()` 之后不再报（`rereadsWhenWriteAheadLogChanges`）；照 MacBook 上信息、提醒事项、电话的真实 `flags` 算出关掉的集合，合并后关掉的 App 连自己设的角标也不显示，库一变设置也跟着重读（`appliesUserDisabledBadges`）；库不存在时什么也不报、也不新建（`reportsNothingWhenDatabaseIsMissing`）。把重读改成空操作、把没有 `auth` 改成未授权时，对应的测试变红。
+- 2026-12-18 在 26 虚拟机（26.6.2）上用临时签名、`LSUIElement` 的小 App 经 `open` 启动（它自己是责任进程），照独立版的方式只读打开通知中心的库：打开成功，日志模式 `wal`，表结构与 27 相同（`CREATE TABLE app (app_id INTEGER PRIMARY KEY, identifier VARCHAR, badge INTEGER NULL)`），没有弹授权框，TCC 日志里没有它；同一个小 App 读群组容器里的设置也成功（65 项，`flags` 与 `auth` 的格式与 27 相同）。虚拟机里没有带数量的 App，也没有用户关掉角标的 App，所以没能在 26 上看到具体的数量和关掉的开关。27.2.1 上不授权能读库，是提案阶段的小实验证实的。
+- 关掉角标的算法对照（2026-12-18，测试 MacBook 27.2.1）：按上面的三条从群组容器的设置算出 78 个 App，注入版同一天从 usernoted 收到的集合是 79 个，差 1 个没查出是哪个；信息（`0x233A80008`，没有 `0x2`）与电话（`0x10A0000E`，没有 `0x2000000`）都在算出的集合里，与注入版没收到它们的数量一致。
 - 测试工具的两处坑（不是独立版的问题）：经 ssh 从别的进程切输入法，要在界面打开之前切，已激活的输入上下文不跟着变；用发 `CGEvent` 的小工具按 F13 这类功能键后，系统的 Fn 修饰键状态会卡住，之后的字母都成了 Fn+字母（Fn-A 把焦点移到 Dock），要补发一次 Fn 键（虚拟键码 63）。
+
+- 角标的等价图层（2026-12-18，只在开发机上）：`StatusLabelLayerTests` 核对六种图标样式、增强对比度与深色 Dock 下胶囊与文字的颜色，离屏 `CARenderer` 画出的胶囊是 0.92 的红叠在黑底上的 (235, 54, 44)、中间有白字；大小、位置与截断见复刻实现说明的「验证」。测试 MacBook 上的自检与上屏没有做。
 
 ## 已知降级
 
@@ -97,6 +109,9 @@ LaunchpadAwakenerStandalone/main.swift     # App 外壳：建 delegate 并运行
 - 界面打开时按 Cmd-逗号，设置窗口开在界面下面，收起界面才看得到；从 Dock 图标菜单打开不受影响。
 - 输入法只试了拼音。组字时下划线只有一种，不分输入法给的「当前段」；`characterIndex(for:)` 不回答点在哪个字上，点选候选以外的鼠标操作照文本框的规矩先收下组字。
 - 独立版自己的文字（设置窗口、Dock 菜单的「Settings…」）只有英文。
+- 关掉角标只看用户自己的设置：MDM 描述文件强加的通知设置在 usernoted 里优先于用户的，这里不读。按三条算出的集合与 usernoted 发给 Dock 的在 MacBook 上差 1 个（78 对 79），没有查出是哪个 App。
+- usernoted 的设置由 cfprefsd 写回文件，用户在系统设置里刚拨的开关可能过一会儿才落到文件里；界面下次显示或库下次变化时才重读。
+- 角标的文字宽度用公开的 `CTLineGetTypographicBounds` 量，截断符是「…」，与 Dock 的私有量法与本地化截断符可能差一两个像素或一个字。
 - Dock 设成自动隐藏时，窗口服务器还给不给 Dock 的矩形没有核对过；给不出时开在主显示器上，与有这项功能之前一样。
 
 ## 延伸阅读

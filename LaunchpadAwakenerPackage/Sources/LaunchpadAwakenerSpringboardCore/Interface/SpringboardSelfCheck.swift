@@ -16,6 +16,9 @@ enum SpringboardSelfCheck {
     private static var hasRun = false
     /// The Dock's glass may only be asked for once the Dock is up.
     private static let glassCheckDelay: TimeInterval = 5
+    /// How long the badge sources get to report before the badges are counted: they read off the main thread,
+    /// and inside the Dock Notification Center sends its badges again only once the payload has asked.
+    private static let badgeCheckDelay: TimeInterval = 5
 
     static func runOnce(layout: LaunchpadLayout, metrics: SpringboardMetrics, scale: CGFloat, displayIdentifier: CGDirectDisplayID) {
         guard !hasRun, !layout.pages.isEmpty else { return }
@@ -24,7 +27,16 @@ enum SpringboardSelfCheck {
         let detachedRootLayer = CALayer()
         detachedRootLayer.frame = CGRect(origin: .zero, size: metrics.input.screenSize)
         let interface = SpringboardInterface(layout: layout, metrics: metrics, scale: scale, rootLayer: detachedRootLayer, style: SpringboardPreferences.style, backgroundStyle: nil, applyEdit: { _ in })
-        defer { interface.tearDown() }
+        // With a badge source, the interface stays until its badges have been counted.
+        let badgeSource = SpringboardHostSystem.host.badgeSource
+        defer {
+            if let badgeSource {
+                logBadgesLater(of: interface, from: badgeSource)
+            } else {
+                #log(.info, "Self-check: no badge source; no badges")
+                interface.tearDown()
+            }
+        }
 
         #log(.info, "Self-check: \(interface.geometryDescription, privacy: .public)")
         #log(.info, "Self-check: \(interface.style.description, privacy: .public) style, \(interface.searchFieldDescription, privacy: .public)")
@@ -57,6 +69,9 @@ enum SpringboardSelfCheck {
             #log(.error, "Self-check: no resource bundle; the search field has no images and the words are English")
         }
 
+        logCalendarIcon(pointSide: metrics.iconSide, scale: scale)
+        logClockIcon(pointSide: metrics.iconSide, scale: scale, style: interface.style)
+
         // Only the size is logged; the image stays in the Dock.
         let captureStartDate = Date()
         let wallpaperImage = host.wallpaperImage(onDisplay: displayIdentifier)
@@ -71,6 +86,87 @@ enum SpringboardSelfCheck {
         DispatchQueue.main.asyncAfter(deadline: .now() + glassCheckDelay) {
             MainActor.assumeIsolated {
                 checkGlassOncePerBuild(frame: detachedRootLayer.frame, scale: scale)
+            }
+        }
+    }
+
+    /// Starts the host's badge source on the off-screen interface, logs how many of its icons show a badge once
+    /// the source has had time to report, and tears the interface down. A springboard shown meanwhile takes the
+    /// source over and keeps it. One already showing keeps it too: the badges are then not counted, since taking
+    /// the source over would leave that springboard without updates and stop the source as this one goes.
+    static func logBadgesLater(of interface: SpringboardInterface, from badgeSource: any SpringboardBadgeSource) {
+        guard !SpringboardInterface.isBadgeSourceStarted else {
+            #log(.info, "Self-check: a springboard showing has the badge source; badges not counted")
+            interface.tearDown()
+            return
+        }
+        interface.startBadges(from: badgeSource)
+        DispatchQueue.main.asyncAfter(deadline: .now() + badgeCheckDelay) {
+            MainActor.assumeIsolated {
+                #log(.info, "Self-check: badges: \(interface.badgeSummary, privacy: .public)")
+                interface.tearDown()
+            }
+        }
+    }
+
+    /// Renders the Calendar's icon for today in the current icon style, off the main thread, and logs the day, its
+    /// size and how long it took.
+    private static func logCalendarIcon(pointSide: CGFloat, scale: CGFloat) {
+        guard let descriptor = SpringboardIconProvider.shared.makeIconDescriptor(pointSide: pointSide, scale: scale) else {
+            #log(.error, "Self-check: no icon descriptor; no calendar icon")
+            return
+        }
+        let descriptorBox = UncheckedSendableBox(value: descriptor)
+        let date = Date()
+        let calendar = Calendar.current
+        let dayDescription = date.formatted(Date.ISO8601FormatStyle(timeZone: calendar.timeZone).year().month().day())
+        DispatchQueue.global(qos: .utility).async {
+            let renderStart = ContinuousClock.now
+            let image = LiveIconRenderer.makeCalendarImage(for: date, calendar: calendar, descriptor: descriptorBox.value)
+            let renderMilliseconds = Int((ContinuousClock.now - renderStart) / .milliseconds(1))
+            let pixelSize = image.map { "\($0.width)×\($0.height)" }
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated {
+                    if let pixelSize {
+                        #log(.info, "Self-check: calendar icon for \(dayDescription, privacy: .public), \(pixelSize, privacy: .public) pixels in \(renderMilliseconds, privacy: .public) ms")
+                    } else {
+                        #log(.error, "Self-check: no calendar icon for \(dayDescription, privacy: .public) after \(renderMilliseconds, privacy: .public) ms; the static icon stands in")
+                    }
+                }
+            }
+        }
+    }
+
+    /// Renders the Clock's icon for now in the current icon style, off the main thread, and logs the time it shows,
+    /// its face, whether the second hand shows, its size and how long it took.
+    private static func logClockIcon(pointSide: CGFloat, scale: CGFloat, style: SpringboardStyle) {
+        guard let descriptor = SpringboardIconProvider.shared.makeIconDescriptor(pointSide: pointSide, scale: scale) else {
+            #log(.error, "Self-check: no icon descriptor; no clock icon")
+            return
+        }
+        let descriptorBox = UncheckedSendableBox(value: descriptor)
+        let showsSecondHand = SpringboardPreferences.clockPreferences.map { SpringboardPreferences.showsClockSecondHand(style: style, in: $0) } ?? false
+        let time = Calendar.current.dateComponents([.hour, .minute, .second], from: Date())
+        let hour = time.hour ?? 0
+        let minute = time.minute ?? 0
+        let second = showsSecondHand ? time.second ?? 0 : nil
+        let timeDescription = [hour, minute, second].compactMap { $0 }.map { String(format: "%02d", $0) }.joined(separator: ":")
+        let faceTypeIdentifier = LiveIconRenderer.clockFaceTypeIdentifier(for: .current)
+        let handImages = LiveIconRenderer.ClockHandImages.plugIn
+        let foundHands = [handImages.hour, handImages.minute, handImages.second].count { $0 != nil }
+        DispatchQueue.global(qos: .utility).async {
+            let renderStart = ContinuousClock.now
+            let image = LiveIconRenderer.makeClockImage(hour: hour, minute: minute, second: second, descriptor: descriptorBox.value)
+            let renderMilliseconds = Int((ContinuousClock.now - renderStart) / .milliseconds(1))
+            let pixelSize = image.map { "\($0.width)×\($0.height)" }
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated {
+                    if let pixelSize {
+                        #log(.info, "Self-check: clock icon showing \(timeDescription, privacy: .public) over \(faceTypeIdentifier, privacy: .public), second hand \(showsSecondHand ? "on" : "off", privacy: .public), \(pixelSize, privacy: .public) pixels in \(renderMilliseconds, privacy: .public) ms")
+                    } else {
+                        #log(.error, "Self-check: no clock icon for \(timeDescription, privacy: .public) after \(renderMilliseconds, privacy: .public) ms (\(foundHands, privacy: .public) of 3 hands in the plug-in); the static icon stands in")
+                    }
+                }
             }
         }
     }

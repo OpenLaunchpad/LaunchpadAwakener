@@ -35,6 +35,8 @@ package protocol SpringboardHost: AnyObject, Sendable {
     var iconStyle: SpringboardIconStyle? { get }
     /// Deletes applications; nil keeps close boxes out of jiggle mode.
     var applicationUninstaller: (any SpringboardApplicationUninstaller)? { get }
+    /// Reports applications' badges and which applications have them turned off; nil shows no badges.
+    var badgeSource: (any SpringboardBadgeSource)? { get }
 
     /// A full-screen window above every application window, not yet on screen; nil when none can be made.
     func makeWindow(onDisplay displayIdentifier: CGDirectDisplayID) -> (any SpringboardWindow)?
@@ -124,6 +126,19 @@ package protocol SpringboardLayerFactory: Sendable {
     /// macOS 15's selection highlight: grey 232/255 that darkens whatever lies behind it
     /// (`-[CALayer setMaterialControl:3 appearance:1]`).
     func applySelectionMaterial(to layer: CALayer)
+
+    /// macOS 15's badge (`ECStatusLabelLayer`, made the way `-[ECSBItemLayer setStatus:]`, 15.5 `0x100021638`,
+    /// made it: at most 128 units across); nil where the Dock's class does not match, and the springboard shows
+    /// no badges. The Dock draws it in its own colours; a replica takes them from `appearance`.
+    func makeStatusLabelLayer(scaleFactor: Float, appearance: SpringboardBadgeAppearance) -> CALayer?
+    /// Shows `label` on a badge made by ``makeStatusLabelLayer(scaleFactor:appearance:)`` and places it on the
+    /// icon at `iconFrame`, a rectangle in the badge's superlayer, as `-[ECStatusLabelLayer layoutForFrame:]`
+    /// places it: on the icon's top right corner, its own size. Laying it out again with the same label only
+    /// moves it.
+    func setStatusLabel(_ label: String, of statusLabelLayer: CALayer, in iconFrame: CGRect)
+    /// Gives a badge made by ``makeStatusLabelLayer(scaleFactor:appearance:)`` the colours of a new `appearance`,
+    /// as when the icon style changes while it shows. The Dock's own badge follows the Dock's settings by itself.
+    func setAppearance(_ appearance: SpringboardBadgeAppearance, ofStatusLabelLayer statusLabelLayer: CALayer)
 }
 
 /// The window the springboard is drawn in.
@@ -205,10 +220,14 @@ package struct SpringboardIconStyle {
     package let iconDescriptor: NSObject
     /// `IconStyle`: 0 and 1 default, 2 and 3 clear, 4 and 5 tinted — light and dark each.
     package let style: UInt8
+    /// The tinted styles' tint, as the descriptor holds it: the replica of the Dock's badge, the iOS style's
+    /// badges and the Clock's second hand are coloured from it, in either host. Nil in the other styles.
+    package let tintColor: CGColor?
 
-    package init(iconDescriptor: NSObject, style: UInt8) {
+    package init(iconDescriptor: NSObject, style: UInt8, tintColor: CGColor? = nil) {
         self.iconDescriptor = iconDescriptor
         self.style = style
+        self.tintColor = tintColor
     }
 
     /// The compositing filter the Dock gives its tile images in this style
@@ -229,6 +248,17 @@ package protocol SpringboardApplicationUninstaller: AnyObject {
     func canUninstall(applicationAt bundleURL: URL) -> Bool
     /// Deletes the application; `completion` runs on the main actor with whether it went.
     func uninstall(applicationAt bundleURL: URL, completion: @escaping @MainActor @Sendable (Bool) -> Void)
+}
+
+/// Where the springboard's badges come from: the labels applications set on their Dock tiles, and
+/// Notification Center's counts, reported as ``BadgeLabelUpdate``s that a ``BadgeLabelStore`` merges.
+@MainActor
+package protocol SpringboardBadgeSource: AnyObject {
+    /// Starts reporting: first everything known now, then each change, until ``stop()``. Called when the
+    /// springboard shows.
+    func start(update: @escaping @MainActor (BadgeLabelUpdate) -> Void)
+    /// Stops reporting and drops `update`. Called when the springboard is torn down.
+    func stop()
 }
 
 /// The Dock under an icon dragged out of the springboard, as macOS 15's Launchpad handed a dragged icon to
@@ -421,14 +451,16 @@ package protocol SpringboardInputMethodClient: AnyObject {
 
 // MARK: - Until a host is chosen
 
-/// The host until one is chosen, as in unit tests: no window unless a test gives it one, no wallpaper, no
-/// glass, no hosted fields or deletion confirmation, no uninstaller and none of the Dock's resources, a Dock
-/// of the default size that takes no drops, and the replicas of the Dock's layer classes.
+/// The host until one is chosen, as in unit tests: no window or badges unless a test gives it them, no
+/// wallpaper, no glass, no hosted fields or deletion confirmation, no uninstaller and none of the Dock's
+/// resources, a Dock of the default size that takes no drops, and the replicas of the Dock's layer classes.
 final class DetachedSpringboardHost: SpringboardHost {
     nonisolated init() {}
 
     /// Makes the window a test shows the springboard in; nil, as until a test sets it, makes none.
     var windowFactory: ((CGDirectDisplayID) -> (any SpringboardWindow)?)?
+    /// The badge source a test gives the springboard; nil, as until a test sets it, shows no badges.
+    var testBadgeSource: (any SpringboardBadgeSource)?
 
     nonisolated var layerFactory: any SpringboardLayerFactory {
         ReplicaSpringboardLayerFactory()
@@ -460,6 +492,10 @@ final class DetachedSpringboardHost: SpringboardHost {
 
     var applicationUninstaller: (any SpringboardApplicationUninstaller)? {
         nil
+    }
+
+    var badgeSource: (any SpringboardBadgeSource)? {
+        testBadgeSource
     }
 
     func makeWindow(onDisplay displayIdentifier: CGDirectDisplayID) -> (any SpringboardWindow)? {

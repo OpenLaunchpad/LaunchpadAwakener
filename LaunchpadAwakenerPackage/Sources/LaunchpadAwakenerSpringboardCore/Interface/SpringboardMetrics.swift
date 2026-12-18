@@ -300,11 +300,15 @@ package struct SpringboardMetrics: Sendable, Equatable {
         }
     }
 
-    /// 15's icon sizes: a multiple of 8 between 20 and 128 points.
+    /// The largest icon either style draws, in points; folder thumbnails are smaller.
+    package static let maximumIconSide: CGFloat = 128
+
+    /// 15's icon sizes: a multiple of 8 between 20 and ``maximumIconSide`` points.
     package static func snappedIconSide(_ rawSide: CGFloat) -> CGFloat {
         guard rawSide.isFinite else { return 20 }
         let value = UInt32(min(max(rawSide, 0), CGFloat(UInt32.max)))
-        var snapped = value >= 128 ? 128 : (value & ~7)
+        let maximum = UInt32(maximumIconSide)
+        var snapped = value >= maximum ? maximum : (value & ~7)
         if Int32(bitPattern: value) < 8 {
             snapped = 1
         }
