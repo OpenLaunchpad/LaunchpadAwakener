@@ -49,7 +49,7 @@ package final class RunningApplicationStatusLabels: SpringboardBadgeSource {
                 let labels = await Self.readLabelsOffTheMainActor()
                 // `stop()` runs on the main actor too, so nothing is reported once it returned.
                 guard !Task.isCancelled else { return }
-                let changes = Self.changes(from: reportedLabels, to: labels)
+                let changes = BadgeLabelUpdate.labelChanges(from: reportedLabels, to: labels, source: .application)
                 reportedLabels = labels
                 if !changes.isEmpty {
                     update(BadgeLabelUpdate(changes: changes))
@@ -93,16 +93,5 @@ package final class RunningApplicationStatusLabels: SpringboardBadgeSource {
     @concurrent
     private nonisolated static func readLabelsOffTheMainActor() async -> [String: String] {
         readLabels()
-    }
-
-    private nonisolated static func changes(from oldLabels: [String: String], to newLabels: [String: String]) -> [BadgeLabelUpdate.Change] {
-        var changes: [BadgeLabelUpdate.Change] = []
-        for (bundleIdentifier, label) in newLabels.sorted(by: { $0.key < $1.key }) where oldLabels[bundleIdentifier] != label {
-            changes.append(.label(label, bundleIdentifier: bundleIdentifier, source: .application))
-        }
-        for bundleIdentifier in oldLabels.keys.sorted() where newLabels[bundleIdentifier] == nil {
-            changes.append(.label(nil, bundleIdentifier: bundleIdentifier, source: .application))
-        }
-        return changes
     }
 }

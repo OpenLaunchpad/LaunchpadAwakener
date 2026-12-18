@@ -138,6 +138,7 @@ public final class StandaloneLaunchpad {
             .map { bundleIdentifier, label in "\(bundleIdentifier) \(label)" }
             .joined(separator: ", ")
         #log(.info, "Self-check (standalone): running applications with a badge: \(applicationBadges.isEmpty ? "none" : applicationBadges, privacy: .public)")
+        logNotificationCenterBadgesForSelfCheck()
         let libraryConfiguration = host.libraryConfiguration
         #log(.info, "Self-check (standalone): library \(libraryConfiguration.databaseURL.path, privacy: .public), first import from \(libraryConfiguration.legacyDatabaseURL?.path ?? "nothing", privacy: .public)")
         if let window = StandaloneSpringboardWindow(displayIdentifier: displayIdentifier) {
@@ -150,6 +151,32 @@ public final class StandaloneLaunchpad {
                 #log(.info, "Self-check (standalone): done, quitting")
                 NSApp.terminate(nil)
             }
+        }
+    }
+}
+
+extension StandaloneLaunchpad {
+    /// Notification Center's counts as the standalone springboard reads them, and how many applications have
+    /// their badges turned off — with the ones among them that have a count, which the springboard leaves out.
+    private func logNotificationCenterBadgesForSelfCheck() {
+        let databaseURL = NotificationCenterBadgeDatabase.defaultDatabaseURL
+        let disabledBundleIdentifiers = NotificationCenterBadgeSettings.disabledBundleIdentifiers(at: NotificationCenterBadgeSettings.defaultURL)
+        do {
+            let labels = try NotificationCenterBadgeDatabase.readLabels(at: databaseURL)
+            let description = labels
+                .sorted { $0.key < $1.key }
+                .map { bundleIdentifier, label in "\(bundleIdentifier) \(label)" }
+                .joined(separator: ", ")
+            #log(.info, "Self-check (standalone): Notification Center badges: \(description.isEmpty ? "none" : description, privacy: .public)")
+            if let disabledBundleIdentifiers {
+                let hiddenDescription = labels.keys.filter(disabledBundleIdentifiers.contains).sorted().joined(separator: ", ")
+                #log(.info, "Self-check (standalone): badges turned off for \(disabledBundleIdentifiers.count, privacy: .public) application(s); hidden counts: \(hiddenDescription.isEmpty ? "none" : hiddenDescription, privacy: .public)")
+            }
+        } catch {
+            #log(.error, "Self-check (standalone): Notification Center's badge database cannot be read at \(databaseURL.path, privacy: .public): \(String(describing: error), privacy: .public)")
+        }
+        if disabledBundleIdentifiers == nil {
+            #log(.error, "Self-check (standalone): Notification Center's settings cannot be read at \(NotificationCenterBadgeSettings.defaultURL.path, privacy: .public); no badges are treated as turned off")
         }
     }
 }

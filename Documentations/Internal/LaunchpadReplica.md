@@ -249,6 +249,8 @@ hook 装好后，payload 在主队列上对 Dock 现有的实例调一次 `_send
 
 `DockBadgeSource`（`PayloadCore/Host/`）是注入版交给界面的角标来源（`DockSpringboardHost.badgeSource`，整个 Dock 进程只有一个）：开始时启动 `RunningApplicationStatusLabels`，再把已经抄到的关掉集合与全部数量一次报出去，之后每有变化就报一次，停止时两边都停。两个 hook 自成一批（`PayloadHooks.badgeDescriptors()`），在 Dock 栏图标那批之后原子安装；对不上时整批不装、留一条日志，界面只显示运行中 App 自己设的角标。用到的两个方法、`_send_connection_authentication` 与 `_connection` 的编码在 26.0 到 27.2 的 17 个 Dock 二进制的 Objective-C 元数据里完全相同（`v24@0:8@16`、`v16@0:8`），记在 `DockSignatureTests`。
 
+**通知中心的角标（独立版）：只读 usernoted 的数据库，关掉的按 usernoted 的设置算。** 独立版收不到 usernoted 发给 Dock 的消息，改读它存数量的库（`~/Library/Group Containers/group.com.apple.usernoted/db2/db`），盯着 `db-wal` 的变化重读；「关掉角标的 App」照 usernoted 的算法从它群组容器里的设置算（允许通知 `flags & 0x2000000`、标记图标 `flags & 0x2`、授权 `auth & 0x1`，三条都成立才显示）。不读 `com.apple.ncprefs`：26 起它不再更新。细节见[独立版实现说明](StandaloneLaunchpad.md)「通知中心的角标读 usernoted 的数据库」。
+
 **自动注入的两道保护。** 同一个 Dock 进程的注入与 payload 的暂存都只进行一次（App 启动时的注入与进程监视的注入会同时开始）；从交出 payload 起 Dock 连续 3 次在 15 秒内退出（注入途中就崩的也算），就自动关掉自动注入并说明原因，免得一个加载即崩溃的 payload 让 Dock 循环崩溃。
 
 ## 模块结构

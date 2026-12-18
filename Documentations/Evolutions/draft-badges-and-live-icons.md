@@ -64,7 +64,7 @@ Launchpad 里的 App 图标右上角显示红色数字角标（信息、邮件�
 
 ### 推测，待验证
 
-- 独立版怎么知道用户关掉了某个 App 的角标：`com.apple.ncprefs` 的 `apps` 数组里每个 App 的 `flags`，第 0x2 位是「图标标记」（MacBook 上关着角标的信息 `0x233a80008` 没有这一位，开着的提醒事项 `0x232880016` 有）；第 4 步在 26 上核对。
+- 独立版怎么知道用户关掉了某个 App 的角标（第 4 步查清）：设置在 usernoted 群组容器里的偏好文件 `~/Library/Group Containers/group.com.apple.usernoted/Library/Preferences/group.com.apple.usernoted.plist` 的 `apps` 数组，不在 `com.apple.ncprefs`（26 起不再更新，26 的虚拟机上没有这个域）。照 27.2.1 usernoted 的判断：允许通知（`flags & 0x2000000`）、授权显示角标（`auth & 0x1`，没有 `auth` 的按默认授权）、「标记应用程序图标」（`flags & 0x2`）三条都成立才显示。
 - `_send_connection_authentication` 重发一次没有副作用：第 3 步在测试机上看 usernoted 与 Dock 的日志。
 - 15 的 Launchpad 里角标的位置与抖动时显不显示：第 5 步读 15.5 的 `ECSBItemLayer` 与 27.2 的 `-[ECStatusLabelLayer layoutForFrame:]` 定下来。
 
@@ -318,11 +318,11 @@ package enum LiveIconRenderer {
    - 行为：`recordsBadgeCountsAfterDockHandlesThem`；`asksUsernotedToResendOnLoad`；`skipsResendWhenConnectionIsNil`；`tracksDisabledBundleIdentifiers`；`losesOnlyBadgesWhenSignaturesMismatch`
    - 验收：在 26 与 27 的 Dock 二进制上核对编码（`DockSignatureTests`）；测试 MacBook 部署后重启 Dock，payload 日志出现 `com.apple.mobilesms` 250，usernoted 与 Dock 的日志里没有连接错误
    - 证据：17 个 Dock 构建（26.0–27.2）的 ObjC 元数据编码一致，`DockSignatureTests` 与 `DockNotificationBadgesTests` 退出码 0；MacBook 27.2.1 上注入后日志依次为「Installed 2 hook(s) on the Dock's Notification Center badges」「Asked Notification Center to send every badge again」「badges turned off for 79 application(s)」。具体角标数没观察到：MacBook 上有未读数的信息与电话都关着角标，usernoted 不发
-4. **独立版：通知中心数据库与关掉角标的设置** —— `StandaloneBadgeSource.swift`、`StandaloneSpringboardHost.swift`、`NotificationCenterBadgeDatabaseTests`
+4. **独立版：通知中心数据库与关掉角标的设置**（已完成） —— `StandaloneBadgeSource.swift`、`StandaloneSpringboardHost.swift`、`NotificationCenterBadgeDatabaseTests`
    - 依赖：步骤 1、2
    - 行为：`readsBadgeCountsReadOnly`；`rereadsWhenWriteAheadLogChanges`；`appliesUserDisabledBadges`（查不到设置时此条改为记进已知降级）；`reportsNothingWhenDatabaseIsMissing`
    - 验收：测试 MacBook（27）与 26 虚拟机上 `open -n /Applications/Launchpad.app --args --self-check`，日志列出 `com.apple.mobilesms`，两台都不弹授权框（TCC 日志里没有 Launchpad 的询问）
-   - 证据：
+   - 证据：`NotificationCenterBadgeDatabaseTests` 与全量 `swift test` 退出码 0；MacBook 27.2.1 独立版自检「Notification Center badges: com.apple.mobilephone 1, com.apple.mobilesms 250」「badges turned off for 78 application(s); hidden counts: com.apple.mobilephone, com.apple.mobilesms」，TCC 日志里没有询问；26.6.2 虚拟机上用同样读法的小 App 只读打开成功、没有询问（那里没有带数量的 App）
 5. **15 样式的角标图层** —— `SpringboardLayerFactory`、`DockLayerFactory`、`ReplicaStatusLabelLayer`、`SpringboardItemLayer`、`SpringboardInterface`、`StatusLabelLayerTests`、`DockSignatureTests`
    - 依赖：步骤 1
    - 行为：`placesBadgeAsLaunchpad15Did`（位置读自 15.5 与 27.2，结论写进实现说明）；`replicaMatchesDockColorsForEachIconStyle`；`showsFolderSumOnFolderIcon`；`hidesBadgeDuringFolderThumbnailAnimation`；`keepsBadgeOutOfImageGroupBlending`
@@ -377,3 +377,6 @@ C1. **检查点：两版、两个系统上角标与实时图标都对** —— �
 | 2026-12-18 | 连接实例按类扫全局拿，判空先核对 `_connection` 的类型编码再用 `object_getIvar` 按名字读；处理消息的方法实际在主线程，不在主线程时才排到主队列 | `DockAgent` 的那个属性是 Swift ivar、没有 getter；沿用项目读 `_dockForceHiddenReasons` 的做法，不按偏移读 |
 | 2026-12-18 | 不加 `badgesDisabledForIdentifier:` 的 proxy | 关掉角标的集合已由 hook 抄全，加了是死代码 |
 | 2026-12-18 | 通知中心的数量存成不带分隔符的数字 | 文件夹求和要能算进去；显示时是否带千分位由第 5 步定 |
+| 2026-12-18 | 关掉角标的设置改读 usernoted 群组容器里的偏好文件，规则照 usernoted 的三条 | `com.apple.ncprefs` 从 26 起不再更新；只看 0x2 一位不够（电话开着这一位但不允许通知） |
+| 2026-12-18 | 独立版每次读库都只读打开、跑一条 `SELECT` 就关，不用 `immutable` / `nolock`；监视 `db-wal` 与所在目录，250 ms 内的改动并成一次重读 | WAL 下读者不挡 usernoted 写，也读不到写了一半的页 |
+| 2026-12-18 | 已知降级：独立版算出关掉角标的 App 78 个，注入版同一天从 usernoted 收到 79 个，差的 1 个没查出来；MDM 描述文件强加的设置不读 | 影响只在极个别 App 是否显示角标 |

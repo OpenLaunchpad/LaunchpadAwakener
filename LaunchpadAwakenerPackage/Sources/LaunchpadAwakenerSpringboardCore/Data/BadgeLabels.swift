@@ -27,6 +27,24 @@ package struct BadgeLabelUpdate: Sendable, Equatable {
     package init(changes: [Change]) {
         self.changes = changes
     }
+
+    /// The ``Change/label(_:bundleIdentifier:source:)`` changes that turn `oldLabels` into `newLabels`, for a
+    /// source that reads every label again and reports only what changed: labels new or different first, then
+    /// labels gone, each in bundle identifier order.
+    package static func labelChanges(
+        from oldLabels: [String: String],
+        to newLabels: [String: String],
+        source: BadgeLabelSource
+    ) -> [Change] {
+        var changes: [Change] = []
+        for (bundleIdentifier, label) in newLabels.sorted(by: { $0.key < $1.key }) where oldLabels[bundleIdentifier] != label {
+            changes.append(.label(label, bundleIdentifier: bundleIdentifier, source: source))
+        }
+        for bundleIdentifier in oldLabels.keys.sorted() where newLabels[bundleIdentifier] == nil {
+            changes.append(.label(nil, bundleIdentifier: bundleIdentifier, source: source))
+        }
+        return changes
+    }
 }
 
 /// The badges the springboard shows, merged as the Dock merges a tile's: each application has at most one
