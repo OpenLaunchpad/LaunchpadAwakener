@@ -28,6 +28,11 @@ package final class SpringboardGlassLayer: CALayer {
     package enum Appearance: Sendable, Equatable {
         case light
         case dark
+
+        /// The system's appearance now, as the global `AppleInterfaceStyle` has it; read once per showing.
+        static var system: Appearance {
+            UserDefaults.standard.string(forKey: "AppleInterfaceStyle") == "Dark" ? .dark : .light
+        }
     }
 
     /// What the glass is built from. Tests replace a part to see the fallback.
@@ -47,6 +52,8 @@ package final class SpringboardGlassLayer: CALayer {
         }
     }
 
+    /// The group every glass of the springboard shares, as `NSGlassEffectView`s of one kind share theirs.
+    static let springboardGroupName = "com.MxIris.LaunchpadAwakener.glass"
     /// The filter's type, and its name in key paths: a filter is named after its type.
     static let filterName = "glassBackground"
     /// The name by which the filter finds the field.

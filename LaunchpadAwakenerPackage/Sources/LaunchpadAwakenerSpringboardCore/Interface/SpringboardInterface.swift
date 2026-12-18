@@ -42,7 +42,8 @@ final class SpringboardInterface {
     /// Glass over whatever is behind the window, where 15 had the blurred wallpaper; nil off screen.
     private(set) var background: SpringboardBackground?
     let mainPages: SpringboardPagedGrids
-    private let searchFieldLayer = SpringboardSearchFieldLayer()
+    /// macOS 15's textured field, or the iOS style's glass capsule.
+    let searchFieldLayer: SpringboardSearchFieldLayer
     private let noResultsLayer = SpringboardNoResultsLayer()
 
     private var pageIndexBeforeSearch = 0
@@ -180,6 +181,10 @@ final class SpringboardInterface {
         self.metrics = metrics
         self.style = style
         self.scale = scale
+        searchFieldLayer = switch style {
+        case .launchpad15: SpringboardSearchFieldLayer()
+        case .ios: SpringboardSearchCapsuleLayer(glassAppearance: .system)
+        }
         self.applyEdit = applyEdit
         mainPages = SpringboardPagedGrids(
             metrics: metrics,
@@ -212,7 +217,7 @@ final class SpringboardInterface {
         springboardLayer.masksToBounds = false
         mainPages.scrollLayer.frame = metrics.scrollFrame
         mainPages.pagerControlLayer.frame = metrics.pagerControlFrame
-        searchFieldLayer.frame = metrics.searchFieldFrame
+        searchFieldLayer.frame = Self.searchFieldLayerFrame(style: style, metrics: metrics)
         searchFieldLayer.configure(scale: scale)
         noResultsLayer.layout(in: metrics.pageFrame(at: 0).offsetBy(dx: metrics.scrollFrame.minX, dy: metrics.scrollFrame.minY), scale: scale)
 
@@ -874,15 +879,37 @@ final class SpringboardInterface {
         searchTextDidChange()
     }
 
+    /// The search field layer's frame in the springboard layer: 15's field, or the iOS style's capsule as it
+    /// is once expanded, the shape inside it narrowing and widening.
+    private static func searchFieldLayerFrame(style: SpringboardStyle, metrics: SpringboardMetrics) -> CGRect {
+        switch style {
+        case .launchpad15: metrics.searchFieldFrame
+        case .ios: metrics.searchCapsuleExpandedFrame
+        }
+    }
+
+    /// Where a press is the search field's, in the springboard layer: 15's whole field, or the capsule as
+    /// wide as it shows now.
+    private var searchFieldPressFrame: CGRect {
+        switch style {
+        case .launchpad15: metrics.searchFieldFrame
+        case .ios: searchFieldLayer.shownFieldFrame.offsetBy(dx: metrics.searchCapsuleExpandedFrame.minX, dy: metrics.searchCapsuleExpandedFrame.minY)
+        }
+    }
+
     // MARK: - The hosted search field
 
     /// The search field's text area in the container, where the hosted field shows. Taken from the metrics,
     /// not from the layers: an open folder, an opening pinch or the entrance scale the springboard a
-    /// while, and the helper keeps the place it is given.
+    /// while, and the helper keeps the place it is given. The iOS style's capsule gives the area of its
+    /// expanded shape, collapsed or not.
     var searchFieldTextAreaFrame: CGRect {
-        SpringboardSearchFieldLayer.hostedTextAreaFrame(
-            inFieldFrame: metrics.searchFieldFrame.offsetBy(dx: metrics.springboardFrame.minX, dy: metrics.springboardFrame.minY)
-        )
+        let fieldFrame = Self.searchFieldLayerFrame(style: style, metrics: metrics)
+            .offsetBy(dx: metrics.springboardFrame.minX, dy: metrics.springboardFrame.minY)
+        return switch style {
+        case .launchpad15: SpringboardSearchFieldLayer.hostedTextAreaFrame(inFieldFrame: fieldFrame)
+        case .ios: SpringboardSearchCapsuleLayer.hostedTextAreaFrame(inCapsuleFrame: fieldFrame)
+        }
     }
 
     /// Shows the hosted field in the search field, or goes back to drawing the text here.
@@ -1307,7 +1334,7 @@ final class SpringboardInterface {
         }
 
         let springboardPoint = springboardLayer.convert(containerPoint, from: containerLayer)
-        if metrics.searchFieldFrame.contains(springboardPoint) {
+        if searchFieldPressFrame.contains(springboardPoint) {
             let fieldPoint = springboardLayer.convert(springboardPoint, to: searchFieldLayer)
             if searchFieldLayer.isOnClearButton(fieldPoint) {
                 searchFieldLayer.isClearButtonPressed = true
@@ -1572,6 +1599,19 @@ final class SpringboardInterface {
             "folder \"\(folderLayer.item?.title ?? "")\" square \(NSStringFromRect(folderLayer.folderBackdropFrame)) with \(folderLayer.thumbnailLayers.count) thumbnail layer(s), first \(folderLayer.thumbnailLayers.first.map { NSStringFromRect($0.frame) } ?? "none")"
         } ?? "no folder"
         return "grid \(gridClassName) \(NSStringFromRect(firstGrid.gridLayer.frame)), \(itemLayers.count)/\(firstGrid.items.count) items, titles \(textClassName), \(iconCount) with an image; first \(describe(itemLayers.first)); last \(describe(itemLayers.last)); \(folderSummary)"
+    }
+
+    /// The search field, for the self-check's log: 15's field, or the capsule collapsed and expanded in the
+    /// springboard layer and whether its glass could be built.
+    var searchFieldDescription: String {
+        switch style {
+        case .launchpad15:
+            return "search field \(NSStringFromRect(metrics.searchFieldFrame)), macOS 15's"
+        case .ios:
+            let placeholderWidth = SpringboardTypography.width(of: SpringboardStrings.search, in: SpringboardTypography.searchCapsulePlaceholderFont)
+            let isGlass = (searchFieldLayer as? SpringboardSearchCapsuleLayer)?.glassLayer.isGlass ?? false
+            return "search capsule collapsed \(NSStringFromRect(metrics.searchCapsuleCollapsedFrame(placeholderWidth: placeholderWidth))) expanded \(NSStringFromRect(metrics.searchCapsuleExpandedFrame)), \(isGlass ? "glass" : "no glass, macOS 15's blur instead")"
+        }
     }
 
     /// The geometry, for the log.

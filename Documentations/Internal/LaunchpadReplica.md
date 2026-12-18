@@ -185,6 +185,16 @@ payload 注入 macOS 26.0 到 27.2 的 Dock，接管所有「打开 Apps」的�
 - **画不出就退回 15 的模糊**：某个类不存在、`glassBackground` 滤镜不存在（未知类型的 `CAFilter` 照样建得出，只是 `inputKeys` 为空，所以按有没有 `inputSourceSublayerName` 判断）、或系统早于 26 没有参数表时，改用 `QuartzCorePrivate.blurAndSaturationFilters()` 的背板加同样的圆角，`isGlass` 为 false，进程里只记一条错误日志。
 - **参数是内置的表**：`SpringboardGlassParameters` 按系统大版本（26、27 及以后）、明暗与形状的短边给出 `NSGlassEffectView` regular 玻璃的全部滤镜输入，以及背板的 `scale`、`marginWidth` 与距离场的 `smoothness`、输出上限。新建的 `glassBackground` 滤镜所有输入都是 nil，所以表里是 AppKit 设的每一项，不只是变化的那些；每项只在当前系统的滤镜 `inputKeys` 里有时才设。取法与数值见下文「自搭玻璃：参数从哪来」。
 
+**iOS 风格的搜索框是一枚玻璃胶囊，图层按展开后的大小摆，变的只是玻璃的形状。** `SpringboardSearchCapsuleLayer` 继承 15 的 `SpringboardSearchFieldLayer`，沿用它的编辑、光标、选区、文字区与清除按钮，只换掉 `layOutField()` 这一段排布：
+
+- **收起**：高 30、圆角 15，宽 = 放大镜 12 + 3 + 「搜索」的字宽 + 两头各 11.5（iOS `SBHSearchPillView` 的公式），水平居中，竖直中心与 15 的搜索框相同。底是[自搭玻璃](../Glossary.md#self-built-glass自搭玻璃)，明暗在每次打开时读系统的 `AppleInterfaceStyle`；放大镜沿用 15 的贴图，字是 Medium 12、白色 60% 不透明。
+- **展开**：有焦点、有字或输入法正在组字时，玻璃的形状在 0.25 秒内（easeInEaseOut）放宽到 250，放大镜移到左端（仍离边 11.5），占位文字移到 15 的文字起点；空了且没有焦点时收回。现有的激活规则不用改：点进去、直接打字、输入法组字都会给焦点，Tab、开始改名会拿走焦点。有字没焦点时仍是展开的，此时按清除按钮清空就收回；有焦点时清空不收，等着打下一个字。
+- **图层不变大小**：胶囊图层的 frame 一直是展开后的 250×30（`metrics.searchCapsuleExpandedFrame`），只让玻璃的 `shapeFrame` 与放大镜、占位文字动画。文字区与清除按钮按展开的几何固定放：文字区就是 15 那个 25 高的框在胶囊里上下居中，绝对位置与 15 的文字区完全相同；收起时没有字、也没有焦点，光标与清除按钮都不显示，所以看不到它们。托管给输入法辅助进程的框（`searchFieldTextAreaFrame`）因此按展开后的几何算，收起时也一样，辅助进程不用改，独立版本地编辑也走同一套。
+- **点击范围跟着形状**：哪里算点进搜索框按胶囊当前的形状判断（`shownFieldFrame`），收起时点胶囊旁边、展开后才会盖到的地方不算。
+- **15 模式不变**：`style` 为 `.launchpad15` 时仍建 `SpringboardSearchFieldLayer`，贴图、250×25、排布与点击范围都和以前一样；重构只把它的 `layoutSublayers` 拆成 `layOutField()` 与 `layOutText(in:)` 两段，数值没动。
+- 离屏自检多写一行 `Self-check: the iOS style, search capsule collapsed {…} expanded {…}, glass`（或 `no glass, macOS 15's blur instead`；15 模式写 `search field {…}, macOS 15's`），坐标在 springboard 图层里，测试机上不打开界面也能确认胶囊的几何与玻璃有没有建成。
+- 玻璃的背板只看得到成组绘制的祖先里的内容：胶囊在 `containerLayer` 里，壁纸背景也在里面，进场淡入时整组半透明也照样折射得到壁纸。用 Dock 玻璃当整屏背景（`springboard-background`）时，那层是窗口服务器画的背板，胶囊的背板采不采得到它还没在真机上看过。
+
 **捏合读原始 DockSwipe 事件，且默认不接管。** 27 的「拇指加三指捏合」由 Spotlight 进程识别，Dock 的手势系统里已经没有它，`sendLaunchAppsBrowsing` 也不在这条路上；但 WindowServer 仍把 DockSwipe 事件送到 Dock 的连接上。payload 在已有的事件 hook 里照 15 的状态机读这些事件，跟手设可见度，松手后跑 15 的 60 Hz 弹簧。Spotlight 也会响应同一组事件，所以只有 `com.apple.spotlight` 的 `trackpadAppBrowseEnabled` 为 NO 时才接管；不要用系统设置里的「更多手势」开关代替，它很可能让 HID 层不再产生捏合事件。
 
 **抖动模式抖的是图标里的一层，不是图标本身。** 15 的图标里有一层 `jitterLayer` 装着图片、标题、文件夹的方圆与缩略图，抖动只给它加两段永远循环、叠加（additive）的关键帧动画：绕中心转 ±0.0353 弧度（约 2°），以及在四个各坐标为 0 或 −1 点的位置之间游走，周期 0.25 秒，起始相位随机且是 0.05 秒的整数倍。复刻照搬这一层（`SpringboardItemLayer.jitterLayer`）：图标本身的 position 与 transform 留给排版、拖动、放大和文件夹动画用，要是把抖动加在图标上，这些隐式动画一跑就会盖掉它。两段动画都设了 Core Animation 的私有属性 `frameInterval = 0.05`，让抖动按每秒 20 下一跳一跳地走，这正是 15 那种生硬感的来源，27.2 的 QuartzCore 里它还在。抖动是「这几页」的状态（`SpringboardPagedGrids.isJiggling`），文件夹开着时归文件夹，与 15 的 `-[ECSBPager setDeleting:]` 一致；页面重建时新格子自动带上。被拖的、正被悬停的、长按中的图标用 `isHeldStill` 暂时不抖，与 15 相同。
@@ -250,7 +260,7 @@ LaunchpadAwakenerPackage/Sources/LaunchpadAwakenerSpringboardCore/
     ├── SpringboardTextEditing.swift    # 改名的文字与选区、按键的读法、字间位置（纯计算）
     ├── SpringboardPageGrid.swift       # 每页一个网格（Dock 里是 ECGridLayer）及其数据源
     ├── SpringboardItemLayer.swift      # 图标、文件夹图标与标题（ECSBItemLayer、ECSBGroupItemLayer、ECSBLabelLayer）
-    ├── SpringboardControlLayers.swift  # 页码、搜索框、无结果
+    ├── SpringboardControlLayers.swift  # 页码、搜索框与 iOS 风格的搜索胶囊、无结果
     ├── SpringboardMetrics.swift        # 15.5 的主界面几何（纯计算）
     ├── SpringboardFolderMetrics.swift  # 15.5 的文件夹几何（纯计算）
     ├── SpringboardSearch.swift         # 15.5 的搜索规则（纯计算）
@@ -346,6 +356,7 @@ LaunchpadAwakenerPackage/Sources/LaunchpadAwakenerPayloadCore/
 - 悬停目标的动画（2026-11-22，开发机上）：用户在 MacBook 上对照 15 指出，拖到文件夹上时方块放大太生硬。反汇编核对两种目标的 `setHighlighted:` 与 drag state 后，在离屏 `CARenderer` 里提交图层再检查：文件夹成为目标时方块的 transform 与标题的 opacity 有动画、大小不做动画，离开时 transform 与标题有动画、方块回到外壳大小；App 成为目标时方块没有动画、标题有。改前这 3 个用例都失败。部署后用户又指出放大后的方块偏方，改为保持外壳的大小与圆角、只放大 transform，并加了「悬停期间重新排版，方块仍是外壳大小」的用例，改前这两条失败。再部署后用户指出只放大 1.1 倍比原版小，把倍数改成 1.1 × 图标宽 ÷ 外壳宽，用例改为检查放大后的方块与整个图标的 1.1 倍同大、同心，改前失败。`swift test` 合计 682 个测试通过，`RunScript.sh` 的完整构建与三个架构切片校验通过，部署到 MacBook 后注入正常。
 - 仍需用户亲自判断的部分：观感与手感、停住 1 秒弹开新文件夹、捏合；拖动时让位的手感是否与 15 一致、打开途中点外面收回的样子；第 6 批的三指轻扫（Dock 是否收得到）、删除确认在 27 上的样子；拖到 Dock（间隙是否跟手、松手后 App 是否进了 Dock 并在重启 Dock 后还在、废纸篓上的删除确认、Esc 与收起后 Dock 没有留下空位）；拖动 Dock 栏里的图标在 27 上的表现。
 
+- 搜索胶囊（2026-12-18，只在开发机上）：单元测试核对收起时的宽高、居中与圆角，放大镜与 Medium 12 的文字的位置，收起时点胶囊旁边不算点进搜索框；点进去、直接打字、输入法组字都展开到 250×30，玻璃的背板与放大镜带 0.25 秒的动画，展开后点到只有宽胶囊才盖到的地方也算点进去；空了且没焦点才收回，有焦点时清空不收；托管框按展开后的几何放、收起时也一样；15 模式仍是 250×25 的贴图框，排布数值与以前相同。还没在屏幕上看过，也没在测试机上跑过自检。
 - 自搭玻璃（2026-12-18，开发机 27.2.1、测试 MacBook 27.2.1 与 26.6.2 虚拟机，都不碰 Dock）：头文件新声明的 `CABackdropLayer` 的 `groupName`、`scale`、`marginWidth`、`windowServerAware`，`CASDFLayer` 的 `effect`、`smoothness`，`CASDFOutputEffect` 的 `minimum`、`maximum` 与 `CAFilter` 的 `inputKeys`，在 MacBook 与虚拟机上用 `osascript -l JavaScript` 读出的类型编码完全一致（26 只少了不用的 `sourceSublayerDefinesBounds`）。离屏程序在 26 虚拟机上照「背板等于形状、不用 `sourceSublayerDefinesBounds`」的搭法渲染：单个形状、两个形状共用一个背板、外层缩放 0.5、形状与背板一起动画的中间帧都画出了玻璃，形状外的像素不变；26 的玻璃比 27 的更像磨砂（模糊 8、没有内折射高度），与 26 的 `NSGlassEffectView` 一致。单元测试在离屏 `CARenderer` 里核对层级与滤镜输入、背板随形状、同一事务里的动画（含随尺寸变的滤镜输入）、按短边与明暗取的参数、三种退回，以及玻璃与退回的模糊都画在形状里。没有放进界面，也没有在屏幕上看过。
 - 全局扫描（2026-11-11，只在开发机上，不碰 Dock）：单元测试覆盖找到持有目标类实例的那个槽、类不匹配时不误报、堆块小于实例大小时被筛掉、不是堆块的值（小整数、没映射的地址、未对齐的地址）一个都不解引用、多个槽持有同一对象时都报出来且用那个对象、持有不同对象时一个也不用、先扫的段有命中就不看后面的段、区域起点不按指针对齐时仍能找到里面对齐位置上的对象、堆块够大而第一个字根本不是类时既不认错也不把那个野地址交给 ARC、按类名查来的 Objective-C 类也能匹配（Dock 的两个全局走的就是这条路）。另有一条遍历本进程全部已加载镜像的真实 `__DATA` 段、拿一个没有全局持有的类去扫：那些段装满了别处留下的值，跑完不崩就是「三道筛子没有解引用不该碰的内存」的证据。`swift test` 合计 538 个测试通过，`RunScript.sh` 的完整构建与三个架构切片校验通过。
 - **在真实的 Dock 里验证过了**（2026-11-11，用户亲自在一台 27.2（26B123）上运行）：`DockBar` 与 `DockGlobals` 都在 `__DATA,__common` 里，各只有一个槽持有它们——日志是 `Found DockBar in __DATA,__common, 1 slot(s)` 与 `Found DockCore.DockGlobals in __DATA,__common, 1 slot(s)`。控制面板开着时每三秒现场扫一次，近百次里每次都只找到那一个槽（那时每扫一次都写一行日志，这之后改成只有答案变化时才写）。

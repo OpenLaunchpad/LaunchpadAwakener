@@ -345,11 +345,11 @@ package struct SpringboardFlyIn {
    - 行为：`buildsBackdropWithGlassFilterAndSignedDistanceFieldShape`；`keepsBackdropAroundShapeWhenShapeMoves`；`animatesShapeAndBackdropInOneTransaction`；`picksParametersByShapeSize`；`picksLightOrDarkParameters`；`fallsBackToBlurWhenGlassCannotBeBuilt`；`rendersUnderScaleTransform`
    - 验收：先在 26 虚拟机与测试 MacBook 上用 `osascript -l JavaScript` 读新声明方法的类型编码，两边一致才写声明；26 虚拟机上跑「前期调研」那个离屏实验，记下能不能搭出（搭不出就在 26 上退回模糊）；离屏 `CARenderer` 渲染的单元测试退出码 0；参数表的数值与取自哪个系统写进实现说明
    - 证据：新声明的编码在 26.6.2 虚拟机、27.2.1 MacBook 与开发机上逐字相同；26 上同一搭法的离屏探针退出码 0（形状内差 62.98、形状外 0.00）；`swift test --filter "SpringboardGlassLayerTests|SystemPrivateInterfaceTests"` → 退出码 0（19 个），全量退出码 0
-4. **搜索胶囊** —— `SpringboardMetrics`、`SpringboardSearchCapsuleLayer`、`SpringboardInterface`、`SpringboardSearchCapsuleTests`
+4. **搜索胶囊**（已完成） —— `SpringboardMetrics`、`SpringboardSearchCapsuleLayer`、`SpringboardInterface`、`SpringboardSearchCapsuleTests`
    - 依赖：步骤 1、3
    - 行为：`sizesCollapsedCapsuleFromTextAndLoupe`；`expandsToSearchFieldWidthWhenFocused`；`expandsWhenTypingStartsAnywhere`；`collapsesWhenClearedAndUnfocused`；`hostsTextFieldAtExpandedGeometry`；`keepsLaunchpad15FieldInDefaultStyle`
    - 验收：单元测试退出码 0；测试 MacBook 上开关打开后 `--self-check`（独立版）日志写出胶囊的收起与展开 frame 与玻璃是否建成；要你看：胶囊的样子、点进去展开、输入法能用
-   - 证据：
+   - 证据：`swift test --filter SpringboardSearchCapsuleTests` → 退出码 0（7 个），全量退出码 0；两个 scheme 的 `RunScript.sh --no-launch` 退出码 0；测试机上的 `--self-check` 与看界面并入 C1
 5. **打开时的飞入** —— `SpringboardFlyIn`、`SpringboardInterface.animateEntrance`、`SpringboardFlyInTests`
    - 依赖：步骤 1
    - 行为：`spreadsItemsAboutCenterRaisedBy16Points`；`delaysOuterItemsByDistance`；`convertsResponseAndDampingToCoreAnimationSpring`；`animatesOnlyCurrentPage`；`fadesOnlyWhenReduceMotionIsOn`；`keepsLaunchpad15EntranceInDefaultStyle`
@@ -394,3 +394,6 @@ C1. **检查点：iOS 风格的地基在两版、两个系统上都能用** —�
 | 2026-12-18 | 玻璃参数不分三档，按形状短边连续计算，26、27 各一套 | 从 `NSGlassEffectView` 读出来的就是连续规律，照抄它动画途中也不会跳变 |
 | 2026-12-18 | 四个玻璃类在头文件里弱链接，用前 `NSClassFromString` 确认；滤镜在不在按 `inputKeys` 里有没有 `inputSourceSublayerName` 判断 | 未知类型的 `CAFilter` 照样建得出、只是没有输入，退回路径不能靠建不建得出来判断 |
 | 2026-12-18 | 参数表单独放 `SpringboardGlassParameters.swift` | 系统升级后只改这一处 |
+| 2026-12-18 | 胶囊图层的 frame 一直是展开后的 250×30，只让玻璃形状、放大镜与占位文字动；里面套 15 那个 25 高的框上下居中 | 托管框的位置与大小和 15 完全一样，辅助进程不用改 |
+| 2026-12-18 | 展开后放大镜离左边 11.5、占位文字移到 15 的文字起点；占位文字用白色 60% 不透明 | 与收起时的内缩一致；15 的 36% 在玻璃上太淡 |
+| 2026-12-18 | 所有自搭玻璃共用一个 group 名 `com.MxIris.LaunchpadAwakener.glass`，明暗每次打开读 `AppleInterfaceStyle` | 文件夹的玻璃以后共用 |

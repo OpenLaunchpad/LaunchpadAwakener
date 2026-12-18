@@ -68,19 +68,22 @@ final class SpringboardPagerControlLayer: CALayer {
 /// right (`-[ECTextInputLayer layout]`, `0x1000086F0`). With the focus, a white caret blinks where it
 /// stands, or the selection shows; text wider than the field scrolls to keep the caret in view, as the
 /// hosted field's did.
-final class SpringboardSearchFieldLayer: CALayer {
+///
+/// The iOS style's ``SpringboardSearchCapsuleLayer`` builds on it, keeping its text area and clear button
+/// and arranging the rest its own way in ``layOutField()``.
+class SpringboardSearchFieldLayer: CALayer {
     static let loupeSide: CGFloat = 12
     static let clearButtonSide: CGFloat = 14
     /// Where the text starts once the field is active: the loupe at 7, 12 wide, then 8.
     static let textOriginX: CGFloat = 27
 
-    private let backgroundLayer = CALayer()
-    private let loupeLayer = CALayer()
-    private let placeholderLayer = SpringboardHostSystem.layerFactory.makeTextLayer(withShadow: false)
+    let backgroundLayer = CALayer()
+    let loupeLayer = CALayer()
+    let placeholderLayer = SpringboardHostSystem.layerFactory.makeTextLayer(withShadow: false)
     let textLayer = SpringboardHostSystem.layerFactory.makeTextLayer(withShadow: false)
-    private let clearButtonLayer = CALayer()
+    let clearButtonLayer = CALayer()
     /// The typed text's area, which clips it once it scrolls.
-    private let clippingLayer = CALayer()
+    let clippingLayer = CALayer()
     private let selectionLayer = CALayer()
     private let caretLayer = CALayer()
     private(set) var editing = SpringboardTextEditing(selectingAllOf: "")
@@ -147,7 +150,7 @@ final class SpringboardSearchFieldLayer: CALayer {
         )
     }
 
-    /// The text area in this layer's coordinates.
+    /// The text area in this layer's coordinates: where the hosted field goes.
     var hostedTextAreaFrame: CGRect {
         Self.hostedTextAreaFrame(inFieldFrame: bounds)
     }
@@ -182,7 +185,7 @@ final class SpringboardSearchFieldLayer: CALayer {
     }
 
     /// The first layout places everything; only later ones animate between the two arrangements.
-    private var hasLaidOut = false
+    var hasLaidOut = false
 
     /// Clicked into or typed in: the loupe and the placeholder sit at the left even with nothing typed
     /// (`-[ECTextInputLayer setTextFieldActive:]`, 15.5 `0x100031700`).
@@ -296,8 +299,20 @@ final class SpringboardSearchFieldLayer: CALayer {
         }
     }
 
-    override func layoutSublayers() {
+    /// The field as it shows now, in this layer, which presses in the field land in: the whole layer here,
+    /// the capsule's current shape in the iOS style.
+    var shownFieldFrame: CGRect {
+        bounds
+    }
+
+    override final func layoutSublayers() {
         super.layoutSublayers()
+        layOutField()
+    }
+
+    /// macOS 15's arrangement: the capsule texture filling the layer, the loupe and the placeholder centred
+    /// together or at the left, the text area after the loupe and the clear button at the right.
+    func layOutField() {
         let width = bounds.width
         let height = bounds.height
         CATransaction.begin()
@@ -332,9 +347,17 @@ final class SpringboardSearchFieldLayer: CALayer {
 
         // The caret is 2 points wide and 19 high, inset 3 from top and bottom, as macOS 15.5 shows it; the
         // selection stands as tall.
+        layOutText(in: CGRect(x: Self.textOriginX - 1, y: 3, width: textWidth + 2, height: height - 6))
+    }
+
+    /// Places the typed text, the caret and the selection in a text area at `clippingFrame`, scrolling the
+    /// text to keep the caret in view; at once, never animated.
+    func layOutText(in clippingFrame: CGRect) {
+        let textHeight = SpringboardTypography.lineHeight(of: SpringboardTypography.searchFont)
+        let textWidth = clippingFrame.width - 2
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        clippingLayer.frame = CGRect(x: Self.textOriginX - 1, y: 3, width: textWidth + 2, height: height - 6)
+        clippingLayer.frame = clippingFrame
         let caretX = textLine.caretX(atOffset: editing.displayCaretOffset)
         (lineStartX, scrollOffset) = Self.linePlacement(lineWidth: textLine.width, caretX: caretX, areaWidth: textWidth, scrollOffset: scrollOffset)
         let textStartX = 1 + lineStartX
@@ -344,6 +367,122 @@ final class SpringboardSearchFieldLayer: CALayer {
         let selectionEndX = textLine.caretX(atOffset: editing.displaySelectedRange.upperBound)
         selectionLayer.frame = CGRect(x: textStartX + selectionStartX, y: 0, width: selectionEndX - selectionStartX, height: clippingLayer.bounds.height)
         CATransaction.commit()
+    }
+}
+
+/// The iOS style's search field: a glass capsule, 30 high with round ends, holding macOS 15's loupe and
+/// "Search" in Medium 12 (iOS's `SBHSearchPillView`, with glass in place of its blur).
+///
+/// The layer itself always has the expanded capsule's frame; the glass's shape is what changes. Collapsed,
+/// the shape is only as wide as the loupe, 3 points and the word, with 11.5 at each end, centred. Clicked
+/// into, typed in or composed in, it widens to the whole layer in a quarter of a second, the loupe moving
+/// to the left end and the word to where text starts; it narrows again once the field is empty and without
+/// the focus. The text area and the clear button are macOS 15's, in a 25-point field centred on the
+/// capsule's height, so the text input helper hosts its field where 15's would be, whatever the shape
+/// shows.
+final class SpringboardSearchCapsuleLayer: SpringboardSearchFieldLayer {
+    /// How long the capsule takes to widen or narrow.
+    static let resizeDuration: CFTimeInterval = 0.25
+    /// From the capsule's top and bottom to macOS 15's 25-point field inside it.
+    static let fieldInset = (SpringboardMetrics.searchCapsuleHeight - SpringboardMetrics.searchFieldSize.height) / 2
+
+    let glassLayer: SpringboardGlassLayer
+
+    init(glassAppearance: SpringboardGlassLayer.Appearance) {
+        glassLayer = SpringboardGlassLayer(appearance: glassAppearance, groupName: SpringboardGlassLayer.springboardGroupName)
+        super.init()
+        backgroundLayer.removeFromSuperlayer()
+        insertSublayer(glassLayer, at: 0)
+        placeholderLayer.font = SpringboardTypography.searchCapsulePlaceholderFont
+        placeholderLayer.fontSize = CTFontGetSize(SpringboardTypography.searchCapsulePlaceholderFont)
+        placeholderLayer.truncationMode = .end
+        placeholderLayer.foregroundColor = CGColor(gray: 1, alpha: 0.6)
+    }
+
+    override init(layer: Any) {
+        glassLayer = (layer as? SpringboardSearchCapsuleLayer)?.glassLayer
+            ?? SpringboardGlassLayer(appearance: .light, groupName: SpringboardGlassLayer.springboardGroupName)
+        super.init(layer: layer)
+    }
+
+    required init?(coder: NSCoder) {
+        nil
+    }
+
+    /// The text area of a capsule at `capsuleFrame`, in the same coordinates: 15's, in the 25-point field
+    /// centred on the capsule's height.
+    static func hostedTextAreaFrame(inCapsuleFrame capsuleFrame: CGRect) -> CGRect {
+        hostedTextAreaFrame(inFieldFrame: capsuleFrame.insetBy(dx: 0, dy: fieldInset))
+    }
+
+    override var hostedTextAreaFrame: CGRect {
+        Self.hostedTextAreaFrame(inCapsuleFrame: bounds)
+    }
+
+    override var isComposingInHostedField: Bool {
+        didSet {
+            guard isComposingInHostedField != oldValue else { return }
+            setNeedsLayout()
+        }
+    }
+
+    /// Wide while the field has the focus, holds text, or has text being composed in it.
+    var isExpanded: Bool {
+        hasFocus || !editing.displayText.isEmpty || isComposingInHostedField
+    }
+
+    private var placeholderWidth: CGFloat {
+        SpringboardTypography.width(of: SpringboardStrings.search, in: SpringboardTypography.searchCapsulePlaceholderFont)
+    }
+
+    /// The collapsed capsule in this layer: centred, as wide as its contents.
+    var collapsedFrame: CGRect {
+        let width = SpringboardMetrics.searchCapsuleCollapsedWidth(placeholderWidth: placeholderWidth)
+        return CGRect(x: bounds.midX - width / 2, y: 0, width: width, height: bounds.height)
+    }
+
+    override var shownFieldFrame: CGRect {
+        isExpanded ? bounds : collapsedFrame
+    }
+
+    override func layOutField() {
+        let width = bounds.width
+        let height = bounds.height
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        glassLayer.frame = bounds
+        hostedTextLayer?.frame = hostedTextAreaFrame
+        clearButtonLayer.frame = CGRect(
+            x: width - 20,
+            y: (height / 2 - 6).rounded() - 1,
+            width: Self.clearButtonSide,
+            height: Self.clearButtonSide
+        )
+        CATransaction.commit()
+
+        CATransaction.begin()
+        CATransaction.setAnimationDuration(Self.resizeDuration)
+        CATransaction.setAnimationTimingFunction(CAMediaTimingFunction(name: .easeInEaseOut))
+        CATransaction.setDisableActions(!hasLaidOut)
+        hasLaidOut = true
+        let isExpanded = isExpanded
+        let shapeFrame = isExpanded ? bounds : collapsedFrame
+        glassLayer.shapeFrame = shapeFrame
+        glassLayer.shapeCornerRadius = height / 2
+        let loupeSide = SpringboardMetrics.searchCapsuleLoupeSide
+        let loupeX = shapeFrame.minX + SpringboardMetrics.searchCapsuleHorizontalPadding
+        loupeLayer.frame = CGRect(x: loupeX, y: (height - loupeSide) / 2, width: loupeSide, height: loupeSide)
+        let placeholderHeight = SpringboardTypography.lineHeight(of: SpringboardTypography.searchCapsulePlaceholderFont)
+        let textWidth = width - Self.textOriginX - 25
+        placeholderLayer.frame = CGRect(
+            x: isExpanded ? Self.textOriginX : loupeX + loupeSide + SpringboardMetrics.searchCapsuleLoupeSpacing,
+            y: (height - placeholderHeight) / 2,
+            width: isExpanded ? textWidth : placeholderWidth + 2,
+            height: placeholderHeight
+        )
+        CATransaction.commit()
+
+        layOutText(in: CGRect(x: Self.textOriginX - 1, y: Self.fieldInset + 3, width: textWidth + 2, height: height - 2 * Self.fieldInset - 6))
     }
 }
 
