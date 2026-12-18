@@ -338,7 +338,12 @@ final class SpringboardItemLayer: CALayer {
         ) else { return }
         newThumbnailGridLayer.masksToBounds = true
         newThumbnailGridLayer.allowsEdgeAntialiasing = false
-        jitterLayer.addSublayer(newThumbnailGridLayer)
+        // Under a badge the item already has: the badge stays on top.
+        if let statusLabelLayer {
+            jitterLayer.insertSublayer(newThumbnailGridLayer, below: statusLabelLayer)
+        } else {
+            jitterLayer.addSublayer(newThumbnailGridLayer)
+        }
         thumbnailGridLayer = newThumbnailGridLayer
     }
 
@@ -463,6 +468,9 @@ final class SpringboardItemLayer: CALayer {
         if let closeBoxLayer {
             closeBoxLayer.frame = Self.closeBoxFrame(imageFrame: iconFrame, closeBoxSize: closeBoxLayer.bounds.size)
         }
+        if let statusLabelLayer, let statusLabel {
+            SpringboardHostSystem.layerFactory.setStatusLabel(statusLabel, of: statusLabelLayer, in: iconFrame)
+        }
 
         if isFolder {
             // Bounds and position rather than the frame, which is undefined under the 1.1 scale the square has
@@ -495,6 +503,52 @@ final class SpringboardItemLayer: CALayer {
     /// `round(icon side × 0.15625)`, rounding half down as 15's `sub_10006AF28` did.
     static func cornerRadius(forIconSide iconSide: CGFloat) -> CGFloat {
         ceil(iconSide * 0.15625 - 0.5)
+    }
+
+    // MARK: - Badge
+
+    /// The badge's label; nil without a badge.
+    private(set) var statusLabel: String?
+    /// The badge, macOS 15's `statusLayer`: made when a label first comes and dropped when it goes
+    /// (`-[ECSBItemLayer setStatus:]`, 15.5 `0x100021638`), on top of the jitter layer, so that it shakes with
+    /// the icon in jiggle mode and is carried with it in a drag, but outside the picture's group blending. It is
+    /// laid out on the icon's resting frame, a folder's whole icon rather than its frosted square, as 15's was on
+    /// its picture (`-[ECSBItemLayer layout]`, `0x100020A14`).
+    private(set) var statusLabelLayer: CALayer?
+
+    /// Shows `label` on the icon, or takes the badge away for nil, without animation. `appearance` colours a
+    /// replica of the Dock's badge, made when the first label comes.
+    func setStatusLabel(_ label: String?, appearance: SpringboardBadgeAppearance) {
+        guard label != statusLabel || (label != nil && statusLabelLayer == nil) else { return }
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        defer { CATransaction.commit() }
+        statusLabel = label
+        guard let label else {
+            statusLabelLayer?.removeFromSuperlayer()
+            statusLabelLayer = nil
+            return
+        }
+        let layerFactory = SpringboardHostSystem.layerFactory
+        if statusLabelLayer == nil {
+            guard let newStatusLabelLayer = layerFactory.makeStatusLabelLayer(scaleFactor: Float(contentsScale), appearance: appearance) else { return }
+            newStatusLabelLayer.opacity = showsStatusLabel ? 1 : 0
+            jitterLayer.addSublayer(newStatusLabelLayer)
+            statusLabelLayer = newStatusLabelLayer
+        }
+        if let statusLabelLayer {
+            layerFactory.setStatusLabel(label, of: statusLabelLayer, in: iconFrame)
+        }
+    }
+
+    /// Whether the badge shows. A folder's first page flies in and out of the folder icon without its badges, as
+    /// 15's `-[ECSBGroupLayer _showItemElements:]` (15.5 `0x10004D07C`) took their opacity to 0 and back; animated
+    /// if the current transaction animates.
+    var showsStatusLabel = true {
+        didSet {
+            guard showsStatusLabel != oldValue else { return }
+            statusLabelLayer?.opacity = showsStatusLabel ? 1 : 0
+        }
     }
 
     // MARK: - Jiggling

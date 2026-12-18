@@ -60,7 +60,8 @@ package struct BadgeLabelStore: Sendable, Equatable {
 
     package init() {}
 
-    /// Applies `update` and returns the lowercased bundle identifiers whose shown label changed.
+    /// Applies `update` and returns the lowercased bundle identifiers whose shown label changed — its text, or the
+    /// source it came from, which decides how it is written (``displayLabel(forBundleIdentifier:)``).
     @discardableResult
     package mutating func apply(_ update: BadgeLabelUpdate) -> Set<String> {
         // Every application whose label any change may touch, so that only their labels are compared.
@@ -105,14 +106,29 @@ package struct BadgeLabelStore: Sendable, Equatable {
 
     /// The label an application shows; nil when it shows none.
     package func label(forBundleIdentifier bundleIdentifier: String) -> String? {
-        shownLabel(forKey: Self.key(for: bundleIdentifier))
+        shownLabel(forKey: Self.key(for: bundleIdentifier))?.label
+    }
+
+    /// The label an application shows, written as the Dock writes it on its tile: the application's own label
+    /// as it set it, and Notification Center's count with `NSNumberFormatter`'s decimal style — the current
+    /// locale's grouping separators — as `-[DockNotificationCenterBadgeConnection _handleDockBadgeSet:]` (27.2
+    /// `0x1000AE13C`) formats the count usernoted sends. Nil when it shows none.
+    package func displayLabel(forBundleIdentifier bundleIdentifier: String) -> String? {
+        guard let shownLabel = shownLabel(forKey: Self.key(for: bundleIdentifier)) else {
+            return nil
+        }
+        guard shownLabel.source == .notificationCenter, let count = Self.count(in: shownLabel.label) else {
+            return shownLabel.label
+        }
+        return NumberFormatter.localizedString(from: NSNumber(value: count), number: .decimal)
     }
 
     /// The sum of the numeric labels of `bundleIdentifiers`; nil when it is 0.
     ///
-    /// A label counts only when it is made of decimal digits alone; others, such as "!", add nothing. The
-    /// sum is written with the current locale's grouping separators, as iOS writes a folder's badge.
-    package func folderLabel(forBundleIdentifiers bundleIdentifiers: [String]) -> String? {
+    /// A label counts only when it is made of decimal digits alone; others, such as "!", add nothing. macOS 15's
+    /// Launchpad showed the sum as plain digits (`-[LPGroup _recalculateStatusLabel]`, 15.5 `0x10000EE18`,
+    /// wrote it with `-[NSNumber description]`).
+    package func folderCount(forBundleIdentifiers bundleIdentifiers: [String]) -> Int? {
         var sum = 0
         for bundleIdentifier in bundleIdentifiers {
             guard let label = label(forBundleIdentifier: bundleIdentifier), let count = Self.count(in: label) else {
@@ -121,19 +137,30 @@ package struct BadgeLabelStore: Sendable, Equatable {
             let (newSum, overflowed) = sum.addingReportingOverflow(count)
             sum = overflowed ? Int.max : newSum
         }
-        guard sum > 0 else {
-            return nil
-        }
-        return sum.formatted(.number.grouping(.automatic).locale(.autoupdatingCurrent))
+        return sum > 0 ? sum : nil
     }
 
-    private func shownLabel(forKey key: String) -> String? {
+    /// ``folderCount(forBundleIdentifiers:)`` written with the current locale's grouping separators, as iOS
+    /// writes a folder's badge; nil when it is 0.
+    package func folderLabel(forBundleIdentifiers bundleIdentifiers: [String]) -> String? {
+        folderCount(forBundleIdentifiers: bundleIdentifiers).map { sum in
+            sum.formatted(.number.grouping(.automatic).locale(.autoupdatingCurrent))
+        }
+    }
+
+    /// A label an application shows and the source it came from.
+    private struct ShownLabel: Equatable {
+        let label: String
+        let source: BadgeLabelSource
+    }
+
+    private func shownLabel(forKey key: String) -> ShownLabel? {
         guard !disabledBundleIdentifiers.contains(key) else {
             return nil
         }
         for source in BadgeLabelSource.allCases {
             if let label = labelsBySource[source]?[key] {
-                return label
+                return ShownLabel(label: label, source: source)
             }
         }
         return nil

@@ -40,7 +40,7 @@ Launchpad 里的 App 图标右上角显示红色数字角标（信息、邮件�
 - **usernoted 的协议**：Dock 用裸 XPC 连 `com.apple.usernoted.dock`，`message_type` 1 是认证；usernoted 每收到一次认证，先回发「关掉角标的 App」集合（`message_type` 2，`bundle_identifiers`，全小写，Dock 侧 `_handleDisabledBadgesSet:`），再把角标 ≥ 1 的**所有** App 逐个发一遍（`message_type` 1，`bundle_identifier` 与 `badge_count`）。usernoted 只认签名标识为 `com.apple.dock` 的对端，也只给当前唯一的 Dock 连接发——payload 另开连接会顶掉 Dock 自己的。
 - **让它重发一遍**：对现有实例调 `_send_connection_authentication`（`v16@0:8`）。实例在全局 `0x100329BB0`，也可经 `DockAgent.dockNotificationCenterBadgeConnection` 拿；这个方法直接用 `_connection`（偏移 16），为 nil 时会崩，调之前要判空。重发有没有副作用没有实测，读汇编没看到 usernoted 有防重复的状态。
 - **用户的「显示角标」开关**：`-[DockNotificationCenterBadgeConnection badgesDisabledForIdentifier:]`（`B24@0:8@16`，内部先转小写）。它屏蔽该 App 的全部三种角标。
-- **画角标的图层**：`-[DOCKTileLayer setStatusLabel:]` 先 `-[ECStatusLabelLayer initWithMaxSize:128.0 scaleFactor:<屏幕倍率> rightToLeft:<全局字节 0x100329C08>]`（`@32@0:8d16f24B28`），再 `setLabelDescription:`（`v24@0:8@16`），描述是 `-[ECStatusLabelDescription initWithDefaultPositioningAndString:]`（`@24@0:8@16`），最后 `layoutForFrame:`（`v48@0:8{CGRect=…}16`）。配色读 `DockGlobals` 的图标外观、高对比、降低透明度与深色 Dock：默认 sRGB (1, .2314, .1882, α .92)；高对比或降低透明度时浅色 (1, .259, .212, 1)、深色 (.843, 0, .082, 1)；图标样式 2、3（透明）时变白，4、5（着色）时套颜色矩阵；字体 `CTFontCreateUIFontForLanguage(2, 25)`，按最大尺寸 128 计。位置公式在 `layoutForFrame:`（`0x1000a1a28`）里，还没读。
+- **画角标的图层**：`-[DOCKTileLayer setStatusLabel:]` 先 `-[ECStatusLabelLayer initWithMaxSize:128.0 scaleFactor:<屏幕倍率> rightToLeft:<全局字节 0x100329C08>]`（`@32@0:8d16f24B28`），再 `setLabelDescription:`（`v24@0:8@16`），描述是 `-[ECStatusLabelDescription initWithDefaultPositioningAndString:]`（`@24@0:8@16`），最后 `layoutForFrame:`（`v48@0:8{CGRect=…}16`）。配色读 `DockGlobals` 的图标外观、高对比、降低透明度与深色 Dock：默认 sRGB (1, .2314, .1882, α .92)；高对比或降低透明度时浅色 (1, .259, .212, 1)、深色 (.843, 0, .082, 1)；图标样式 2、3（透明）时变白，4、5（着色）时套颜色矩阵；字体 `CTFontCreateUIFontForLanguage(2, 25)`，按最大尺寸 128 计。`layoutForFrame:` 在 `0x1000101BC`（它调用的 `0x1000a1a28` 只是把归一化的框乘到图标上的辅助函数）：以图标右上角 (1, 1) 为中心，再推回 (0, 0, 1.01, 1.02) 的框里；图片宽 max(文字宽 + 20, 54)、高 54，胶囊比图片窄 4、高 50，文字超过 129.28 从中间截断。
 - **26.6.2 的差别**：锁换成 pthread mutex，结构相同；`_handleDockBadgeSet:` 之后仍调 `-[LPSpringboard setStatusLabel:forPushNotificationWithBundleID:]`（全局 `0x100488018`），运行时有没有实例没查。
 
 ### 不注入时能拿到什么
@@ -66,7 +66,7 @@ Launchpad 里的 App 图标右上角显示红色数字角标（信息、邮件�
 
 - 独立版怎么知道用户关掉了某个 App 的角标（第 4 步查清）：设置在 usernoted 群组容器里的偏好文件 `~/Library/Group Containers/group.com.apple.usernoted/Library/Preferences/group.com.apple.usernoted.plist` 的 `apps` 数组，不在 `com.apple.ncprefs`（26 起不再更新，26 的虚拟机上没有这个域）。照 27.2.1 usernoted 的判断：允许通知（`flags & 0x2000000`）、授权显示角标（`auth & 0x1`，没有 `auth` 的按默认授权）、「标记应用程序图标」（`flags & 0x2`）三条都成立才显示。
 - `_send_connection_authentication` 重发一次没有副作用：第 3 步在测试机上看 usernoted 与 Dock 的日志。
-- 15 的 Launchpad 里角标的位置与抖动时显不显示：第 5 步读 15.5 的 `ECSBItemLayer` 与 27.2 的 `-[ECStatusLabelLayer layoutForFrame:]` 定下来。
+- 15 的 Launchpad 里角标的位置与显隐（第 5 步查清）：`-[ECSBItemLayer setStatus:]`（15.5 `0x100021638`）把 `ECStatusLabelLayer` 加到 `jitterLayer` 最上面，`layout` 按图片的框调 `layoutForFrame:`；抖动、拖动时不藏；文件夹开合时第一页的角标不带动画地藏起，打开完成后 0.1 秒里与页码点一起淡回（`-[ECSBGroupLayer _showItemElements:]` `0x10004D07C`）；文件夹的和用 `-[NSNumber description]`，不带分隔符。
 
 ## 提议方案
 
@@ -275,7 +275,7 @@ package enum LiveIconRenderer {
 ```
 
 - **角度**：时针 (h mod 12)·π/6 + m·π/360，分针 m·π/30（整分重画时秒取 0）；iOS 秒针图层的初始角度是 (秒 + 小数秒)/30·π，动画从这个角度起转一整圈、`repeatCount = .infinity`、线性。
-- **数字格式**：角标原样显示来源给的字符串；文件夹的和用十进制 `NumberFormatter`（带千分位），与 iOS 一致。
+- **数字格式**：App 自己设的角标原样显示；通知中心的数量照 Dock 的 `_handleDockBadgeSet:` 用十进制 `NumberFormatter`（带千分位）；15 样式下文件夹的和照 15 不带分隔符，iOS 样式下带千分位，与 iOS 一致。
 - **iOS 角标宽度**：`max(textWidth + 12, 26)`，文字超过 65 pt 时中间截断。
 
 ## 影响
@@ -323,11 +323,11 @@ package enum LiveIconRenderer {
    - 行为：`readsBadgeCountsReadOnly`；`rereadsWhenWriteAheadLogChanges`；`appliesUserDisabledBadges`（查不到设置时此条改为记进已知降级）；`reportsNothingWhenDatabaseIsMissing`
    - 验收：测试 MacBook（27）与 26 虚拟机上 `open -n /Applications/Launchpad.app --args --self-check`，日志列出 `com.apple.mobilesms`，两台都不弹授权框（TCC 日志里没有 Launchpad 的询问）
    - 证据：`NotificationCenterBadgeDatabaseTests` 与全量 `swift test` 退出码 0；MacBook 27.2.1 独立版自检「Notification Center badges: com.apple.mobilephone 1, com.apple.mobilesms 250」「badges turned off for 78 application(s); hidden counts: com.apple.mobilephone, com.apple.mobilesms」，TCC 日志里没有询问；26.6.2 虚拟机上用同样读法的小 App 只读打开成功、没有询问（那里没有带数量的 App）
-5. **15 样式的角标图层** —— `SpringboardLayerFactory`、`DockLayerFactory`、`ReplicaStatusLabelLayer`、`SpringboardItemLayer`、`SpringboardInterface`、`StatusLabelLayerTests`、`DockSignatureTests`
+5. **15 样式的角标图层**（已完成） —— `SpringboardLayerFactory`、`DockLayerFactory`、`ReplicaStatusLabelLayer`、`SpringboardItemLayer`、`SpringboardInterface`、`StatusLabelLayerTests`、`DockSignatureTests`
    - 依赖：步骤 1
    - 行为：`placesBadgeAsLaunchpad15Did`（位置读自 15.5 与 27.2，结论写进实现说明）；`replicaMatchesDockColorsForEachIconStyle`；`showsFolderSumOnFolderIcon`；`hidesBadgeDuringFolderThumbnailAnimation`；`keepsBadgeOutOfImageGroupBlending`
    - 验收：离屏 `CARenderer` 画出等价图层与预期像素比对 → 测试退出码 0；要你看：测试 MacBook 上 Launchpad 里信息图标的「250」与 Dock 栏里的角标同色同字
-   - 证据：
+   - 证据：离屏 `CARenderer` 读到替身胶囊 (235, 54, 44) 带白字，`StatusLabelLayerTests` 等与全量 `swift test` 退出码 0；4 个 Dock 方法的编码在 17 个构建（26.0–27.2）里一致；两个 scheme 构建退出码 0；`-[IFColor cgColor]` 在 MacBook 27.2.1 与 26.6.2 虚拟机上用 JXA 读到 `^{CGColor=}16@0:8`。上屏对照并入 C1
 6. **日历的实时图标** —— `LiveIconRenderer`（日历）、`SpringboardIconProvider`、`SpringboardLiveIcons`（日期变化）、`Package.swift`、私有接口头文件、`LiveIconRendererTests`
    - 依赖：无
    - 行为：`rendersCalendarForGivenDate`；`rendersDifferentImagesForDifferentDays`；`rerendersAfterDayChangeWhileShown`；`fallsBackToStaticIconWhenRenderingFails`
@@ -380,3 +380,7 @@ C1. **检查点：两版、两个系统上角标与实时图标都对** —— �
 | 2026-12-18 | 关掉角标的设置改读 usernoted 群组容器里的偏好文件，规则照 usernoted 的三条 | `com.apple.ncprefs` 从 26 起不再更新；只看 0x2 一位不够（电话开着这一位但不允许通知） |
 | 2026-12-18 | 独立版每次读库都只读打开、跑一条 `SELECT` 就关，不用 `immutable` / `nolock`；监视 `db-wal` 与所在目录，250 ms 内的改动并成一次重读 | WAL 下读者不挡 usernoted 写，也读不到写了一半的页 |
 | 2026-12-18 | 已知降级：独立版算出关掉角标的 App 78 个，注入版同一天从 usernoted 收到 79 个，差的 1 个没查出来；MDM 描述文件强加的设置不读 | 影响只在极个别 App 是否显示角标 |
+| 2026-12-18 | 工厂建角标图层时多传一份外观（样式、着色色、增强对比度、降低透明度、深色），只给替身用；`SpringboardIconStyle` 加 `tintColor` | 替身要照 Dock 的配色表画，Dock 的真类自己读 `DockGlobals` |
+| 2026-12-18 | Dock 的 4 个角标方法单独成一张清单，第一次用时核对，对不上只是不显示角标 | 角标是可选功能 |
+| 2026-12-18 | 最后启动角标来源的那个界面才停它 | 离屏自检启动来源 5 秒后才拆界面，期间真正打开的界面会接管来源 |
+| 2026-12-18 | 已知降级（独立版替身）：文字宽用 `CTLineGetTypographicBounds` 量、截断符用「…」、着色样式缺着色色时画默认红色 | Dock 用的是私有函数与自己的本地化字符串 |

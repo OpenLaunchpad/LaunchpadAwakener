@@ -234,6 +234,25 @@ struct DockProxySignatureTests {
         ])
     }
 
+    /// macOS 15's badge, the Dock's own `ECStatusLabelLayer`, as `-[DOCKTileLayer setStatusLabel:]` makes it. The
+    /// same encodings in every Dock from 26.0 to 27.2. Checked on first use rather than before the hooks: a Dock
+    /// that changed them only loses the springboard's badges.
+    @Test func statusLabelLayer() {
+        #expect(DockStatusLabelLayerImplementation.runtimeClassName == "ECStatusLabelLayer")
+        expectRequirements(DockStatusLabelLayerImplementation.methodRequirements, toMatch: [
+            "initWithMaxSize:scaleFactor:rightToLeft:": "@32@0:8d16f24B28",
+            "setLabelDescription:": "v24@0:8@16",
+            "layoutForFrame:": "v48@0:8{CGRect={CGPoint=dd}{CGSize=dd}}16",
+        ])
+        #expect(DockStatusLabelDescriptionImplementation.runtimeClassName == "ECStatusLabelDescription")
+        expectRequirements(DockStatusLabelDescriptionImplementation.methodRequirements, toMatch: [
+            "initWithDefaultPositioningAndString:": "@24@0:8@16",
+        ])
+        #expect(DockLayerFactory.statusLabelMethods.count == 4)
+        let requiredClassNames = Set(DockHostInterface.requiredMethods.map(\.className))
+        #expect(requiredClassNames.isDisjoint(with: ["ECStatusLabelLayer", "ECStatusLabelDescription"]))
+    }
+
     @Test func glass() {
         #expect(DockGlassMaterialLayerControllerImplementation.runtimeClassName == "DockGlassMaterialLayerController")
         expectRequirements(DockGlassMaterialLayerControllerImplementation.methodRequirements, toMatch: [

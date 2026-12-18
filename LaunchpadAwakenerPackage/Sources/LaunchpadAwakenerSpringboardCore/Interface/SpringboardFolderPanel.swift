@@ -232,6 +232,8 @@ final class SpringboardFolderPanel {
             // and came out with it.
             pages.scrollLayer.position = CGPoint(x: scrollPosition.x + folderCellRect.minX, y: scrollPosition.y + folderCellRect.minY)
             minimize(firstPageItemLayers, intoThumbnailGrid: thumbnailGridRect)
+            // The pictures fly out without their badges (`-[ECSBGroupLayer _showItemElements:]`, 15.5 `0x10004D07C`).
+            firstPageItemLayers.forEach { $0.showsStatusLabel = false }
         }
         pages.pagerControlLayer.opacity = 0
         folderItemLayer.opacity = 0
@@ -249,9 +251,11 @@ final class SpringboardFolderPanel {
                     completion(false)
                     return
                 }
+                // The page dots and the badges come back together (15.5 `0x10004E2C0`).
                 CATransaction.begin()
                 CATransaction.setAnimationDuration(0.1)
                 self.pages.pagerControlLayer.opacity = 1
+                firstPageItemLayers.forEach { $0.showsStatusLabel = true }
                 CATransaction.commit()
                 // The pictures are full size and in place again; 15's `_removeItemLayerFilters`.
                 CATransaction.begin()
@@ -296,13 +300,17 @@ final class SpringboardFolderPanel {
         let isAnimated = !SpringboardPreferences.reducesMotion
         let firstPageItemLayers = Self.itemLayersInPanel(pages.pageGrids.first?.itemLayers ?? [], folderLayer: folderLayer)
 
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
         if !isAnimated {
             // The panel goes at once; only the pages fade back.
-            CATransaction.begin()
-            CATransaction.setDisableActions(true)
             folderLayer.opacity = 0
-            CATransaction.commit()
+        } else if folderItemLayer != nil {
+            // The pictures fly into the thumbnails without their badges, which go at once
+            // (`GroupLayer_animatedHideBlock`, 15.5 `0x10004E63C`).
+            firstPageItemLayers.forEach { $0.showsStatusLabel = false }
         }
+        CATransaction.commit()
         CATransaction.begin()
         CATransaction.setAnimationDuration(Self.animationDuration)
         CATransaction.setCompletionBlock {

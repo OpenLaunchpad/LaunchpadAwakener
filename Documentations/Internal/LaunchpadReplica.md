@@ -251,6 +251,20 @@ hook 装好后，payload 在主队列上对 Dock 现有的实例调一次 `_send
 
 **通知中心的角标（独立版）：只读 usernoted 的数据库，关掉的按 usernoted 的设置算。** 独立版收不到 usernoted 发给 Dock 的消息，改读它存数量的库（`~/Library/Group Containers/group.com.apple.usernoted/db2/db`），盯着 `db-wal` 的变化重读；「关掉角标的 App」照 usernoted 的算法从它群组容器里的设置算（允许通知 `flags & 0x2000000`、标记图标 `flags & 0x2`、授权 `auth & 0x1`，三条都成立才显示）。不读 `com.apple.ncprefs`：26 起它不再更新。细节见[独立版实现说明](StandaloneLaunchpad.md)「通知中心的角标读 usernoted 的数据库」。
 
+**15 样式的角标：照 15.5 的 `ECSBItemLayer` 放，注入版用 Dock 自己的 `ECStatusLabelLayer` 画。** 15.5 的图标有一个 `statusLayer`，就是 Dock 栏格子上那个 `ECStatusLabelLayer`：`-[ECSBItemLayer setStatus:]`（15.5 `0x100021638`）在第一次有角标时 `initWithMaxSize:128 scaleFactor:<图标的倍率> rightToLeft:<全局>` 建一个、加到 `jitterLayer` 的最上面（有下载进度条时插在它下面），角标没了就移除；`-[ECSBItemLayer layout]`（`0x100020A14`）每次都用图片的 frame 调 `layoutForFrame:`，所以角标跟着图标抖动、跟着拖动走，抖动与拖动时都不藏。文件夹图标没有自己的 `layout`，同样按整个图标的框放，不是按缩小的方块。复刻的 `SpringboardItemLayer.statusLabelLayer` 照此放在 `jitterLayer` 里、图片组（`imageGroupLayer`）之外，按图标静止时的 `iconFrame` 布局；图层经 `SpringboardLayerFactory.makeStatusLabelLayer(scaleFactor:appearance:)` 拿，标签与位置经 `setStatusLabel(_:of:in:)` 设。
+
+角标的大小与位置都在 27.2 的 `ECStatusLabelLayer` 里，按「图标 128 个单位宽」算好再缩放到实际图标上：`_renderBadgeImage`（`0x1000103D4`）用 `CTFontCreateUIFontForLanguage(kCTFontUIFontSystem, 25)` 量文字，超过 128 × 1.01 = 129.28 就从中间截断（截断符是 Dock 本地化的 `ellipsis`），图片宽 max(文字宽 + 20, 54)、高 54，文字居中、单独一个「1」左移 1 个单位；背后的红色胶囊比图片窄 4、高 50，两端是半圆，下面垫两层阴影（不透明度都是 0.2，半径 3、向下 1，与半径 1.75、不偏移）。位置由描述的默认定位决定（`initWithDefaultPositioningAndString:` → `-[ECStatusLabelDescription normalizedBounds:normalizedCenter:]` `0x1000487F0` 的第 1 种）：以图标右上角 (1, 1) 为中心，再推回 (0, 0, 1.01, 1.02) 这个框里，所以角标的右缘最多伸出图标 1%、上缘 2%；`layoutForFrame:`（`0x1000101BC`）把归一化的框乘上图标的框、每一项四舍五入（`0x1000A1A28`）。64 点的图标上一位数的角标是 27 × 27，左下角在图标的 (38, 38)。这些在 26.0 到 27.2 的 17 个 Dock 构建里签名都一样：`initWithMaxSize:scaleFactor:rightToLeft:` `@32@0:8d16f24B28`、`setLabelDescription:` `v24@0:8@16`、`layoutForFrame:` `v48@0:8{CGRect=…}16`、`initWithDefaultPositioningAndString:` `@24@0:8@16`，记在 `DockSignatureTests`。
+
+颜色由 Dock 自己读 `DockGlobals` 定（`updateBadgeColor` `0x1000A1AE0` 定胶囊，`_renderBadgeImage` 定文字）：默认与深色图标样式下胶囊是 sRGB (1, 0.2314, 0.1882, 0.92)，开了增强对比度或降低透明度时变成不透明的 (1, 0.259, 0.212)，深色 Dock 下再暗成 (0.843, 0, 0.082)，文字白色；透明样式（2、3）胶囊白、文字灰 0.35；着色浅色（4）的胶囊是着色亮度 −0.5 后再叠 90% 的白，文字是着色亮度 −0.5；着色深色（5）的胶囊是着色亮度 +0.1，文字是着色经 plus-darker 0.55。独立版的等价图层照这张表画，见[独立版实现说明](StandaloneLaunchpad.md)。
+
+**数字怎么写照 15 与 Dock。** App 自己设的角标原样显示；通知中心的数量照 `_handleDockBadgeSet:`（27.2 `0x1000AE13C`）用 `NSNumberFormatter` 的十进制样式写，带当前地区的千分位（`BadgeLabelStore.displayLabel(forBundleIdentifier:)`）。文件夹显示里面所有页上 App 的纯数字角标之和，照 15.5 的 `-[LPGroup _recalculateStatusLabel]`（`0x10000EE18`）用 `-[NSNumber description]` 写成不带分隔符的数字（`folderCount(forBundleIdentifiers:)`）；15 拿已经带了千分位的字符串去加，「1,250」这样的会被漏掉，复刻存的是数字，不会漏。
+
+**界面显示期间角标来源一直开着，收起时停掉。** `SpringboardController.show` 建好界面就调 `SpringboardInterface.startBadges(from: host.badgeSource)`，`tearDown()` 里停掉；来源报来的更新合进界面自己的 `BadgeLabelStore`，再按变了的 bundle ID 只更新对应的图标、以及装着它们的文件夹（主页、打开的文件夹、正被拖着的与拖动留下的空位里的图标都算）。图标的格子每次填好时也按当时的表放一次角标。最后启动来源的界面才有资格停它：收起后才拆掉的旧界面不会停掉新界面刚启动的来源。
+
+**文件夹开合的缩略图动画期间，里面第一页的角标先藏起来。** 15.5 的 `-[ECSBGroupLayer _showItemElements:]`（`0x10004D07C`）在文件夹开始打开（`prepareForAnimatedShow`）与开始合上（`GroupLayer_animatedHideBlock` `0x10004E63C`）时不带动画地把第一页各图标 `statusLayer` 的不透明度设成 0，打开完成后（`0x10004E2C0`）与页码点一起在 0.1 秒里淡回 1。复刻的 `SpringboardItemLayer.showsStatusLabel` 在 `SpringboardFolderPanel` 的同样三处设。主页上那个文件夹图标在开合期间整个是透明的，它的角标随它一起淡出淡入。
+
+**Dock 的这几个方法不在启动前的整批核对里。** `ECStatusLabelLayer` 与 `ECStatusLabelDescription` 的 4 个方法单独成一张清单（`DockLayerFactory.statusLabelMethods`），第一次建角标时核对；对不上时 `makeStatusLabelLayer` 给 nil，只是不显示角标，并留一条 `The Dock's badge layer is missing or changed (…)`。开发构建的离屏自检会启动宿主的角标来源，5 秒后写一行 `Self-check: badges: N of M item(s) show a badge: …` 再拆掉界面。
+
 **自动注入的两道保护。** 同一个 Dock 进程的注入与 payload 的暂存都只进行一次（App 启动时的注入与进程监视的注入会同时开始）；从交出 payload 起 Dock 连续 3 次在 15 秒内退出（注入途中就崩的也算），就自动关掉自动注入并说明原因，免得一个加载即崩溃的 payload 让 Dock 循环崩溃。
 
 ## 模块结构
@@ -298,7 +312,7 @@ LaunchpadAwakenerPackage/Sources/LaunchpadAwakenerSpringboardCore/
     ├── SpringboardFolderPanel.swift    # 打开的文件夹（ECSBGroupLayer）与改名编辑框
     ├── SpringboardTextEditing.swift    # 改名的文字与选区、按键的读法、字间位置（纯计算）
     ├── SpringboardPageGrid.swift       # 每页一个网格（Dock 里是 ECGridLayer）及其数据源
-    ├── SpringboardItemLayer.swift      # 图标、文件夹图标与标题（ECSBItemLayer、ECSBGroupItemLayer、ECSBLabelLayer）
+    ├── SpringboardItemLayer.swift      # 图标、文件夹图标、标题与角标（ECSBItemLayer、ECSBGroupItemLayer、ECSBLabelLayer、statusLayer）
     ├── SpringboardControlLayers.swift  # 页码、搜索框与 iOS 风格的搜索胶囊、无结果
     ├── SpringboardMetrics.swift        # 15.5 的主界面几何（纯计算）
     ├── SpringboardFolderMetrics.swift  # 15.5 的文件夹几何（纯计算）
@@ -309,7 +323,7 @@ LaunchpadAwakenerPackage/Sources/LaunchpadAwakenerSpringboardCore/
     ├── SpringboardEntry.swift          # 「打开 Apps」请求的应答：打开、关闭，或认出点 Apps 图标后不动（纯计算）
     ├── SpringboardDisplay.swift        # 开在哪块屏：Dock 所在的屏，读不到或已拔掉时退回主屏；显示器的缩放与重配置回调
     ├── SpringboardKeyFocus.swift       # 失去键盘焦点时 15 收不收起（纯计算）
-    ├── SpringboardReplicaLayers.swift  # Dock 的 EC* 图层类的等价实现（独立版用；见独立版实现说明）
+    ├── SpringboardReplicaLayers.swift  # Dock 的 EC* 图层类与角标（ECStatusLabelLayer）的等价实现（独立版用；见独立版实现说明）
     ├── SpringboardReplicaComparison.swift # 开发构建：在 Dock 里把等价图层与 Dock 的类对照
     └── SpringboardSelfCheck.swift      # 开发构建的离屏自检
 
@@ -325,7 +339,7 @@ LaunchpadAwakenerPackage/Sources/LaunchpadAwakenerPayloadCore/
 │   ├── DockBadgeSource.swift           # 注入版的角标来源：运行中 App 的角标加通知中心的
 │   ├── DockGlassMaterial.swift         # Dock 自己的液态玻璃（Cmd-Tab 切换器那套控制器）
 │   ├── DockEnvironment.swift           # Dock 所在的屏、方向、厚度、刘海、图标样式；DockBar 与 DisplayDescriptor 的 proxy
-│   ├── DockLayerFactory.swift          # ECGridLayer、ECImageGridLayer、ECTextLayer、ECShadowTextLayer、材质
+│   ├── DockLayerFactory.swift          # ECGridLayer、ECImageGridLayer、ECTextLayer、ECShadowTextLayer、材质、角标（ECStatusLabelLayer，单独核对）
 │   ├── DockApplicationUninstaller.swift # Dock 的卸载器
 │   ├── DockDropTarget.swift            # 拖到 Dock：往 Dock 的事件队列里排进入、放下、离开，松手前确认间隙
 │   ├── DockDragWindow.swift            # 图标在 Dock 上时所在的 500 层透明窗口
@@ -404,6 +418,8 @@ LaunchpadAwakenerPackage/Sources/LaunchpadAwakenerPayloadCore/
 - **在真实的 Dock 里验证过了**（2026-11-11，用户亲自在一台 27.2（26B123）上运行）：`DockBar` 与 `DockGlobals` 都在 `__DATA,__common` 里，各只有一个槽持有它们——日志是 `Found DockBar in __DATA,__common, 1 slot(s)` 与 `Found DockCore.DockGlobals in __DATA,__common, 1 slot(s)`。控制面板开着时每三秒现场扫一次，近百次里每次都只找到那一个槽（那时每扫一次都写一行日志，这之后改成只有答案变化时才写）。
 - **macOS 26 上也验证过了**（2026-11-11，在 26.6.2 的虚拟机里非交互跑的）：注入后两个全局同样各在 `__DATA,__common` 的一个槽里被找到，26 上 `DockGlobals` 是 Objective-C 类，日志写的就是 `Found DockGlobals in __DATA,__common, 1 slot(s)`；同一次注入 23 个方法签名全部吻合、两个 hook 都装上，离屏自检的网格、缩略图、选中材质、壁纸与 97 个图标都与改前一致。玻璃退回模糊是 26 上本来就有的降级（见「已知降级」），与这次改动无关。
 - 多显示器（2026-11-11，只在开发机上，不碰 Dock）：单元测试覆盖选屏（开在 Dock 所在的屏；读不到、或那块屏已拔掉时退回主屏）、重配置回调的判断（Begin 之后的每个回调都算）、失去键盘焦点的判断表（0x1000 与 0xF102 收起，0x4000 等不收，正在输入或删除确认开着时不收）与类型 21 事件的读法、搜索框有字就算正在输入、`forceDockOntoDisplay:` 的替换与 `DisplayDescriptor.identifier` 的编码。`swift test` 合计 554 个测试通过，`RunScript.sh` 的完整构建与三个架构切片校验通过。没有部署到测试机：MacBook 改装了 15，26 虚拟机上当时装着另一项功能等用户验收的构建。多屏的效果、Dock 被拦住不换屏、失焦时 Dock 实际收到哪个码，都要在接着第二块屏的真机上看。
+
+- 15 样式的角标（2026-12-18，只在开发机上，不碰 Dock）：先在 15.5 与 27.2 的 Dock 里读了 `ECSBItemLayer` 放角标、`ECSBGroupLayer` 开合时藏角标、`ECStatusLabelLayer` 定大小、位置与颜色的那几个函数（地址见上文「15 样式的角标」），4 个方法的编码从 26.0 到 27.2 的 17 个 Dock 二进制的 Objective-C 元数据里逐个读出、完全相同。单元测试（`StatusLabelLayerTests`）：64 点图标上一位数的角标落在 (48, 58, 27, 27)，图标上的角标按 `iconFrame` 放、伸出右缘与上缘不超过 1% 与 2%（`placesBadgeAsLaunchpad15Did`）；角标随文字变宽、过长时截断，图片按倍率出图；六种样式与两项辅助功能的胶囊与文字颜色，以及离屏 `CARenderer` 画出的红色胶囊与白字（`replicaMatchesDockColorsForEachIconStyle`）；文件夹显示所有页的纯数字之和，降到 0 时角标移除（`showsFolderSumOnFolderIcon`）；文件夹开合时第一页的角标藏起、打开完成后回来、合上时立刻藏起（`hidesBadgeDuringFolderThumbnailAnimation`）；角标在 `jitterLayer` 上、图片组之上之外，抖动时还在（`keepsBadgeOutOfImageGroupBlending`）；经控制器显示时启动来源、收起时停掉，更新只到点名的 App 与装着它们的文件夹，被新界面接管的来源不被旧界面停掉。`DockSignatureTests` 记下 4 个方法的编码，并核对它们不在启动前的整批清单里。没有在 Dock 里跑过，信息的「250」与 Dock 栏的角标是否同色同字要在测试 MacBook 上看。
 
 ## 已知降级
 

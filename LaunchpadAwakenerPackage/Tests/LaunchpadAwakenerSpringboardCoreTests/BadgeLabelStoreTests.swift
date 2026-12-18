@@ -1,3 +1,4 @@
+import Foundation
 @testable import LaunchpadAwakenerSpringboardCore
 import Testing
 
@@ -111,5 +112,38 @@ struct BadgeLabelStoreTests {
         #expect(store.label(forBundleIdentifier: "com.apple.MobileSMS") == "250")
         #expect(store.label(forBundleIdentifier: "com.apple.podcasts") == "11")
         #expect(store.label(forBundleIdentifier: "com.apple.Notes") == "2")
+    }
+
+    /// macOS 15's badge shows a label as the Dock would: an application's own label as it set it, and
+    /// Notification Center's count the way `-[DockNotificationCenterBadgeConnection _handleDockBadgeSet:]` (27.2
+    /// `0x1000AE13C`) writes it, with `NSNumberFormatter`'s decimal style.
+    @Test("Notification Center's counts are written with the decimal style, an application's own label as it is")
+    func writesLabelsAsTheDockDoes() {
+        var store = BadgeLabelStore()
+        store.apply(BadgeLabelUpdate(changes: [
+            .label("1250", bundleIdentifier: "com.apple.MobileSMS", source: .notificationCenter),
+            .label("1250", bundleIdentifier: "com.apple.mail", source: .application),
+            .label("New", bundleIdentifier: "com.apple.Notes", source: .notificationCenter),
+        ]))
+
+        let decimalCount = NumberFormatter.localizedString(from: 1250, number: .decimal)
+        #expect(store.displayLabel(forBundleIdentifier: "com.apple.MobileSMS") == decimalCount)
+        #expect(store.displayLabel(forBundleIdentifier: "com.apple.mail") == "1250")
+        #expect(store.displayLabel(forBundleIdentifier: "com.apple.Notes") == "New")
+        #expect(store.displayLabel(forBundleIdentifier: "com.apple.Podcasts") == nil)
+    }
+
+    /// 15.5's `-[LPGroup _recalculateStatusLabel]` wrote the sum with `-[NSNumber description]`: plain digits.
+    @Test("a folder's count is the plain sum, nil for 0")
+    func countsFolderAsPlainSum() {
+        var store = BadgeLabelStore()
+        store.apply(BadgeLabelUpdate(changes: [
+            .label("1200", bundleIdentifier: "com.apple.MobileSMS", source: .notificationCenter),
+            .label("3", bundleIdentifier: "com.apple.mail", source: .application),
+            .label("!", bundleIdentifier: "com.apple.Notes", source: .application),
+        ]))
+
+        #expect(store.folderCount(forBundleIdentifiers: ["com.apple.MobileSMS", "com.apple.mail", "com.apple.Notes"]) == 1203)
+        #expect(store.folderCount(forBundleIdentifiers: ["com.apple.Notes"]) == nil)
     }
 }

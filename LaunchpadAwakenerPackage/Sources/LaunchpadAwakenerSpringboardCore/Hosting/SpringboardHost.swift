@@ -126,6 +126,16 @@ package protocol SpringboardLayerFactory: Sendable {
     /// macOS 15's selection highlight: grey 232/255 that darkens whatever lies behind it
     /// (`-[CALayer setMaterialControl:3 appearance:1]`).
     func applySelectionMaterial(to layer: CALayer)
+
+    /// macOS 15's badge (`ECStatusLabelLayer`, made the way `-[ECSBItemLayer setStatus:]`, 15.5 `0x100021638`,
+    /// made it: at most 128 units across); nil where the Dock's class does not match, and the springboard shows
+    /// no badges. The Dock draws it in its own colours; a replica takes them from `appearance`.
+    func makeStatusLabelLayer(scaleFactor: Float, appearance: SpringboardBadgeAppearance) -> CALayer?
+    /// Shows `label` on a badge made by ``makeStatusLabelLayer(scaleFactor:appearance:)`` and places it on the
+    /// icon at `iconFrame`, a rectangle in the badge's superlayer, as `-[ECStatusLabelLayer layoutForFrame:]`
+    /// places it: on the icon's top right corner, its own size. Laying it out again with the same label only
+    /// moves it.
+    func setStatusLabel(_ label: String, of statusLabelLayer: CALayer, in iconFrame: CGRect)
 }
 
 /// The window the springboard is drawn in.
@@ -207,10 +217,14 @@ package struct SpringboardIconStyle {
     package let iconDescriptor: NSObject
     /// `IconStyle`: 0 and 1 default, 2 and 3 clear, 4 and 5 tinted — light and dark each.
     package let style: UInt8
+    /// The tinted styles' tint, which a replica of the Dock's badge is coloured from; nil where the host does
+    /// not need it, as the Dock draws its own badges.
+    package let tintColor: CGColor?
 
-    package init(iconDescriptor: NSObject, style: UInt8) {
+    package init(iconDescriptor: NSObject, style: UInt8, tintColor: CGColor? = nil) {
         self.iconDescriptor = iconDescriptor
         self.style = style
+        self.tintColor = tintColor
     }
 
     /// The compositing filter the Dock gives its tile images in this style
@@ -434,14 +448,16 @@ package protocol SpringboardInputMethodClient: AnyObject {
 
 // MARK: - Until a host is chosen
 
-/// The host until one is chosen, as in unit tests: no window unless a test gives it one, no wallpaper, no
-/// glass, no hosted fields or deletion confirmation, no uninstaller, no badges and none of the Dock's
+/// The host until one is chosen, as in unit tests: no window or badges unless a test gives it them, no
+/// wallpaper, no glass, no hosted fields or deletion confirmation, no uninstaller and none of the Dock's
 /// resources, a Dock of the default size that takes no drops, and the replicas of the Dock's layer classes.
 final class DetachedSpringboardHost: SpringboardHost {
     nonisolated init() {}
 
     /// Makes the window a test shows the springboard in; nil, as until a test sets it, makes none.
     var windowFactory: ((CGDirectDisplayID) -> (any SpringboardWindow)?)?
+    /// The badge source a test gives the springboard; nil, as until a test sets it, shows no badges.
+    var testBadgeSource: (any SpringboardBadgeSource)?
 
     nonisolated var layerFactory: any SpringboardLayerFactory {
         ReplicaSpringboardLayerFactory()
@@ -476,7 +492,7 @@ final class DetachedSpringboardHost: SpringboardHost {
     }
 
     var badgeSource: (any SpringboardBadgeSource)? {
-        nil
+        testBadgeSource
     }
 
     func makeWindow(onDisplay displayIdentifier: CGDirectDisplayID) -> (any SpringboardWindow)? {

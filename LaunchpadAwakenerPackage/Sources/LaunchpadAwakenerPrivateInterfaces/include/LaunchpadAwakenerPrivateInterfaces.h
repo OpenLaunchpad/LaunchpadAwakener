@@ -28,6 +28,10 @@ NS_ASSUME_NONNULL_BEGIN
 
 - (nullable instancetype)initWithCGColor:(CGColorRef)color NS_SWIFT_NAME(init(cgColor:));
 
+/// The colour as Core Graphics draws it; a tint colours the standalone app's badges in the tinted styles.
+/// Checked in the 26.6 and 27.2.1 dyld shared caches (`^{CGColor=}16@0:8`).
+@property (readonly, nullable) CGColorRef cgColor;
+
 @end
 
 // MARK: - IconServices

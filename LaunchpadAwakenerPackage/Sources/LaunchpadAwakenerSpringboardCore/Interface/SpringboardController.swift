@@ -124,6 +124,7 @@ package final class SpringboardController {
         newInterface.setVisibility(0)
         window = newWindow
         interface = newInterface
+        newInterface.startBadges(from: SpringboardHostSystem.host.badgeSource)
         // A gesture on the Dock from an earlier showing ended while nothing was watching.
         dockGestures.reset()
         newInterface.folderOpennessDidChange = { [weak self] in

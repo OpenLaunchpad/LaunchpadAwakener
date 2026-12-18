@@ -16,6 +16,9 @@ enum SpringboardSelfCheck {
     private static var hasRun = false
     /// The Dock's glass may only be asked for once the Dock is up.
     private static let glassCheckDelay: TimeInterval = 5
+    /// How long the badge sources get to report before the badges are counted: they read off the main thread,
+    /// and inside the Dock Notification Center sends its badges again only once the payload has asked.
+    private static let badgeCheckDelay: TimeInterval = 5
 
     static func runOnce(layout: LaunchpadLayout, metrics: SpringboardMetrics, scale: CGFloat, displayIdentifier: CGDirectDisplayID) {
         guard !hasRun, !layout.pages.isEmpty else { return }
@@ -24,7 +27,16 @@ enum SpringboardSelfCheck {
         let detachedRootLayer = CALayer()
         detachedRootLayer.frame = CGRect(origin: .zero, size: metrics.input.screenSize)
         let interface = SpringboardInterface(layout: layout, metrics: metrics, scale: scale, rootLayer: detachedRootLayer, style: SpringboardPreferences.style, backgroundStyle: nil, applyEdit: { _ in })
-        defer { interface.tearDown() }
+        // With a badge source, the interface stays until its badges have been counted.
+        let badgeSource = SpringboardHostSystem.host.badgeSource
+        defer {
+            if let badgeSource {
+                logBadgesLater(of: interface, from: badgeSource)
+            } else {
+                #log(.info, "Self-check: no badge source; no badges")
+                interface.tearDown()
+            }
+        }
 
         #log(.info, "Self-check: \(interface.geometryDescription, privacy: .public)")
         #log(.info, "Self-check: \(interface.style.description, privacy: .public) style, \(interface.searchFieldDescription, privacy: .public)")
@@ -71,6 +83,19 @@ enum SpringboardSelfCheck {
         DispatchQueue.main.asyncAfter(deadline: .now() + glassCheckDelay) {
             MainActor.assumeIsolated {
                 checkGlassOncePerBuild(frame: detachedRootLayer.frame, scale: scale)
+            }
+        }
+    }
+
+    /// Starts the host's badge source on the off-screen interface, logs how many of its icons show a badge once
+    /// the source has had time to report, and tears the interface down. A springboard shown meanwhile takes the
+    /// source over and keeps it.
+    private static func logBadgesLater(of interface: SpringboardInterface, from badgeSource: any SpringboardBadgeSource) {
+        interface.startBadges(from: badgeSource)
+        DispatchQueue.main.asyncAfter(deadline: .now() + badgeCheckDelay) {
+            MainActor.assumeIsolated {
+                #log(.info, "Self-check: badges: \(interface.badgeSummary, privacy: .public)")
+                interface.tearDown()
             }
         }
     }

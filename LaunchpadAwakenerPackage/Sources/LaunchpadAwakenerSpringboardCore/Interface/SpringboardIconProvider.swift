@@ -42,6 +42,8 @@ final class SpringboardIconProvider {
 
     /// The compositing filter the Dock gives icons in the current style; nil for the default style.
     private(set) var glassCompositingFilterName: String?
+    /// What colours a replica of the Dock's badge in the current style.
+    private(set) var badgeAppearance = SpringboardBadgeAppearance.standard
 
     /// Reads the host's icon style; call before a batch of requests, such as on every show.
     func refreshIconStyle() {
@@ -52,6 +54,7 @@ final class SpringboardIconProvider {
         currentStyle = iconStyle?.style ?? 0
         iconDescriptorTemplate = iconStyle?.iconDescriptor
         glassCompositingFilterName = iconStyle?.glassCompositingFilterName
+        badgeAppearance = .current(iconStyle: iconStyle)
     }
 
     /// The icon, if it is ready; otherwise starts rendering it and returns nil.

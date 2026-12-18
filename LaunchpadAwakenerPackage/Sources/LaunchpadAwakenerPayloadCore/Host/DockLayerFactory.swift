@@ -1,6 +1,7 @@
 import CoreGraphics
 import Foundation
 import ObjCRuntimeToolbox
+import OSToolbox
 import QuartzCore
 
 /// `ECGridLayer`, a grid laid out row by row from the top left, its cells sized from its bounds.
@@ -51,10 +52,30 @@ protocol DockLayerMaterial {
     func setMaterialControl(_ materialControl: UInt, appearance: UInt)
 }
 
+/// `ECStatusLabelLayer`, the badge on a Dock tile and, in macOS 15, on a Launchpad icon.
+@RuntimeClassProxy("ECStatusLabelLayer")
+protocol DockStatusLabelLayer {
+    /// `maxSize` is the width of the icon the badge is drawn for; it is scaled to the icon it is laid out on.
+    init?(maxSize: Double, scaleFactor: Float, rightToLeft: Bool)
+    /// An `ECStatusLabelDescription`; drawn again only when it differs from the one shown.
+    func setLabelDescription(_ labelDescription: AnyObject)
+    /// Places the badge on the icon at `frame`, a rectangle in the badge's superlayer.
+    func layoutForFrame(_ frame: CGRect)
+}
+
+/// `ECStatusLabelDescription`, a badge's label and where it goes on the icon.
+@RuntimeClassProxy("ECStatusLabelDescription")
+protocol DockStatusLabelDescription {
+    /// On the icon's top right corner, as every badge from an application or Notification Center is.
+    init?(defaultPositioningAndString: NSString)
+}
+
 /// The Dock's own layer classes, used as macOS 15's Launchpad used them.
 ///
 /// Every signature here is in ``DockHostInterface/requiredMethods``, so by the time any of this runs
-/// the Dock has been checked to match.
+/// the Dock has been checked to match — except the badge's, ``statusLabelMethods``, which are checked on first
+/// use: a Dock without them only loses the springboard's badges.
+@Loggable(subsystem: "com.MxIris.LaunchpadAwakener", category: "DockLayerFactory")
 enum DockLayerFactory {
     // MARK: - Signatures
 
@@ -79,6 +100,31 @@ enum DockLayerFactory {
             ofClassNamed: DockLayerMaterialImplementation.runtimeClassName,
             requirements: DockLayerMaterialImplementation.methodRequirements
         )
+
+    /// The badge's methods, not in ``DockHostInterface/requiredMethods``.
+    static let statusLabelMethods: [DockMethodSignature] =
+        DockMethodSignature.signatures(
+            ofClassNamed: DockStatusLabelLayerImplementation.runtimeClassName,
+            requirements: DockStatusLabelLayerImplementation.methodRequirements
+        )
+        + DockMethodSignature.signatures(
+            ofClassNamed: DockStatusLabelDescriptionImplementation.runtimeClassName,
+            requirements: DockStatusLabelDescriptionImplementation.methodRequirements
+        )
+
+    /// Whether the running Dock has the badge's methods with the signatures they were written against.
+    static let isStatusLabelAvailable: Bool = checkStatusLabelMethods()
+
+    private static func checkStatusLabelMethods() -> Bool {
+        let mismatchedNames = statusLabelMethods.compactMap { signature in
+            signature.isPresent ? nil : signature.methodName
+        }
+        guard mismatchedNames.isEmpty else {
+            #log(.error, "The Dock's badge layer is missing or changed (\(mismatchedNames.joined(separator: ", "), privacy: .public)); the springboard shows no badges")
+            return false
+        }
+        return true
+    }
 
     // MARK: - ECGridLayer
 
@@ -147,6 +193,32 @@ enum DockLayerFactory {
         dockShadowTextLayer.setTextShadowColor(color)
         dockShadowTextLayer.setTextShadowOffset(offset)
         dockShadowTextLayer.setTextShadowBlur(blur)
+    }
+
+    // MARK: - ECStatusLabelLayer
+
+    /// The width of the icon a badge is drawn for, which `-[DOCKTileLayer setStatusLabel:]` (27.2) and 15's
+    /// `-[ECSBItemLayer setStatus:]` (15.5 `0x100021638`) both make it with.
+    static let statusLabelMaximumSize: Double = 128
+
+    /// A badge, left to right, the way 15's `-[ECSBItemLayer setStatus:]` made one; nil where the Dock's badge
+    /// methods do not match.
+    static func makeStatusLabelLayer(scaleFactor: Float) -> CALayer? {
+        guard isStatusLabelAvailable else { return nil }
+        return DockStatusLabelLayerImplementation(maxSize: statusLabelMaximumSize, scaleFactor: scaleFactor, rightToLeft: false)?.host as? CALayer
+    }
+
+    /// Shows `label` on a badge made by ``makeStatusLabelLayer(scaleFactor:)``, positioned by default, and lays
+    /// it out on the icon at `iconFrame`, as 15's `-[ECSBItemLayer layout]` (`0x100020A14`) laid it out on its
+    /// picture's frame. The Dock draws the label again only when it changed.
+    static func setStatusLabel(_ label: String, of statusLabelLayer: CALayer, in iconFrame: CGRect) {
+        guard
+            isStatusLabelAvailable,
+            let dockStatusLabelLayer = DockStatusLabelLayerImplementation(statusLabelLayer),
+            let labelDescription = DockStatusLabelDescriptionImplementation(defaultPositioningAndString: label as NSString)?.host
+        else { return }
+        dockStatusLabelLayer.setLabelDescription(labelDescription)
+        dockStatusLabelLayer.layoutForFrame(iconFrame)
     }
 
     // MARK: - Materials

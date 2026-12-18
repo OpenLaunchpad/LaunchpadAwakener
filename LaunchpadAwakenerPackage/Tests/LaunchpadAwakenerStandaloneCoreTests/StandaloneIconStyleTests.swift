@@ -33,6 +33,17 @@ struct StandaloneIconStyleTests {
         #expect(descriptor.tintColor === customColor)
     }
 
+    /// The tint a badge is coloured with in the tinted styles, as IconFoundation holds it.
+    @Test func tintColorsGiveTheirCoreGraphicsColor() throws {
+        let customColor = try #require(IFColor(cgColor: CGColor(red: 0.2, green: 0.4, blue: 0.8, alpha: 1)))
+        let systemColor = try #require(IFColor(systemColor: 7, appearance: 0, contrast: 0, vibrancy: 0))
+
+        let customComponents = try #require(customColor.cgColor?.components)
+        #expect(customComponents.count == 4)
+        #expect(abs(customComponents[2] - 0.8) < 0.01)
+        #expect(systemColor.cgColor != nil)
+    }
+
     @Test func skyLightHasAnIconAppearanceConfiguration() throws {
         let configuration = try #require(SLSIconAppearanceConfiguration.fetchCurrentIconAppearanceConfiguration())
 

@@ -138,6 +138,16 @@ struct DockSpringboardLayerFactory: SpringboardLayerFactory {
     func applySelectionMaterial(to layer: CALayer) {
         DockLayerFactory.setMaterialControl(3, appearance: 1, of: layer)
     }
+
+    /// The Dock's own `ECStatusLabelLayer`, which colours itself from the Dock's settings: `appearance` is the
+    /// replica's.
+    func makeStatusLabelLayer(scaleFactor: Float, appearance: SpringboardBadgeAppearance) -> CALayer? {
+        DockLayerFactory.makeStatusLabelLayer(scaleFactor: scaleFactor)
+    }
+
+    func setStatusLabel(_ label: String, of statusLabelLayer: CALayer, in iconFrame: CGRect) {
+        DockLayerFactory.setStatusLabel(label, of: statusLabelLayer, in: iconFrame)
+    }
 }
 
 /// The Dock's uninstaller, through ``DockApplicationUninstaller``.

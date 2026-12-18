@@ -165,6 +165,14 @@ final class SpringboardInterface {
     private var longPressedItemLayer: SpringboardItemLayer?
     private var optionKeyJiggle = SpringboardOptionKeyJiggle()
 
+    /// The host's badge source while this showing has it started; see ``startBadges(from:)``.
+    private var badgeSource: (any SpringboardBadgeSource)?
+    /// The showing that started the host's badge source last, and so stops it. A springboard torn down after
+    /// another took the source over leaves it running for that one.
+    private static weak var badgeSourceOwner: SpringboardInterface?
+    /// Every badge the source has reported, merged as the Dock merges a tile's.
+    private(set) var badgeLabels = BadgeLabelStore()
+
     /// The pages in front: the open folder's, or the main ones. Jiggle mode is theirs, as 15's
     /// `-[ECSBPager setDeleting:]` gave it to the shown folder rather than the main pages.
     var frontPages: SpringboardPagedGrids {
@@ -448,6 +456,7 @@ final class SpringboardInterface {
     }
 
     func tearDown() {
+        stopBadges()
         // A popover another process shows would outlive the springboard.
         answerDeletionPanel(.cancel)
         searchTask?.cancel()
@@ -489,6 +498,7 @@ final class SpringboardInterface {
             let thumbnailSide = SpringboardItemLayer.thumbnailSide(forIconSide: metrics.iconSide)
             itemLayer.setFolderThumbnails((folder.pages.first?.applications ?? []).map { icon(for: $0, side: thumbnailSide) })
         }
+        putBadge(in: itemLayer)
     }
 
     private func icon(for application: LaunchpadApplication, side: CGFloat) -> CGImage? {
@@ -598,6 +608,79 @@ final class SpringboardInterface {
         case .main: mainPages
         case .folder: folderPanel?.pages ?? mainPages
         }
+    }
+
+    // MARK: - Badges
+
+    /// Starts `source` reporting the badges to this showing, as the springboard shows; ``tearDown()`` stops it.
+    /// Nil shows no badges.
+    func startBadges(from source: (any SpringboardBadgeSource)?) {
+        guard let source else { return }
+        badgeSource = source
+        Self.badgeSourceOwner = self
+        source.start { [weak self] update in
+            self?.applyBadgeUpdate(update)
+        }
+    }
+
+    private func stopBadges() {
+        guard let badgeSource else { return }
+        self.badgeSource = nil
+        guard Self.badgeSourceOwner === self else { return }
+        Self.badgeSourceOwner = nil
+        badgeSource.stop()
+    }
+
+    /// Takes an update from the badge source and gives a new badge to every icon it changed: the applications it
+    /// names, wherever they show, and the folders holding them.
+    func applyBadgeUpdate(_ update: BadgeLabelUpdate) {
+        let changedBundleIdentifiers = badgeLabels.apply(update)
+        guard !changedBundleIdentifiers.isEmpty else { return }
+        for itemLayer in badgedItemLayers {
+            switch itemLayer.item {
+            case .application(let application) where changedBundleIdentifiers.contains(application.bundleIdentifier.lowercased()):
+                putBadge(in: itemLayer)
+            case .folder(let folder) where folder.applications.contains(where: { changedBundleIdentifiers.contains($0.bundleIdentifier.lowercased()) }):
+                putBadge(in: itemLayer)
+            default:
+                break
+            }
+        }
+    }
+
+    /// Every icon that may show a badge: the main pages', the open folder's, and one being dragged or waiting in
+    /// the gap a drag left.
+    private var badgedItemLayers: [SpringboardItemLayer] {
+        var itemLayers = mainPages.itemLayers + (folderPanel?.pages.itemLayers ?? [])
+        if let draggedItemLayer = dragSession?.itemLayer {
+            itemLayers.append(draggedItemLayer)
+        }
+        itemLayers += mainPagePlaceholder?.arrangedLayers.compactMap { $0 } ?? []
+        var seenItemLayers: Set<ObjectIdentifier> = []
+        return itemLayers.filter { seenItemLayers.insert(ObjectIdentifier($0)).inserted }
+    }
+
+    /// An application's badge as the Dock writes it, or a folder's: the plain sum of its applications' numeric
+    /// badges, on every page, as 15's `-[LPGroup _recalculateStatusLabel]` (15.5 `0x10000EE18`) wrote it.
+    private func putBadge(in itemLayer: SpringboardItemLayer) {
+        let label: String? = switch itemLayer.item {
+        case .application(let application):
+            badgeLabels.displayLabel(forBundleIdentifier: application.bundleIdentifier)
+        case .folder(let folder):
+            badgeLabels.folderCount(forBundleIdentifiers: folder.applications.map(\.bundleIdentifier)).map { String($0) }
+        case nil:
+            nil
+        }
+        itemLayer.setStatusLabel(label, appearance: SpringboardIconProvider.shared.badgeAppearance)
+    }
+
+    /// How many icons on the main pages show a badge, and the first few of their titles with the badge.
+    var badgeSummary: String {
+        let badgedItemLayers = mainPages.itemLayers.filter { $0.statusLabel != nil }
+        let examples = badgedItemLayers.prefix(5).map { itemLayer in
+            "\(itemLayer.item?.title ?? "?") \(itemLayer.statusLabel ?? "")"
+        }
+        return "\(badgedItemLayers.count) of \(mainPages.itemLayers.count) item(s) show a badge" + (examples.isEmpty ? "" : ": " + examples.joined(separator: ", "))
     }
 
     // MARK: - Selection

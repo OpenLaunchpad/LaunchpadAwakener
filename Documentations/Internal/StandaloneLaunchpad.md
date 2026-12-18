@@ -46,6 +46,8 @@
 
 **通知中心的角标读 usernoted 的数据库，只读、不挡它的路。** 注入版从 Dock 收到的消息里抄通知中心的角标，独立版收不到：usernoted 只给签名为 `com.apple.dock` 的对端发。好在它把每个 App 的数量都存在自己的库里——`~/Library/Group Containers/group.com.apple.usernoted/db2/db`，表 `app(app_id, identifier, badge)`，identifier 全小写，在不在 Dock、运行没运行都有。没有任何 entitlement、没有完全磁盘访问权限的 App 读它不弹授权框，27.2.1 与 26.6.2 上都实测过（见「验证」）。`NotificationCenterBadgeDatabase`（`StandaloneBadgeSource.swift`）每次读都用 `SQLITE_OPEN_READONLY` 打开、跑一条 `SELECT identifier, badge FROM app WHERE badge > 0`、随即关掉，两次读之间什么也不占着。usernoted 让这个库跑在预写日志（WAL）模式下：这种模式的读者不挡写者，最多在查询那几毫秒里让检查点不覆盖它正读的页；只读连接关闭时既不做检查点、也不删日志，库不存在时也不会新建。没有用 `immutable=1` 或 `nolock=1`：它们会跳过日志或锁，读到旧的或写了一半的页。usernoted 的每次改动都先写进 `db-wal`，所以界面显示期间用 dispatch source 盯着这个文件的写入（以及所在目录，日志被删掉、重建时换盯新文件），变了就等 250 毫秒、把这一阵的改动并成一次重读，只报出变了的数量。库打不开时这一路什么也不报，界面只有运行中 App 自己设的角标。
 
+**角标是照 27.2 的 `ECStatusLabelLayer` 写的等价图层，颜色从图标样式与系统设置算。** 独立版没有 Dock 的 `ECStatusLabelLayer`，`ReplicaStatusLabelLayer`（`SpringboardReplicaLayers.swift`）照它的大小、位置、字体与两层阴影画（规则见[复刻实现说明](LaunchpadReplica.md)「15 样式的角标」）。颜色交给 `SpringboardBadgeAppearance`：图标样式与着色色取自宿主的 `SpringboardIconStyle`（独立版用 IconFoundation 的 `-[IFColor cgColor]` 把描述符里的着色交出来，这个方法在 26.6 与 27.2.1 的 dyld shared cache 里都在，签名 `^{CGColor=}16@0:8`，`StandaloneIconStyleTests` 实际调了一次），增强对比度与降低透明度读 `com.apple.universalaccess` 的 `increaseContrast`、`reduceTransparency`，深色看 `AppleInterfaceStyle`，每次显示时随图标样式读一次。着色用 Dock 的颜色矩阵算：亮度、plus-darker、源叠加与矩阵的复合都照 QuartzCore 的 `CAColorMatrixMake*` 与 `CA::concat` 写成 `SpringboardColorMatrix`，结果截到 0…1。与 Dock 的两处不同：文字宽度用 `CTLineGetTypographicBounds` 量，Dock 用的是私有的 `CTLineGetDefaultBounds`；截断符用「…」，Dock 用自己本地化的 `ellipsis`。着色样式缺着色色时 Dock 不画胶囊，等价图层改用默认的红色。
+
 **用户关掉的角标照 usernoted 自己的算法从它的设置里算。** Dock 从 usernoted 收「关掉角标的 App」集合，独立版照 usernoted 的算法自己算（27.2.1 的 usernoted，发集合的 `0x1000cb78c` 逐个 App 调 `0x10002b700` 判断能不能显示角标）：一个 App 允许通知、被授权显示角标、用户没关「标记应用程序图标」，三条都成立才显示，否则进集合。设置存在 usernoted 群组容器的偏好里，`~/Library/Group Containers/group.com.apple.usernoted/Library/Preferences/group.com.apple.usernoted.plist` 的 `apps` 数组，每项有 `bundle-id`、`flags` 与（请求过授权的 App 才有的）`auth`：「允许通知」是 `flags` 的 `0x2000000`（usernoted 记授权的 `0x10002f85c` 允许时置位、拒绝时清掉），「标记应用程序图标」是 `0x2`，授权里的角标是 `auth` 的 `0x1`；没有 `auth` 的 App 拿 usernoted 给的默认授权，算作能显示。15 时期的 `~/Library/Preferences/com.apple.ncprefs.plist` 也是同样的数组，但 26 起不再写它：测试 MacBook 上它停在 2025 年 8 月，26 的虚拟机上干脆没有这个域，读它会拿到升级那天的设置。`NotificationCenterBadgeSettings` 每次界面显示时读一次，库每次变了也跟着重读，变了就报新的集合；读不到时当作一个都没关。合并时这个集合同样屏蔽运行中 App 自己设的角标，与 Dock 一样（`BadgeLabelStore`）。`StandaloneBadgeSource` 把这一路与 `RunningApplicationStatusLabels` 合在一起，由 `StandaloneSpringboardHost.badgeSource` 交给界面，整个 App 只有一个。
 
 **`--self-check` 让测试机上不看屏幕也能核对。** 开发构建带这个参数启动时不显示界面、不注册登录项，只把宿主找到的 Dock 几何、壁纸来源、图标样式、运行中带角标的 App、通知中心的角标与关掉角标的 App 数（以及其中有数量却被藏起来的）、布局库与窗口写进日志，加上共用的离屏自检，15 秒后退出。
@@ -56,7 +58,7 @@
 LaunchpadAwakenerPackage/Sources/LaunchpadAwakenerSpringboardCore/
 ├── Hosting/SpringboardHost.swift          # 宿主接口、SpringboardHostSystem、没有宿主时的 DetachedSpringboardHost
 └── Interface/
-    ├── SpringboardReplicaLayers.swift     # Dock 的 EC* 图层类与选中材质的等价实现，及造它们的工厂
+    ├── SpringboardReplicaLayers.swift     # Dock 的 EC* 图层类、选中材质与角标的等价实现，及造它们的工厂
     └── SpringboardReplicaComparison.swift # 开发构建：在 Dock 里把等价图层与 Dock 的类对照
 
 LaunchpadAwakenerPackage/Sources/LaunchpadAwakenerStandaloneCore/
@@ -95,6 +97,8 @@ LaunchpadAwakenerStandalone/main.swift     # App 外壳：建 delegate 并运行
 - 关掉角标的算法对照（2026-12-18，测试 MacBook 27.2.1）：按上面的三条从群组容器的设置算出 78 个 App，注入版同一天从 usernoted 收到的集合是 79 个，差 1 个没查出是哪个；信息（`0x233A80008`，没有 `0x2`）与电话（`0x10A0000E`，没有 `0x2000000`）都在算出的集合里，与注入版没收到它们的数量一致。
 - 测试工具的两处坑（不是独立版的问题）：经 ssh 从别的进程切输入法，要在界面打开之前切，已激活的输入上下文不跟着变；用发 `CGEvent` 的小工具按 F13 这类功能键后，系统的 Fn 修饰键状态会卡住，之后的字母都成了 Fn+字母（Fn-A 把焦点移到 Dock），要补发一次 Fn 键（虚拟键码 63）。
 
+- 角标的等价图层（2026-12-18，只在开发机上）：`StatusLabelLayerTests` 核对六种图标样式、增强对比度与深色 Dock 下胶囊与文字的颜色，离屏 `CARenderer` 画出的胶囊是 0.92 的红叠在黑底上的 (235, 54, 44)、中间有白字；大小、位置与截断见复刻实现说明的「验证」。测试 MacBook 上的自检与上屏没有做。
+
 ## 已知降级
 
 - 等价文字图层固定左对齐；Dock 的 `ECTextLayer` 在 Dock 处于从右到左的语言时右对齐。界面层给每个文字图层都显式设了对齐，不受影响。
@@ -107,6 +111,7 @@ LaunchpadAwakenerStandalone/main.swift     # App 外壳：建 delegate 并运行
 - 独立版自己的文字（设置窗口、Dock 菜单的「Settings…」）只有英文。
 - 关掉角标只看用户自己的设置：MDM 描述文件强加的通知设置在 usernoted 里优先于用户的，这里不读。按三条算出的集合与 usernoted 发给 Dock 的在 MacBook 上差 1 个（78 对 79），没有查出是哪个 App。
 - usernoted 的设置由 cfprefsd 写回文件，用户在系统设置里刚拨的开关可能过一会儿才落到文件里；界面下次显示或库下次变化时才重读。
+- 角标的文字宽度用公开的 `CTLineGetTypographicBounds` 量，截断符是「…」，与 Dock 的私有量法与本地化截断符可能差一两个像素或一个字。
 - Dock 设成自动隐藏时，窗口服务器还给不给 Dock 的矩形没有核对过；给不出时开在主显示器上，与有这项功能之前一样。
 
 ## 延伸阅读
