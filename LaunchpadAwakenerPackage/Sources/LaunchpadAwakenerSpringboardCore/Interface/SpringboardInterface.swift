@@ -1556,9 +1556,12 @@ final class SpringboardInterface {
             // turning back from where it is: 15's main pages took that press while a folder showed, opening or
             // not (`-[ECSBLayer leftMouseDown:]`, 15.5 `0x100081FB4`). A press on a covered main-page icon's
             // picture did nothing meanwhile (`-[ECSBEventHandler leftMouseDown:inLayer:ofPage:]`,
-            // `0x10006E7EC`), and one on the panel or its title waits until it has opened.
+            // `0x10006E7EC`), and one on the panel or its title waits until it has opened. The iOS style's
+            // main pages stay in sight around its small panel, so a press on one of their icons closes the
+            // folder there as anywhere else outside the panel.
             let isOutside = !folderPanel.isInsidePanel(containerPoint) && !folderPanel.isOnTitle(containerPoint)
-            pointerTracking = isOutside && !isOnMainPageIcon(containerPoint) ? .outsideFolder : .none
+            let isOnCoveredIcon = style == .launchpad15 && isOnMainPageIcon(containerPoint)
+            pointerTracking = isOutside && !isOnCoveredIcon ? .outsideFolder : .none
             return .none
         }
         guard !isAnimatingFolder else { return .none }

@@ -78,8 +78,9 @@ iPhone 18 Pro 模拟器（iOS 27.2），打开、合上第 2 页的「Utilities�
 ### 显示时分页，库不变
 
 - **显示的页是库之上的一层**：把文件夹里所有 App 按库里的顺序（各页依次）排成一列，每 9 个切成一页显示。库里文件夹的页仍是主网格的一页那么大，切换开关、整理窗口都不受影响。
-- **拖动编辑换算回库里的位置**：在显示的第 p 页第 k 格放下，等于放在这一列的第 9·p + k 个位置；沿库里各页累加个数，找到这个位置落在哪一页的第几个，再交给现有的编辑。正好落在两页交界时放进前一页的末尾，前一页满了就放进后一页的开头；溢出照旧交给 `tidyUp`。拖着 App 进入打开的文件夹（`carryDraggedItemIntoOpenFolder`）时放在当前显示页的末尾，同样换算。
-- **拖动期间**：最后一页满了时多显示一个空页，和 iOS 一样可以拖到新的一页。
+- **拖动编辑换算回库里的位置**：在显示的第 p 页第 k 格放下，取紧挨在前面的那个 App 在其他 App 里的序号 + 1（放在页首时取后面那个的序号，这页只有它时用 9·p + k），即这一列里的位置；沿库里各页累加个数，找到这个位置落在哪一页的第几个，再交给现有的编辑。正好落在两页交界时放进前一页的末尾，前一页满了就放进后一页的开头；溢出照旧交给 `tidyUp`。拖着 App 进入打开的文件夹（`carryDraggedItemIntoOpenFolder`）时放在当前显示页的末尾，同样换算。
+- **拖动期间**：其他 App 正好填满已显示的每一页时多显示一个空页，和 iOS 一样可以拖到新的一页。
+- **悬停打开**：悬停打开的文件夹里，拖着的图标在面板外；碰到面板之前页不让位、不翻页，离面板比打开时再远半个格宽才算离开，否则下一次移动就会把刚打开的文件夹合上。
 
 ### 开与合
 
@@ -327,11 +328,11 @@ iOS 风格下文件夹的开合、面板、标题、翻页与关着的图标都�
    - 行为：`animatesGlassShapeWithPanelSpring`；`drawsFolderIconPlateAsGlass`；`fallsBackToBlurWhenGlassUnavailable`；`keepsPlateGlassUnderJiggleAndDrag`
    - 验收：离屏渲染单元测试退出码 0；要你看：测试 MacBook 与 26 虚拟机上面板与底板的样子
    - 证据：`SpringboardIOSFolderAnimationTests` 等 32 个测试与全量 `swift test` 退出码 0，两个 scheme 构建退出码 0；离屏一页 35 个文件夹：35 块玻璃，整屏重画每帧 0.32 ms（15 为 0.16 ms）；MacBook 注入版截图：底板是玻璃、小格居中，面板是玻璃、背后主页模糊压暗，WindowServer 占用 4.9%（15 为 4.8%）；要你看：26 虚拟机上的样子（并入 C1）
-5. **拖进拖出、悬停打开与新建文件夹** —— `SpringboardInterface+Dragging`、`SpringboardInterface+FolderMaking`、`SpringboardIOSFolderDraggingTests`
+5. **拖进拖出、悬停打开与新建文件夹**（已完成） —— `SpringboardInterface+Dragging`、`SpringboardInterface+FolderMaking`、`SpringboardIOSFolderDraggingTests`
    - 依赖：步骤 2、3
-   - 行为：`closesFolderWhenDragLeavesIOSPanel`；`carriesDraggedItemToEndOfCurrentDisplayPage`；`writesDropEditAtMappedStoredPosition`；`opensNewFolderWithIOSAnimation`；`springLoadsFolderWithIOSAnimation`；`closesFolderOnClickOverBlurredMainPageIcon`（iOS 风格下主页看得见，点面板外的任何地方都合上，不沿用 15 打开期间点主页图标不合上的规则）
+   - 行为：`closesFolderWhenDragLeavesIOSPanel`；`carriesDraggedItemToEndOfCurrentDisplayPage`；`writesDropEditAtMappedStoredPosition`；`opensNewFolderWithIOSAnimation`；`springLoadsFolderWithIOSAnimation`；`closesFolderOnClickOverBlurredMainPageIcon`（iOS 风格下主页看得见，点面板外的任何地方都合上，不沿用 15 打开期间点主页图标不合上的规则）；`writesForwardDropEditAtMappedStoredPosition`；`waitsForCarriedIconToReachIOSPanel`；`addsEmptyDisplayPageOnlyPastFullLastPage`
    - 验收：单元测试退出码 0；测试 MacBook 上拖动后用整理窗口（或读布局库）核对 App 在库里的位置；要你看：拖动的手感
-   - 证据：
+   - 证据：`SpringboardIOSFolderDraggingTests` 9 个测试（6 个先红）与全量 `swift test` 退出码 0，两个 scheme 构建退出码 0；MacBook 注入版三个场景（面板里跨显示页拖、拖出面板、悬停打开后放进第 2 格）读回布局库与屏幕一致，之后布局库三个文件的 md5 与备份一致；要你看：拖动手感（面板边上的翻页区、悬停打开后把图标移进面板）
 6. **标题与改名** —— `SpringboardHostedTextFieldConfiguration`、`TextInputFieldConfiguration`、`SpringboardRemoteTextField`、`TextInputService`、`SpringboardRenaming` / `SpringboardTitleEditorLayer`、辅助进程的测试
    - 依赖：步骤 3
    - 行为：`decodesMessageWithoutNewFieldsAsBefore`；`buildsBoldLeftAlignedFieldWhenAsked`；`editsTitleInPlaceWithIOSFont`；`keepsLaunchpad15RenameFieldInDefaultStyle`
@@ -348,6 +349,7 @@ C1. **检查点：iOS 式文件夹在两版、两个系统上都对** —— 依
 
 ## 后续项
 
+- **拖出文件夹后主页补空位的延时**：仍用 15 的 0.25 + 0.25 秒，比 iOS 合上的 0.15 秒长。
 - **主网格只设 2 行或 2 列时面板超出屏幕**：面板按 3 格的公式算，不夹到主页区域以内；只有改过偏好的人会遇到，先不处理。
 
 ## 决策日志
@@ -375,3 +377,5 @@ C1. **检查点：iOS 式文件夹在两版、两个系统上都对** —— 依
 | 2026-12-18 | 第 4 步：面板的玻璃用单独的背板组，底板共用主页的组；自搭玻璃加 `animateShape(from:to:animation:)` 让弹簧驱动形状 | 同组背板共用采样的效果没实测，分开更稳；事务给不了弹簧曲线 |
 | 2026-12-18 | 关着的文件夹按 152 点参考底板排 `ECImageGridLayer` 再整体缩放到底板 | Dock 的网格只收整数间距，直接按小格尺寸排会被截断 |
 | 2026-12-18 | 玻璃底板按下变暗用盖一层灰 0.4 乘法混合的图层，不给底板加滤镜 | 离屏实测更接近 15 压暗背景的效果 |
+| 2026-12-18 | 第 5 步：放下的位置按紧挨着的 App 换算，不直接用 9·p + k | 被拖的 App 往后跨显示页时，后面各页仍按含它的排列显示，直接算差一位 |
+| 2026-12-18 | 悬停打开后，图标碰到面板之前不让位、不翻页，远离半个格宽才算离开 | 照 15 的规则下一次移动就会合上刚打开的文件夹 |
