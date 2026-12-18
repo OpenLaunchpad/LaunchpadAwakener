@@ -1,6 +1,7 @@
 // The private Objective-C interfaces of system frameworks that the springboard and its hosts call
 // directly. Each class is exported by its framework and the SDK has a stub to link against; the methods
-// are declared exactly as the running system implements them, checked on macOS 26.6.2 and 27.2.
+// are declared exactly as the running system implements them, checked on macOS 26.6.2 and 27.2 (the
+// glass classes on 26.6.2 and 27.2.1).
 //
 // Nothing here is checked again at run time: a declaration that stops matching a future macOS calls
 // the method with the wrong signature. Calls into the Dock's own classes, which no framework exports,
@@ -87,8 +88,61 @@ NS_ASSUME_NONNULL_BEGIN
 /// A filter `CALayer.filters` accepts in the render server.
 @interface CAFilter : NSObject
 
+/// Never nil, even for a type the system does not have: such a filter has no inputs.
 + (nullable instancetype)filterWithType:(NSString *)type NS_SWIFT_NAME(init(type:));
 
+/// The names of the inputs this filter's type takes; empty for a type the system does not have.
+@property (readonly, copy) NSArray<NSString *> *inputKeys;
+
+@end
+
+// The classes the glass is built from (`SpringboardGlassLayer`), the ones `NSGlassEffectView` builds on
+// macOS 26 and 27. Weakly linked, so that a system without them still loads the payload and the
+// standalone app: check `NSClassFromString` before touching one.
+
+/// Draws what lies behind it, in the same window or, window-server aware, on screen, through its filters.
+__attribute__((weak_import))
+@interface CABackdropLayer : CALayer
+
+/// Backdrops in one group share one capture of what lies behind them.
+@property (copy, nullable) NSString *groupName;
+/// The resolution it captures at, as a fraction of the layer's.
+@property double scale;
+@property double marginWidth;
+/// Whether the window server fills it from everything on screen; otherwise only this window's own
+/// layers beneath it.
+@property BOOL windowServerAware;
+
+@end
+
+/// What a signed distance field layer draws of its field.
+__attribute__((weak_import))
+@interface CASDFEffect : NSObject
+@end
+
+/// Puts out the field itself, between `minimum` and `maximum`, for a filter to read by the layer's name.
+__attribute__((weak_import))
+@interface CASDFOutputEffect : CASDFEffect
+
+@property double minimum;
+@property double maximum;
+
+@end
+
+/// A signed distance field made of its `CASDFElementLayer` sublayers.
+__attribute__((weak_import))
+@interface CASDFLayer : CALayer
+
+@property (strong, nullable) CASDFEffect *effect;
+/// How far the elements' fields blend into each other where they meet.
+@property double smoothness;
+
+@end
+
+/// One shape of a `CASDFLayer`'s field: its bounds, rounded by `cornerRadius` and `cornerCurve`, joined
+/// to the others by union.
+__attribute__((weak_import))
+@interface CASDFElementLayer : CALayer
 @end
 
 /// A render server context, identified across processes by `contextId`.

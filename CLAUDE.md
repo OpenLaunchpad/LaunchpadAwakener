@@ -54,11 +54,11 @@ ssh JH@192.168.50.13 'open -n /Applications/Launchpad.app --args --self-check'
 | `LaunchpadAwakenerPackage/Sources/LaunchpadAwakenerAppKitPrivateInterfaces` | 只有头文件：AppKit 私有方法的声明，只给文本输入辅助进程用 |
 | `LaunchpadAwakenerPackage/Sources/LaunchpadAwakenerAppCore` | daemon 生命周期与自愈、进程监视、注入编排、payload 通道的 App 一侧、控制面板要显示的状态与文案、整理 Launchpad 窗口的逻辑与视图模型 |
 | `LaunchpadAwakenerPackage/Sources/LaunchpadAwakenerAppUI` | 注入版 App 的 AppKit 界面：delegate、控制面板、菜单栏、整理窗口。App target 只链接这一个产物 |
-| `LaunchpadAwakenerPackage/Sources/LaunchpadAwakenerSharedUI` | 两个 App 共用的 AppKit 部件：分组表单、按内容定高的窗口、主菜单、登录时启动的判断 |
+| `LaunchpadAwakenerPackage/Sources/LaunchpadAwakenerSharedUI` | 两个 App 共用的 AppKit 部件：分组表单、按内容定高的窗口、主菜单、登录时启动的判断，以及两边设置里「iOS 风格」开关读写偏好的 `LaunchpadStyleSetting` |
 | `LaunchpadAwakenerPackage/Sources/LaunchpadAwakenerUpdating` | 两个 App 的自动更新：包住 Sparkle 的 `ApplicationUpdater`、后台 App 的更新提醒、为完成更新重新打开的记录。只有两个 App 链接它，也就只有它们带 Sparkle（见[自动更新实现说明](Documentations/Internal/AutomaticUpdates.md)） |
 | `LaunchpadAwakenerPackage/Sources/LaunchpadAwakenerPayloadInterface` | payload 通道的请求与回报类型。App 与 payload 都链接它，只放请求类型 |
 | `LaunchpadAwakenerPackage/Sources/LaunchpadAwakenerDaemonCore` | 组装特权 XPC 服务端 |
-| `LaunchpadAwakenerPackage/Sources/LaunchpadAwakenerSpringboardCore` | Launchpad 本身：布局库与界面层。经宿主接口 `SpringboardHost` 拿窗口、图层类、壁纸这些，不认识 Dock，不链接 AppKit |
+| `LaunchpadAwakenerPackage/Sources/LaunchpadAwakenerSpringboardCore` | Launchpad 本身：布局库与界面层，界面层有 macOS 15 与 iOS 两种风格，由 `SpringboardStyle` 选定。经宿主接口 `SpringboardHost` 拿窗口、图层类、壁纸这些，不认识 Dock，不链接 AppKit |
 | `LaunchpadAwakenerPackage/Sources/LaunchpadAwakenerPayloadCore` | 跑在 Dock 里、围着 Launchpad 的代码：Dock 宿主、hook 声明、入口 |
 | `LaunchpadAwakenerPackage/Sources/LaunchpadAwakenerTextInputCore` | 文本输入辅助进程：经系统 Swift XPC 接口（`XPCListener`）的服务、托管的 `NSTextField`、删除确认的 `NSPopover`。只有它链接 AppKit 的私有部分 |
 | `LaunchpadAwakenerPackage/Sources/LaunchpadAwakenerStandaloneCore` | 独立版的宿主：盖住全屏的窗口与事件、壁纸、图标样式、看门狗、设置窗口。链接 AppKit |
@@ -83,6 +83,7 @@ hook 与 Dock 自己的类（Dock 不导出任何类）用 FrameworkToolbox 的 
 私有方法的写法：
 
 - **系统框架导出的类**（IconServices、IconFoundation、SkyLight、QuartzCore、AppKit）在两个 `PrivateInterfaces` 模块的头文件里声明，直接调用，**运行时不再核对**。所以新加的声明必须先在 26 与 27 上确认方法存在、签名一致（两台测试机上用 `osascript -l JavaScript` 调 `class_getInstanceMethod` 与 `method_getTypeEncoding`，它们没装开发工具也能跑），再在 `SystemPrivateInterfaceTests` 或 `StandaloneIconStyleTests` 里实际调用一次。私有框架经 `Package.swift` 的 `linkingPrivateFrameworks` 链接；类簇照样声明在对外的那个类上（`ISIcon` 的 `+alloc` 给的是 `ISIconFactory`）。
+- **自搭玻璃的参数是读来的表**：`SpringboardGlassParameters` 的数值是 2026-12 从 26.6.2 与 27.2.1 的 `NSGlassEffectView` 身上读的，系统不会替它更新。升级系统后玻璃看着不对，或新出了大版本，照实现说明「自搭玻璃：参数从哪来」重新读一次再改表。玻璃的几个 QuartzCore 类在头文件里弱链接，碰之前先 `NSClassFromString` 确认。
 - **Dock 里类名固定的类**写成 `@RuntimeClassProxy("类名")` 协议：选择子与编码由 Swift 声明推出，第一次调用前整批核对。实例方法与属性照常写；构造写成 `init?(…)`（第一个标签决定选择子，`init(frame:)` 即 `initWithFrame:`）；类方法写成 `static func`；block 参数写成 `@escaping @convention(block) (…) -> …`。Dock 的要把协议的 `methodRequirements` 加进 `DockHostInterface.requiredMethods`（或玻璃、Dock 显隐各自的清单），编码记进 `DockSignatureTests`（类方法的键前加 `+`）。可选功能的方法单独成协议，一个不符整个协议就停用。
 - **经别的对象拿到、类名随系统版本变的对象**（`DockBar.environment` 交出的那些，环境对象在 26 上叫 `Environment`、27 上叫 `_TtC8DockCore11Environment`）写成 `@RuntimeObjectProxy` 协议：写法相同，按对象自己的类核对，每个类核对一次。它没有类可调，不能写 `init?` 与 `static`。编码同样记进 `DockSignatureTests`。
 - **代码里不写类型编码字面量**，也不用 `DynamicObject`：它按原样拷参数字节、不核对参数类型。宏表达不了的调用，先给 FrameworkToolbox 的 ObjCRuntimeToolbox 补上，再来用。

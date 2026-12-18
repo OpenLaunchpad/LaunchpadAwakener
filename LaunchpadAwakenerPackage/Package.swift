@@ -128,11 +128,13 @@ let package = Package(
         ),
 
         // AppKit pieces both apps use: the System Settings–style grouped form, windows sized to their
-        // content, and whether a launch is the one at login. Linked by the injected app's interface and
-        // by the standalone app; never by the payload or the daemon.
+        // content, whether a launch is the one at login, and the iOS style switch both settings show.
+        // Linked by the injected app's interface and by the standalone app; never by the payload or the
+        // daemon.
         .target(
             name: "LaunchpadAwakenerSharedUI",
             dependencies: [
+                "LaunchpadAwakenerShared",
                 .product(name: "UIFoundation", package: "UIFoundation"),
                 .product(name: "UIFoundationToolbox", package: "UIFoundation"),
                 .product(name: "AppKitPlus", package: "AppKitPlus-Release"),
@@ -287,7 +289,7 @@ let package = Package(
         // to its content opens, how a launch at login is told apart. Nothing here goes on screen.
         .testTarget(
             name: "LaunchpadAwakenerSharedUITests",
-            dependencies: ["LaunchpadAwakenerSharedUI"]
+            dependencies: ["LaunchpadAwakenerSharedUI", "LaunchpadAwakenerShared"]
         ),
 
         // The updater's rules: which feed a build reads, when a background app reminds of an update rather

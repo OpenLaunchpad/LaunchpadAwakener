@@ -16,6 +16,9 @@ enum SpringboardTypography {
     nonisolated(unsafe) static let labelFont = systemFont(size: 13, weight: mediumWeight, hasMonospacedDigits: true)
     /// The search field: Light 16.
     nonisolated(unsafe) static let searchFont = systemFont(size: 16, weight: lightWeight)
+    /// The iOS style's search capsule: Medium 12, as iOS's `SBHSearchPillView` sets its label in Caption 1
+    /// Medium.
+    nonisolated(unsafe) static let searchCapsulePlaceholderFont = systemFont(size: 12, weight: mediumWeight)
     /// "No Results": Light 40.
     nonisolated(unsafe) static let noResultsFont = systemFont(size: 40, weight: lightWeight)
     /// An open folder's title: Light 28 (`-[ECSBGroupLayer initWithGroup:groupPager:layoutRTL:]`).

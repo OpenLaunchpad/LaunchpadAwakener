@@ -32,6 +32,9 @@ final class SpringboardInterface {
     let containerLayer = CALayer()
     private(set) var layout: LaunchpadLayout
     let metrics: SpringboardMetrics
+    /// The style this showing was opened with: read once per showing, so switching it while the
+    /// springboard shows changes only the next one.
+    let style: SpringboardStyle
     let scale: CGFloat
     /// Stores an edit; the new layout comes back through ``replaceLayout(_:)``.
     let applyEdit: (LaunchpadEdit) -> Void
@@ -39,7 +42,8 @@ final class SpringboardInterface {
     /// Glass over whatever is behind the window, where 15 had the blurred wallpaper; nil off screen.
     private(set) var background: SpringboardBackground?
     let mainPages: SpringboardPagedGrids
-    private let searchFieldLayer = SpringboardSearchFieldLayer()
+    /// macOS 15's textured field, or the iOS style's glass capsule.
+    let searchFieldLayer: SpringboardSearchFieldLayer
     private let noResultsLayer = SpringboardNoResultsLayer()
 
     private var pageIndexBeforeSearch = 0
@@ -70,6 +74,18 @@ final class SpringboardInterface {
     var screenTopLeft: ((CGRect) -> CGPoint)?
     /// Set once the springboard starts to go: no field is hosted again.
     private var isGoing = false
+    /// Whether the exit animation is playing: an entrance then starts from where it has got to.
+    private var isExiting = false
+    /// Bumped by every entrance and exit, so an exit turned round does not finish hiding.
+    private var showingGeneration = 0
+    /// Runs `finish` `delay` seconds after the iOS style's exit starts; tests replace it to run it themselves.
+    var scheduleExitFinish: (_ delay: CFTimeInterval, _ finish: @escaping @MainActor () -> Void) -> Void = { delay, finish in
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
+            MainActor.assumeIsolated {
+                finish()
+            }
+        }
+    }
 
     private(set) var folderPanel: SpringboardFolderPanel? {
         didSet { reportFolderOpenness() }
@@ -156,6 +172,7 @@ final class SpringboardInterface {
     }
 
     /// - Parameters:
+    ///   - style: macOS 15's Launchpad or the iOS style, as read when the showing opened.
     ///   - backgroundStyle: What goes behind the pages; nil for nothing. The Dock's glass may only be asked
     ///     for once the Dock is up, so the off-screen self-check goes without.
     ///   - wallpaperImage: The wallpaper as captured on opening, for the wallpaper style; nil falls back to
@@ -166,6 +183,7 @@ final class SpringboardInterface {
         metrics: SpringboardMetrics,
         scale: CGFloat,
         rootLayer: CALayer,
+        style: SpringboardStyle = .launchpad15,
         backgroundStyle: SpringboardBackground.Style? = .wallpaper,
         wallpaperImage: CGImage? = nil,
         position: SpringboardPosition = .firstPage,
@@ -173,7 +191,12 @@ final class SpringboardInterface {
     ) {
         self.layout = layout
         self.metrics = metrics
+        self.style = style
         self.scale = scale
+        searchFieldLayer = switch style {
+        case .launchpad15: SpringboardSearchFieldLayer()
+        case .ios: SpringboardSearchCapsuleLayer(glassAppearance: .system)
+        }
         self.applyEdit = applyEdit
         mainPages = SpringboardPagedGrids(
             metrics: metrics,
@@ -206,7 +229,7 @@ final class SpringboardInterface {
         springboardLayer.masksToBounds = false
         mainPages.scrollLayer.frame = metrics.scrollFrame
         mainPages.pagerControlLayer.frame = metrics.pagerControlFrame
-        searchFieldLayer.frame = metrics.searchFieldFrame
+        searchFieldLayer.frame = Self.searchFieldLayerFrame(style: style, metrics: metrics)
         searchFieldLayer.configure(scale: scale)
         noResultsLayer.layout(in: metrics.pageFrame(at: 0).offsetBy(dx: metrics.scrollFrame.minX, dy: metrics.scrollFrame.minY), scale: scale)
 
@@ -269,48 +292,130 @@ final class SpringboardInterface {
         folderPanel?.folderLayer ?? springboardLayer
     }
 
-    /// Sets how far shown the springboard is, without animation: the whole thing fades with it while the
-    /// pages shrink from 1.05 to their size (`-[LPSpringboard _animateToVisibility:]`, 15.5 `0x1000B209C`).
-    func setVisibility(_ visibility: Double) {
+    /// Sets how far shown the springboard is, without animation; a pinch drives it frame by frame. The
+    /// whole thing fades with it. In 15's style the pages shrink from 1.05 to their size as well
+    /// (`-[LPSpringboard _animateToVisibility:]`, 15.5 `0x1000B209C`). In the iOS style the visibility is
+    /// the spread instead: the icons of the page in front come in from 0.7 farther out and the page clears
+    /// from a blur of 10 and fades in by its square, as flying out has them, but with no depth (see
+    /// ``SpringboardFlyIn``); an open folder over them still shrinks from 1.05. With Reduce Motion both only
+    /// fade.
+    func setVisibility(_ visibility: Double, reducesMotion: Bool = SpringboardPreferences.reducesMotion) {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         containerLayer.opacity = Float(min(max(visibility, 0), 1))
-        if !SpringboardPreferences.reducesMotion {
+        if !reducesMotion {
             let gridScale = SpringboardPinch.gridScale(forVisibility: visibility)
-            scalingLayer.transform = CATransform3DMakeScale(gridScale, gridScale, 1)
+            switch style {
+            case .launchpad15:
+                scalingLayer.transform = CATransform3DMakeScale(gridScale, gridScale, 1)
+            case .ios:
+                folderPanel?.folderLayer.transform = CATransform3DMakeScale(gridScale, gridScale, 1)
+                if let pageGrid = mainPages.currentPageGrid, let iconAreaLayer = pageGrid.itemLayers.first?.superlayer {
+                    SpringboardFlyIn.setSpread(
+                        CGFloat(visibility),
+                        of: pageGrid.itemLayers,
+                        in: iconAreaLayer,
+                        page: pageGrid.gridLayer,
+                        screenSize: metrics.input.screenSize
+                    )
+                }
+            }
         }
         CATransaction.commit()
     }
 
-    /// 15's entrance: from hidden, fade in while the pages shrink from 1.05, ease-in
-    /// (`-[Springboard performEnterAnimation:]`, `0x10002E1C8`).
-    func animateEntrance(duration: CFTimeInterval) {
-        setVisibility(0)
+    /// Plays the entrance from hidden, or from wherever an exit still playing has got to. 15's: fade in
+    /// while the pages shrink from 1.05, ease-in (`-[Springboard performEnterAnimation:]`, `0x10002E1C8`).
+    /// The iOS style's fades in the same way, but instead of shrinking the pages flies the icons of the page
+    /// in front in from around the screen (see ``SpringboardFlyIn``); a folder reopened over them still
+    /// shrinks from 1.05 as in 15. With Reduce Motion both only fade.
+    func animateEntrance(duration: CFTimeInterval, reducesMotion: Bool = SpringboardPreferences.reducesMotion) {
+        // Turning an exit round, everything goes back from where it shows now; from hidden, it starts hidden.
+        let turnsExitRound = isExiting
+        isExiting = false
+        showingGeneration += 1
+        if !turnsExitRound {
+            setVisibility(0, reducesMotion: reducesMotion)
+        }
+        let fliesIn = style == .ios && !reducesMotion
+        // The icons fly in place of the pages shrinking; an open folder over them still shrinks.
+        let scaledLayer: CALayer? = fliesIn && folderPanel == nil ? nil : scalingLayer
+        if fliesIn, scaledLayer == nil {
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            springboardLayer.transform = CATransform3DIdentity
+            CATransaction.commit()
+        }
+        // Every layer here is new: the start has to be committed before anything animates from it.
         CATransaction.flush()
         CATransaction.begin()
         CATransaction.setAnimationDuration(duration)
         CATransaction.setAnimationTimingFunction(CAMediaTimingFunction(name: .easeIn))
         containerLayer.opacity = 1
-        scalingLayer.transform = CATransform3DIdentity
+        scaledLayer?.transform = CATransform3DIdentity
         CATransaction.commit()
+        if fliesIn, let pageGrid = mainPages.currentPageGrid, let iconAreaLayer = pageGrid.itemLayers.first?.superlayer {
+            SpringboardFlyIn.animate(
+                .entering,
+                of: pageGrid.itemLayers,
+                in: iconAreaLayer,
+                page: pageGrid.gridLayer,
+                screenSize: metrics.input.screenSize,
+                fromCurrentState: turnsExitRound
+            )
+        }
     }
 
-    /// 15's exit: fade out while the pages grow to 1.05, ease-out (`-[Springboard performExitAnimation:]`,
-    /// `0x1000303C4`).
-    func animateExit(duration: CFTimeInterval, completion: @escaping @MainActor () -> Void) {
+    /// Plays the exit, then calls `completion` unless an entrance has turned it round meanwhile. 15's: fade
+    /// out while the pages grow to 1.05, ease-out (`-[Springboard performExitAnimation:]`, `0x1000303C4`).
+    /// The iOS style's fades out the same way, but instead of growing the pages flies the icons of the page
+    /// in front out from wherever they are (see ``SpringboardFlyIn``); an open folder over them still grows
+    /// to 1.05. It finishes when the fade ends, as 15's does: the springs still settling by then no longer
+    /// show, and an invisible window over the whole screen would only swallow clicks. With Reduce Motion
+    /// both only fade.
+    func animateExit(
+        duration: CFTimeInterval,
+        reducesMotion: Bool = SpringboardPreferences.reducesMotion,
+        completion: @escaping @MainActor () -> Void
+    ) {
+        isExiting = true
+        showingGeneration += 1
+        let exitGeneration = showingGeneration
+        let finish: @MainActor () -> Void = { [weak self] in
+            if let self, self.showingGeneration != exitGeneration { return }
+            completion()
+        }
+        let fliesOut = style == .ios && !reducesMotion
         CATransaction.begin()
         CATransaction.setAnimationDuration(duration)
         CATransaction.setAnimationTimingFunction(CAMediaTimingFunction(name: .easeOut))
-        CATransaction.setCompletionBlock {
-            MainActor.assumeIsolated {
-                completion()
+        if !fliesOut {
+            CATransaction.setCompletionBlock {
+                MainActor.assumeIsolated {
+                    finish()
+                }
             }
         }
-        if !SpringboardPreferences.reducesMotion {
-            scalingLayer.transform = CATransform3DMakeScale(1.05, 1.05, 1)
+        if !reducesMotion {
+            // The icons fly out in place of the pages growing; an open folder over them still grows.
+            let scaledLayer: CALayer? = fliesOut ? folderPanel?.folderLayer : scalingLayer
+            scaledLayer?.transform = CATransform3DMakeScale(1.05, 1.05, 1)
         }
         containerLayer.opacity = 0
         CATransaction.commit()
+        guard fliesOut else { return }
+
+        if let pageGrid = mainPages.currentPageGrid, let iconAreaLayer = pageGrid.itemLayers.first?.superlayer {
+            SpringboardFlyIn.animate(
+                .exiting,
+                of: pageGrid.itemLayers,
+                in: iconAreaLayer,
+                page: pageGrid.gridLayer,
+                screenSize: metrics.input.screenSize,
+                fromCurrentState: true
+            )
+        }
+        scheduleExitFinish(duration, finish)
     }
 
     /// Ends whatever is in progress as the springboard starts to go: a drag is cancelled, a new name
@@ -868,15 +973,37 @@ final class SpringboardInterface {
         searchTextDidChange()
     }
 
+    /// The search field layer's frame in the springboard layer: 15's field, or the iOS style's capsule as it
+    /// is once expanded, the shape inside it narrowing and widening.
+    private static func searchFieldLayerFrame(style: SpringboardStyle, metrics: SpringboardMetrics) -> CGRect {
+        switch style {
+        case .launchpad15: metrics.searchFieldFrame
+        case .ios: metrics.searchCapsuleExpandedFrame
+        }
+    }
+
+    /// Where a press is the search field's, in the springboard layer: 15's whole field, or the capsule as
+    /// wide as it shows now.
+    private var searchFieldPressFrame: CGRect {
+        switch style {
+        case .launchpad15: metrics.searchFieldFrame
+        case .ios: searchFieldLayer.shownFieldFrame.offsetBy(dx: metrics.searchCapsuleExpandedFrame.minX, dy: metrics.searchCapsuleExpandedFrame.minY)
+        }
+    }
+
     // MARK: - The hosted search field
 
     /// The search field's text area in the container, where the hosted field shows. Taken from the metrics,
     /// not from the layers: an open folder, an opening pinch or the entrance scale the springboard a
-    /// while, and the helper keeps the place it is given.
+    /// while, and the helper keeps the place it is given. The iOS style's capsule gives the area of its
+    /// expanded shape, collapsed or not.
     var searchFieldTextAreaFrame: CGRect {
-        SpringboardSearchFieldLayer.hostedTextAreaFrame(
-            inFieldFrame: metrics.searchFieldFrame.offsetBy(dx: metrics.springboardFrame.minX, dy: metrics.springboardFrame.minY)
-        )
+        let fieldFrame = Self.searchFieldLayerFrame(style: style, metrics: metrics)
+            .offsetBy(dx: metrics.springboardFrame.minX, dy: metrics.springboardFrame.minY)
+        return switch style {
+        case .launchpad15: SpringboardSearchFieldLayer.hostedTextAreaFrame(inFieldFrame: fieldFrame)
+        case .ios: SpringboardSearchCapsuleLayer.hostedTextAreaFrame(inCapsuleFrame: fieldFrame)
+        }
     }
 
     /// Shows the hosted field in the search field, or goes back to drawing the text here.
@@ -1301,7 +1428,7 @@ final class SpringboardInterface {
         }
 
         let springboardPoint = springboardLayer.convert(containerPoint, from: containerLayer)
-        if metrics.searchFieldFrame.contains(springboardPoint) {
+        if searchFieldPressFrame.contains(springboardPoint) {
             let fieldPoint = springboardLayer.convert(springboardPoint, to: searchFieldLayer)
             if searchFieldLayer.isOnClearButton(fieldPoint) {
                 searchFieldLayer.isClearButtonPressed = true
@@ -1566,6 +1693,19 @@ final class SpringboardInterface {
             "folder \"\(folderLayer.item?.title ?? "")\" square \(NSStringFromRect(folderLayer.folderBackdropFrame)) with \(folderLayer.thumbnailLayers.count) thumbnail layer(s), first \(folderLayer.thumbnailLayers.first.map { NSStringFromRect($0.frame) } ?? "none")"
         } ?? "no folder"
         return "grid \(gridClassName) \(NSStringFromRect(firstGrid.gridLayer.frame)), \(itemLayers.count)/\(firstGrid.items.count) items, titles \(textClassName), \(iconCount) with an image; first \(describe(itemLayers.first)); last \(describe(itemLayers.last)); \(folderSummary)"
+    }
+
+    /// The search field, for the self-check's log: 15's field, or the capsule collapsed and expanded in the
+    /// springboard layer and whether its glass could be built.
+    var searchFieldDescription: String {
+        switch style {
+        case .launchpad15:
+            return "search field \(NSStringFromRect(metrics.searchFieldFrame)), macOS 15's"
+        case .ios:
+            let placeholderWidth = SpringboardTypography.width(of: SpringboardStrings.search, in: SpringboardTypography.searchCapsulePlaceholderFont)
+            let isGlass = (searchFieldLayer as? SpringboardSearchCapsuleLayer)?.glassLayer.isGlass ?? false
+            return "search capsule collapsed \(NSStringFromRect(metrics.searchCapsuleCollapsedFrame(placeholderWidth: placeholderWidth))) expanded \(NSStringFromRect(metrics.searchCapsuleExpandedFrame)), \(isGlass ? "glass" : "no glass, macOS 15's blur instead")"
+        }
     }
 
     /// The geometry, for the log.

@@ -184,11 +184,20 @@ extension SpringboardInterface {
         let frameInContainer = itemSuperlayer.convert(itemLayer.frame, to: containerLayer)
         CATransaction.begin()
         CATransaction.setDisableActions(true)
+        // Picked up while the iOS style still flies the icons in: it follows the pointer from now on.
+        let wasFlying = SpringboardFlyIn.stopFlying(itemLayer)
         itemLayer.removeFromSuperlayer()
         itemLayer.frame = frameInContainer
         containerLayer.addSublayer(itemLayer)
         CATransaction.commit()
+        CATransaction.begin()
+        // Magnified with the default animation, a flying icon would set out from where its flight shows it
+        // until the next commit, and slide in from there; it grows at once instead.
+        if wasFlying {
+            CATransaction.setDisableActions(true)
+        }
         itemLayer.isMagnified = true
+        CATransaction.commit()
         // In jiggle mode 15 stopped the icon being dragged from shaking until it was put down.
         itemLayer.isHeldStill = true
 

@@ -2,7 +2,7 @@
 
 - [Evolutions/README.md](Evolutions/README.md) —— 提案状态总表
 - [Visions/IOSStyleLaunchpad.md](Visions/IOSStyleLaunchpad.md) —— 愿景：iOS 风格的 Launchpad，开关、照 SpringBoard 的真实常量、两个宿主共用的自搭玻璃、数据层不变（Active）
-- [Evolutions/draft-ios-style-foundation.md](Evolutions/draft-ios-style-foundation.md) —— iOS 风格开关、两个宿主共用的液态玻璃、搜索胶囊、打开与收起的飞入飞出（Accepted）
+- [Evolutions/draft-ios-style-foundation.md](Evolutions/draft-ios-style-foundation.md) —— iOS 风格开关、两个宿主共用的液态玻璃、搜索胶囊、打开与收起的飞入飞出（In Progress）
 - [Evolutions/draft-badges-and-live-icons.md](Evolutions/draft-badges-and-live-icons.md) —— 补上 macOS 15 的 App 角标与日历、时钟的实时图标，两种模式都有（Accepted）
 - [Evolutions/draft-ios-style-folders.md](Evolutions/draft-ios-style-folders.md) —— iOS 式文件夹：3×3 玻璃面板从图标放大、显示时分页、库不变（Accepted）
 - [Evolutions/0015-automatic-updates.md](Evolutions/0015-automatic-updates.md) —— 两个 App 用 Sparkle 自动更新：各有一个挂在 GitHub Release 上的更新源，后台 App 的温和提醒，注入版更新后重启一次 Dock（Implemented）

@@ -68,7 +68,8 @@ package protocol SpringboardHost: AnyObject, Sendable {
 /// The host this process chose.
 package enum SpringboardHostSystem {
     private static let chosenHost = OSAllocatedUnfairLock<(any SpringboardHost)?>(initialState: nil)
-    private static let detachedHost = DetachedSpringboardHost()
+    /// The host until one is chosen; tests reach it to give it a window.
+    static let detachedHost = DetachedSpringboardHost()
 
     /// Chooses this process's host. Call once, before the springboard first shows; a second call traps.
     package static func bootstrap(host: some SpringboardHost) {
@@ -420,11 +421,14 @@ package protocol SpringboardInputMethodClient: AnyObject {
 
 // MARK: - Until a host is chosen
 
-/// The host until one is chosen, as in unit tests: no window, no wallpaper, no glass, no hosted fields or
-/// deletion confirmation, no uninstaller and none of the Dock's resources, a Dock of the default size that
-/// takes no drops, and the replicas of the Dock's layer classes.
+/// The host until one is chosen, as in unit tests: no window unless a test gives it one, no wallpaper, no
+/// glass, no hosted fields or deletion confirmation, no uninstaller and none of the Dock's resources, a Dock
+/// of the default size that takes no drops, and the replicas of the Dock's layer classes.
 final class DetachedSpringboardHost: SpringboardHost {
     nonisolated init() {}
+
+    /// Makes the window a test shows the springboard in; nil, as until a test sets it, makes none.
+    var windowFactory: ((CGDirectDisplayID) -> (any SpringboardWindow)?)?
 
     nonisolated var layerFactory: any SpringboardLayerFactory {
         ReplicaSpringboardLayerFactory()
@@ -459,7 +463,7 @@ final class DetachedSpringboardHost: SpringboardHost {
     }
 
     func makeWindow(onDisplay displayIdentifier: CGDirectDisplayID) -> (any SpringboardWindow)? {
-        nil
+        windowFactory?(displayIdentifier)
     }
 
     func wallpaperImage(onDisplay displayIdentifier: CGDirectDisplayID) -> CGImage? {

@@ -54,6 +54,14 @@ package struct SpringboardMetrics: Sendable, Equatable {
     /// Gap kept between the springboard and both the Dock and the top of the screen.
     package static let edgeGap: CGFloat = 30
     package static let searchFieldSize = CGSize(width: 250, height: 25)
+    /// The iOS style's search capsule (`SBHSearchPillView`): 30 high, its ends fully round.
+    package static let searchCapsuleHeight: CGFloat = 30
+    /// Between each end of the collapsed capsule and the loupe or the word.
+    package static let searchCapsuleHorizontalPadding: CGFloat = 11.5
+    /// Between the loupe and the word.
+    package static let searchCapsuleLoupeSpacing: CGFloat = 3
+    /// macOS 15's loupe, at the size of the capsule's 12-point word.
+    package static let searchCapsuleLoupeSide: CGFloat = 12
     package static let pagerControlHeight: CGFloat = 15
     package static let pagerIndicatorSide: CGFloat = 15
     package static let pagerIndicatorSpacing: CGFloat = 5
@@ -163,6 +171,31 @@ package struct SpringboardMetrics: Sendable, Equatable {
             width: layerWidth,
             height: Self.pagerControlHeight
         )
+    }
+
+    /// The collapsed search capsule's width around a word `placeholderWidth` wide: the loupe, 3 points, the
+    /// word, and 11.5 points at each end.
+    package static func searchCapsuleCollapsedWidth(placeholderWidth: CGFloat) -> CGFloat {
+        searchCapsuleLoupeSide + searchCapsuleLoupeSpacing + placeholderWidth + 2 * searchCapsuleHorizontalPadding
+    }
+
+    /// The search capsule once clicked into or typed in, in the springboard layer: as wide as 15's field and
+    /// centred on it, 30 high.
+    package var searchCapsuleExpandedFrame: CGRect {
+        CGRect(
+            x: searchFieldFrame.minX,
+            y: searchFieldFrame.midY - Self.searchCapsuleHeight / 2,
+            width: searchFieldFrame.width,
+            height: Self.searchCapsuleHeight
+        )
+    }
+
+    /// The collapsed search capsule around a word `placeholderWidth` wide, in the springboard layer: centred
+    /// where 15's field is.
+    package func searchCapsuleCollapsedFrame(placeholderWidth: CGFloat) -> CGRect {
+        let expandedFrame = searchCapsuleExpandedFrame
+        let width = Self.searchCapsuleCollapsedWidth(placeholderWidth: placeholderWidth)
+        return CGRect(x: expandedFrame.midX - width / 2, y: expandedFrame.minY, width: width, height: expandedFrame.height)
     }
 
     /// Page `pageIndex` inside the scrolling layer; pages sit one springboard width apart.

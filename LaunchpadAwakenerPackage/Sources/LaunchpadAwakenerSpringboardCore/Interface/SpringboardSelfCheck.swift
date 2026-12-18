@@ -23,10 +23,11 @@ enum SpringboardSelfCheck {
         logDisplays(showingOn: displayIdentifier)
         let detachedRootLayer = CALayer()
         detachedRootLayer.frame = CGRect(origin: .zero, size: metrics.input.screenSize)
-        let interface = SpringboardInterface(layout: layout, metrics: metrics, scale: scale, rootLayer: detachedRootLayer, backgroundStyle: nil, applyEdit: { _ in })
+        let interface = SpringboardInterface(layout: layout, metrics: metrics, scale: scale, rootLayer: detachedRootLayer, style: SpringboardPreferences.style, backgroundStyle: nil, applyEdit: { _ in })
         defer { interface.tearDown() }
 
         #log(.info, "Self-check: \(interface.geometryDescription, privacy: .public)")
+        #log(.info, "Self-check: \(interface.style.description, privacy: .public) style, \(interface.searchFieldDescription, privacy: .public)")
         let summary = interface.firstPageSummary
         #log(.info, "Self-check: \(summary, privacy: .public)")
         if let firstPage = layout.pages.first, let comparisons = SpringboardReplicaComparison.compare(firstPage: firstPage, metrics: metrics, scale: scale) {

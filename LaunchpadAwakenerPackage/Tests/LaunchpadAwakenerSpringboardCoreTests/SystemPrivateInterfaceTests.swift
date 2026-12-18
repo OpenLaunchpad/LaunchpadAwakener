@@ -36,6 +36,45 @@ struct SystemPrivateInterfaceTests {
         #expect(filters.count == 3)
     }
 
+    @Test func glassFilterNamesItsInputs() throws {
+        let glassFilter = try #require(CAFilter(type: "glassBackground"))
+        let unknownFilter = try #require(CAFilter(type: "noSuchFilterType"))
+
+        #expect(glassFilter.inputKeys.contains("inputSourceSublayerName"))
+        #expect(unknownFilter.inputKeys.isEmpty)
+    }
+
+    @Test func backdropLayerKeepsItsSettings() {
+        let backdropLayer = CABackdropLayer()
+
+        backdropLayer.groupName = "launchpad-test"
+        backdropLayer.scale = 0.25
+        backdropLayer.marginWidth = 0.5
+        backdropLayer.windowServerAware = true
+
+        #expect(backdropLayer.groupName == "launchpad-test")
+        #expect(backdropLayer.scale == 0.25)
+        #expect(backdropLayer.marginWidth == 0.5)
+        #expect(backdropLayer.windowServerAware)
+    }
+
+    @Test func signedDistanceFieldLayerKeepsItsEffect() throws {
+        let outputEffect = CASDFOutputEffect()
+        outputEffect.minimum = -10000
+        outputEffect.maximum = 1.5
+        let signedDistanceFieldLayer = CASDFLayer()
+
+        signedDistanceFieldLayer.effect = outputEffect
+        signedDistanceFieldLayer.smoothness = 8
+        signedDistanceFieldLayer.addSublayer(CASDFElementLayer())
+
+        let keptEffect = try #require(signedDistanceFieldLayer.effect as? CASDFOutputEffect)
+        #expect(keptEffect.minimum == -10000)
+        #expect(keptEffect.maximum == 1.5)
+        #expect(signedDistanceFieldLayer.smoothness == 8)
+        #expect(signedDistanceFieldLayer.sublayers?.first is CASDFElementLayer)
+    }
+
     @Test func layerHostKeepsItsContext() {
         let layerHost = CALayerHost()
 

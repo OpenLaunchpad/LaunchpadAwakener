@@ -68,6 +68,12 @@ Sparkle 给后台 App 的一组代理方法：定时检查找到的更新先交�
 
 - **主要出现在**：项目 `CLAUDE.md`、[实现说明](Internal/LaunchpadReplica.md)
 
+### iOS style（iOS 风格）
+
+Launchpad 的另一种样式，与默认的「15 的样子」相对：图标打开时像 iOS 解锁那样从屏幕外围飞进格位、收起时飞出，搜索框是一枚液态玻璃的小胶囊。由 `com.apple.dock` 域的 `springboard-style` 键切换（值为 `ios` 时是 iOS 风格，其他或没有时是 15 的），两个 App 的设置里各有一个开关写它。每次打开读一次、存进那次的界面（`SpringboardInterface.style`），显示期间改开关只影响下一次打开。整屏背景两种样式下都是 15 的模糊壁纸。代码里的枚举是 `SpringboardStyle`（`.launchpad15` / `.ios`），键名与取值定义在 `LaunchpadStyleIdentity`。
+
+- **主要出现在**：`LaunchpadAwakenerShared/LaunchpadStyleIdentity.swift`、`LaunchpadAwakenerSpringboardCore/Interface/SpringboardPreferences.swift`、[提案](Evolutions/draft-ios-style-foundation.md)
+
 ### Jiggle mode（抖动模式）
 
 长按图标或按住 Option 后，当前页面（文件夹开着时是文件夹里）的图标一起抖动的状态，可以接着拖动整理。15 的代码管它叫 `deleting`，因为 15 在这个状态下给 App Store 的 App 显示关闭按钮用来删除；注入版照做，独立版只抖动、不显示关闭按钮。不要和 15 代码里的 `editing` 混淆：那是「正在按着或拖着图标」，与抖动无关。
@@ -104,11 +110,23 @@ Sparkle 给后台 App 的一组代理方法：定时检查找到的更新先交�
 
 - **主要出现在**：`PayloadInjectionCoordinator.ResidentPayload`、[控制面板实现说明](Internal/ControlPanel.md)「关键设计决策」
 
+### Self-built glass（自搭玻璃）
+
+`SpringboardGlassLayer`：照 `NSGlassEffectView` 在 macOS 26 与 27 上实际建出的图层，只用 QuartzCore 自己的类（`CABackdropLayer` 加 `glassBackground` 滤镜、`CASDFLayer`、`CASDFElementLayer`）搭出的一块液态玻璃，注入版与独立版共用。它是图层树里普通的一层，能画成任意圆角形状、跟着外层缩放淡出、随事务做形状动画；只折射同一窗口里它下层的内容，不透出别的 App 的窗口。参数是从 `NSGlassEffectView` 身上读来的内置表（`SpringboardGlassParameters`），系统升级后要重新读一次。系统缺类或滤镜时退回 15 的模糊。与「玻璃背景」不同：那是 `springboard-background` 设为 `glass` 时借 Dock 自己的玻璃控制器画的整屏背景，只在注入版的 27 上有。
+
+- **主要出现在**：`LaunchpadAwakenerSpringboardCore/System/SpringboardGlassLayer.swift`、`SpringboardGlassParameters.swift`、[实现说明](Internal/LaunchpadReplica.md)「自搭玻璃：参数从哪来」
+
 ### Self-check（离屏自检）
 
 开发构建在 Dock 启动、布局第一次加载时，不上屏地建一次界面，把 Dock 图层类的产物（网格类名、图标与标题的位置、文件夹缩略图、壁纸截图尺寸）写进日志，并把等价图层与 Dock 的类逐项对照。用来在不打开界面的情况下核对接线。正式构建没有它。
 
 - **主要出现在**：`LaunchpadAwakenerSpringboardCore/Interface/SpringboardSelfCheck.swift`
+
+### Spread（散开值）
+
+[iOS 风格](#ios-styleios-风格)飞入飞出里描述图标离格位多远的一个数 s：0 是散开，1 是归位。图标的位置是 C + (P − C)·(1.7 − 0.7·s)，P 是格位中心，C 是图标区中心再往上 16 点，所以 s 为 0 时图标在比格位远 0.7 倍距离的地方。打开时 s 以阻尼比 1、response 0.36 秒的弹簧从 0 走到 1，图标区的模糊随它从 6 降到 0；收起时以同一个弹簧走回 0，模糊升到 10，图标区的不透明度是 s²。捏合时 s 直接取手指给出的可见度。它只决定图标在平面里的位置；每个图标的纵深（`zPosition` 从 10000 到 0）是另一段按到 C 的距离定时长的弹簧，不跟着 s 走。取自 iOS 27.2 的 `SBCoverSheetIconFlyInAnimator`。
+
+- **主要出现在**：`LaunchpadAwakenerSpringboardCore/Interface/SpringboardFlyIn.swift`、[实现说明](Internal/LaunchpadReplica.md)「iOS 风格打开时图标飞入」
 
 ### Springboard
 
