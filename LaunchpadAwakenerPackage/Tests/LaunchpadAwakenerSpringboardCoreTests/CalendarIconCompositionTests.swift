@@ -290,10 +290,20 @@ struct CalendarIconCompositionTests {
             }
         }
 
+        // `CUIKIcon` reads its strings in this process's language, not the calendar's: the composed icon is told
+        // to choose its weekday name the same way.
+        let usesFullWeekdayName = LiveIconRenderer.CalendarIconText.usesFullWeekdayName(
+            forLocalizedFormat: LiveIconRenderer.CalendarIconText.calendarUIKitBundle?.localizedString(forKey: "ccc", value: "", table: nil)
+        )
         var rows: [[CGImage]] = []
         var report: [String] = []
         for testCase in cases {
-            let composed = try #require(LiveIconRenderer.makeCalendarImage(for: testCase.date, calendar: testCase.calendar, descriptor: testCase.descriptor))
+            let composed = try #require(LiveIconRenderer.makeCalendarImage(
+                for: testCase.date,
+                calendar: testCase.calendar,
+                usesFullWeekdayName: usesFullWeekdayName,
+                descriptor: testCase.descriptor
+            ))
             let reference = try Self.calendarUIKitImage(for: testCase.date, calendar: testCase.calendar, descriptor: testCase.descriptor)
             try #require(composed.width == reference.width && composed.height == reference.height)
             let difference = Self.difference(between: composed, and: reference, tolerance: Self.channelTolerance)

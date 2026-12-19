@@ -511,6 +511,30 @@ struct LiveIconRendererTests {
         #expect(LiveIconRenderer.clockFaceTypeIdentifier(for: Locale(identifier: "fa_IR")) == base)
     }
 
+    @Test(
+        "the Clock's face follows the system's language, though a host localized only in English has Western digits",
+        arguments: [
+            (["ar"], "ar_EG", ".arab"),
+            (["hi-IN"], "hi_IN@numbers=deva", ".deva"),
+            (["zh-Hans-CN"], "zh_CN", ""),
+            (["en-US"], "en_US", ""),
+        ]
+    )
+    func picksClockFaceInSystemLanguage(preferredLanguages: [String], userLocaleIdentifier: String, faceSuffix: String) {
+        let base = "com.apple.application-icon.clock.base"
+        // What a host localized only in English, such as the standalone app, gets as `Locale.current`.
+        let hostLocale = LiveIconRenderer.CalendarIconText.systemLocale(
+            preferredLanguages: preferredLanguages,
+            userLocaleIdentifier: userLocaleIdentifier,
+            localizations: ["en"]
+        )
+        #expect(LiveIconRenderer.clockFaceTypeIdentifier(for: hostLocale) == base)
+
+        let face = LiveIconRenderer.clockFaceTypeIdentifier(preferredLanguages: preferredLanguages, userLocaleIdentifier: userLocaleIdentifier)
+
+        #expect(face == base + faceSuffix)
+    }
+
     @Test("the Clock's content is its hour and minute, the second when it is shown, and its face")
     func describesClockContentByMinute() {
         let english = Locale(identifier: "en_US")
