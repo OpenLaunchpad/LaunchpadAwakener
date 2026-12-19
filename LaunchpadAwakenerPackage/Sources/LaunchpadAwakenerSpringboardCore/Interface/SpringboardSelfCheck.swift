@@ -109,8 +109,8 @@ enum SpringboardSelfCheck {
         }
     }
 
-    /// Renders the Calendar's icon for today in the current icon style, off the main thread, and logs the day, its
-    /// size and how long it took.
+    /// Renders the Calendar's icon for today in the current icon style, off the main thread, and logs the day, the
+    /// weekday it writes and in what locale, its size and how long it took.
     private static func logCalendarIcon(pointSide: CGFloat, scale: CGFloat) {
         guard let descriptor = SpringboardIconProvider.shared.makeIconDescriptor(pointSide: pointSide, scale: scale) else {
             #log(.error, "Self-check: no icon descriptor; no calendar icon")
@@ -118,8 +118,10 @@ enum SpringboardSelfCheck {
         }
         let descriptorBox = UncheckedSendableBox(value: descriptor)
         let date = Date()
-        let calendar = Calendar.current
+        let calendar = LiveIconRenderer.calendarInSystemLanguage()
         let dayDescription = date.formatted(Date.ISO8601FormatStyle(timeZone: calendar.timeZone).year().month().day())
+        let weekday = LiveIconRenderer.calendarWeekdayText(for: date, calendar: calendar, descriptor: descriptor) ?? "none"
+        let localeIdentifier = calendar.locale?.identifier ?? "none"
         DispatchQueue.global(qos: .utility).async {
             let renderStart = ContinuousClock.now
             let image = LiveIconRenderer.makeCalendarImage(for: date, calendar: calendar, descriptor: descriptorBox.value)
@@ -128,7 +130,7 @@ enum SpringboardSelfCheck {
             DispatchQueue.main.async {
                 MainActor.assumeIsolated {
                     if let pixelSize {
-                        #log(.info, "Self-check: calendar icon for \(dayDescription, privacy: .public), \(pixelSize, privacy: .public) pixels in \(renderMilliseconds, privacy: .public) ms")
+                        #log(.info, "Self-check: calendar icon for \(dayDescription, privacy: .public) writing \(weekday, privacy: .public) in \(localeIdentifier, privacy: .public), \(pixelSize, privacy: .public) pixels in \(renderMilliseconds, privacy: .public) ms")
                     } else {
                         #log(.error, "Self-check: no calendar icon for \(dayDescription, privacy: .public) after \(renderMilliseconds, privacy: .public) ms; the static icon stands in")
                     }
@@ -151,7 +153,7 @@ enum SpringboardSelfCheck {
         let minute = time.minute ?? 0
         let second = showsSecondHand ? time.second ?? 0 : nil
         let timeDescription = [hour, minute, second].compactMap { $0 }.map { String(format: "%02d", $0) }.joined(separator: ":")
-        let faceTypeIdentifier = LiveIconRenderer.clockFaceTypeIdentifier(for: .current)
+        let faceTypeIdentifier = LiveIconRenderer.clockFaceTypeIdentifier()
         let handImages = LiveIconRenderer.ClockHandImages.plugIn
         let foundHands = [handImages.hour, handImages.minute, handImages.second].count { $0 != nil }
         DispatchQueue.global(qos: .utility).async {

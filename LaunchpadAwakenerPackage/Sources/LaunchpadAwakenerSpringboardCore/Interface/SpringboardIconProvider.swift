@@ -107,7 +107,7 @@ final class SpringboardIconProvider {
     init(
         rendering: SpringboardIconRendering = .system,
         now: @escaping () -> Date = { Date() },
-        currentCalendar: @escaping () -> Calendar = { Calendar.current },
+        currentCalendar: @escaping () -> Calendar = { LiveIconRenderer.calendarInSystemLanguage() },
         currentIconStyle: @escaping () -> SpringboardIconStyle? = { SpringboardHostSystem.host.iconStyle }
     ) {
         self.rendering = rendering
@@ -195,7 +195,7 @@ final class SpringboardIconProvider {
         case .calendar(let date, let calendar):
             LiveIconRenderer.calendarContent(for: date, calendar: calendar)
         case .clock(let hour, let minute, let second):
-            LiveIconRenderer.clockContent(hour: hour, minute: minute, second: second, locale: .current)
+            LiveIconRenderer.clockContent(hour: hour, minute: minute, second: second, locale: LiveIconRenderer.systemLocale())
         }
         return "\(shownContent) appearance \(iconAppearanceGeneration)"
     }

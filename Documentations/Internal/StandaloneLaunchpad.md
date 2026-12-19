@@ -50,7 +50,7 @@
 
 **用户关掉的角标照 usernoted 自己的算法从它的设置里算。** Dock 从 usernoted 收「关掉角标的 App」集合，独立版照 usernoted 的算法自己算（27.2.1 的 usernoted，发集合的 `0x1000cb78c` 逐个 App 调 `0x10002b700` 判断能不能显示角标）：一个 App 允许通知、被授权显示角标、用户没关「标记应用程序图标」，三条都成立才显示，否则进集合。设置存在 usernoted 群组容器的偏好里，`~/Library/Group Containers/group.com.apple.usernoted/Library/Preferences/group.com.apple.usernoted.plist` 的 `apps` 数组，每项有 `bundle-id`、`flags` 与（请求过授权的 App 才有的）`auth`：「允许通知」是 `flags` 的 `0x2000000`（usernoted 记授权的 `0x10002f85c` 允许时置位、拒绝时清掉），「标记应用程序图标」是 `0x2`，授权里的角标是 `auth` 的 `0x1`；没有 `auth` 的 App 拿 usernoted 给的默认授权，算作能显示。15 时期的 `~/Library/Preferences/com.apple.ncprefs.plist` 也是同样的数组，但 26 起不再写它：测试 MacBook 上它停在 2025 年 8 月，26 的虚拟机上干脆没有这个域，读它会拿到升级那天的设置。`NotificationCenterBadgeSettings` 每次界面显示时读一次，库每次变了也跟着重读，变了就报新的集合；读不到时当作一个都没关。合并时这个集合同样屏蔽运行中 App 自己设的角标，与 Dock 一样（`BadgeLabelStore`）。`StandaloneBadgeSource` 把这一路与 `RunningApplicationStatusLabels` 合在一起，由 `StandaloneSpringboardHost.badgeSource` 交给界面，整个 App 只有一个。
 
-**`--self-check` 让测试机上不看屏幕也能核对。** 开发构建带这个参数启动时不显示界面、不注册登录项，只把宿主找到的 Dock 几何、壁纸来源、图标样式、运行中带角标的 App、通知中心的角标与关掉角标的 App 数（以及其中有数量却被藏起来的）、布局库与窗口写进日志，加上共用的离屏自检，15 秒后退出。
+**`--self-check` 让测试机上不看屏幕也能核对。** 开发构建带这个参数启动时不显示界面、不注册登录项，只把宿主找到的 Dock 几何、壁纸来源、图标样式、运行中带角标的 App、通知中心的角标与关掉角标的 App 数（以及其中有数量却被藏起来的）、布局库与窗口写进日志，加上共用的离屏自检，15 秒后退出。共用自检里日历图标那一行带着它写的星期与所用的 locale（`calendar icon for 2026-12-19 writing 周六 in zh_CN, …`）：独立版只带英文本地化，`Locale.current` 跟着成了英文，日历图标却要照系统语言写（见[复刻实现说明](LaunchpadReplica.md)「日历的实时图标」的「语言」一条），这一行不上屏就能核对。
 
 ## 模块结构
 

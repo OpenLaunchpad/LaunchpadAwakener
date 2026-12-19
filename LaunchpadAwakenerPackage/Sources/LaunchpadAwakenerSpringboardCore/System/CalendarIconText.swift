@@ -34,6 +34,58 @@ extension LiveIconRenderer {
             }
         }
 
+        // MARK: - The language
+
+        /// CalendarUIKit's resources: its strings say which weekday name the icon shows, and it is localized in every
+        /// language the system is.
+        static let calendarUIKitBundle = Bundle(path: "/System/Library/PrivateFrameworks/CalendarUIKit.framework")
+
+        /// The user's locale as set in System Settings (`AppleLocale`), before Foundation gives it the host's
+        /// language to make `Locale.current`.
+        static var userLocaleIdentifier: String {
+            UserDefaults.standard.string(forKey: "AppleLocale") ?? Locale.current.identifier
+        }
+
+        /// The locale the system's own Calendar icon is written in, whatever the host is localized in: the user's
+        /// locale (`userLocaleIdentifier`) in the first of `preferredLanguages` the system is localized in
+        /// (`localizations`, CalendarUIKit's by default).
+        ///
+        /// It is `Locale.current` as Foundation makes it for a host localized in `localizations` — the Dock, which
+        /// is localized in every language the system is. A host localized in fewer gets a `Locale.current` in the
+        /// language it has, such as `en_CN` for a host localized only in English when the user writes Chinese in
+        /// China. Foundation keeps the user's region and settings (calendar, first weekday, region override) and
+        /// changes only the language and its script; it keeps the user's numbering system only where the new
+        /// language has it and it is not that language's default.
+        static func systemLocale(
+            preferredLanguages: [String],
+            userLocaleIdentifier: String,
+            localizations: [String]? = nil
+        ) -> Locale {
+            let userLocale = Locale(identifier: userLocaleIdentifier)
+            guard
+                let localization = Bundle.preferredLocalizations(
+                    from: localizations ?? calendarUIKitBundle?.localizations ?? [],
+                    forPreferences: preferredLanguages
+                ).first
+            else {
+                return userLocale
+            }
+            // Foundation compares the language with its script, so `en_GB` keeps a user's `en_US` as it is.
+            let language = Locale.Language(identifier: localization)
+            guard language.languageCode != userLocale.language.languageCode || language.script != userLocale.language.script else {
+                return userLocale
+            }
+            var components = Locale.Components(identifier: userLocaleIdentifier)
+            components.languageComponents.languageCode = language.languageCode
+            components.languageComponents.script = language.script
+            let localizationLocale = Locale(identifier: localization)
+            let userNumberingSystem = userLocale.numberingSystem
+            let keepsNumberingSystem = userNumberingSystem != localizationLocale.numberingSystem
+                && localizationLocale.availableNumberingSystems.contains(userNumberingSystem)
+            components.numberingSystem = keepsNumberingSystem ? userNumberingSystem : nil
+            return Locale(components: components)
+        }
+
         // MARK: - The weekday
 
         /// The weekday's baseline, from the canvas's top.
@@ -59,11 +111,17 @@ extension LiveIconRenderer {
         }
 
         /// CalendarUIKit looks its string `ccc` up in its own strings: those of a language that wants the full name
-        /// say `cccc`. This reads the same strings, from the framework's resources, without loading its code.
-        static let usesFullWeekdayName = usesFullWeekdayName(
-            forLocalizedFormat: Bundle(path: "/System/Library/PrivateFrameworks/CalendarUIKit.framework")?
-                .localizedString(forKey: "ccc", value: "", table: nil)
-        )
+        /// say `cccc`. This reads the same strings, from the framework's resources without loading its code, in the
+        /// language of `locale` — the language the icon is written in — rather than in the host's own language.
+        static func usesFullWeekdayName(for locale: Locale) -> Bool {
+            guard let calendarUIKitBundle else { return false }
+            let localizedFormat = if #available(macOS 15.4, *) {
+                calendarUIKitBundle.localizedString(forKey: "ccc", value: "", table: nil, localizations: [locale.language])
+            } else {
+                calendarUIKitBundle.localizedString(forKey: "ccc", value: "", table: nil)
+            }
+            return usesFullWeekdayName(forLocalizedFormat: localizedFormat)
+        }
 
         static func usesFullWeekdayName(forLocalizedFormat localizedFormat: String?) -> Bool {
             guard let localizedFormat else { return false }
@@ -106,21 +164,45 @@ extension LiveIconRenderer {
             return CTFontCreateCopyWithAttributes(font, size, nil, nil)
         }
 
+        /// The room the weekday has on `canvas`, in points.
+        private static func weekdayMaximumWidth(on canvas: Canvas) -> CGFloat {
+            canvas.size.width - 2 * canvas.points(weekdaySideInset)
+        }
+
+        /// The weekday of `date` as the icon writes it on `canvas`: in `calendar`'s language, the full name where
+        /// `usesFullWeekdayName` asks for it and it fits at the least scale, the short one otherwise.
+        static func weekdayText(
+            for date: Date,
+            calendar: Calendar,
+            usesFullWeekdayName: Bool,
+            canvas: Canvas
+        ) -> String? {
+            guard let name = weekdayName(for: date, calendar: calendar, isAbbreviated: !usesFullWeekdayName) else { return nil }
+            let leastFont = scaled(weekdayFont(size: canvas.points(weekdayFontSize)), by: weekdayMinimumScaleFactor)
+            // A full name too wide even at the least scale gives way to the short one.
+            if width(of: name, font: leastFont) > weekdayMaximumWidth(on: canvas),
+               let shortName = weekdayName(for: date, calendar: calendar, isAbbreviated: true) {
+                return shortName
+            }
+            return name
+        }
+
         /// The weekday of `date` in `calendar`, on its own bitmap of the canvas.
-        static func makeWeekdayImage(for date: Date, calendar: Calendar, canvas: Canvas, appearance: Int) -> CGImage? {
+        static func makeWeekdayImage(
+            for date: Date,
+            calendar: Calendar,
+            usesFullWeekdayName: Bool,
+            canvas: Canvas,
+            appearance: Int
+        ) -> CGImage? {
             guard
                 let color = weekdayColor(appearance: appearance, locale: calendar.locale),
-                var name = weekdayName(for: date, calendar: calendar, isAbbreviated: !usesFullWeekdayName)
+                let name = weekdayText(for: date, calendar: calendar, usesFullWeekdayName: usesFullWeekdayName, canvas: canvas)
             else {
                 return nil
             }
-            let maximumWidth = canvas.size.width - 2 * canvas.points(weekdaySideInset)
+            let maximumWidth = weekdayMaximumWidth(on: canvas)
             var font = weekdayFont(size: canvas.points(weekdayFontSize))
-            // A full name too wide even at the least scale gives way to the short one.
-            if width(of: name, font: scaled(font, by: weekdayMinimumScaleFactor)) > maximumWidth,
-               let shortName = weekdayName(for: date, calendar: calendar, isAbbreviated: true) {
-                name = shortName
-            }
             let factor = shrinkFactor(for: name, font: font, maximumWidth: maximumWidth) ?? weekdayMinimumScaleFactor
             if factor != 1 {
                 font = scaled(font, by: factor)
@@ -221,10 +303,12 @@ extension LiveIconRenderer {
             guard let color = dayNumberColor(appearance: appearance), let number = dayNumber(for: date, calendar: calendar) else {
                 return nil
             }
+            // CalendarUIKit asks the current locale, which in the Dock is the system's: the language the icon is in.
+            let locale = calendar.locale ?? .current
             let oneFormatter = NumberFormatter()
-            oneFormatter.locale = .current
+            oneFormatter.locale = locale
             let fontSize = dayNumberFontSize(
-                languageCode: (Locale.current as NSLocale).object(forKey: .languageCode) as? String,
+                languageCode: (locale as NSLocale).object(forKey: .languageCode) as? String,
                 localizedOne: oneFormatter.string(from: 1)
             )
             let font = CTFontCreateWithNameAndOptions(".SFSoftNumeric-Regular" as CFString, canvas.points(fontSize), nil, CTFontOptions(rawValue: 0x20000))

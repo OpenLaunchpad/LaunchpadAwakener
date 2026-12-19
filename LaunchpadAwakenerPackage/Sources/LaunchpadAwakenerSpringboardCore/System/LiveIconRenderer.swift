@@ -41,17 +41,75 @@ package enum LiveIconRenderer {
     /// The Calendar's icon without its day: the type CalendarUIKit composes the weekday and the day number over.
     static let calendarBaseTypeIdentifier = "com.apple.application-icon.calendar.base"
 
+    /// The locale the system's own live icons are drawn in, whatever the host is localized in
+    /// (``CalendarIconText/systemLocale(preferredLanguages:userLocaleIdentifier:localizations:)``).
+    /// `userLocaleIdentifier` is the user's locale as set in System Settings, read from the preferences when nil.
+    package static func systemLocale(
+        preferredLanguages: [String] = Locale.preferredLanguages,
+        userLocaleIdentifier: String? = nil
+    ) -> Locale {
+        CalendarIconText.systemLocale(
+            preferredLanguages: preferredLanguages,
+            userLocaleIdentifier: userLocaleIdentifier ?? CalendarIconText.userLocaleIdentifier
+        )
+    }
+
+    /// `calendar` in the language the system's own Calendar icon is written in (``CalendarIconText/systemLocale(preferredLanguages:userLocaleIdentifier:localizations:)``),
+    /// whatever the host is localized in: the Dock is localized in every language, the standalone app only in
+    /// English, and `Calendar.current` comes in the host's language. `userLocaleIdentifier` is the user's locale
+    /// as set in System Settings, read from the preferences when nil.
+    package static func calendarInSystemLanguage(
+        _ calendar: Calendar = .current,
+        preferredLanguages: [String] = Locale.preferredLanguages,
+        userLocaleIdentifier: String? = nil
+    ) -> Calendar {
+        var calendar = calendar
+        calendar.locale = systemLocale(preferredLanguages: preferredLanguages, userLocaleIdentifier: userLocaleIdentifier)
+        return calendar
+    }
+
     /// The Calendar's icon for the day `date` falls on in `calendar`, rendered for `descriptor`, composed as
     /// CalendarUIKit's `-[CUIKIcon prepareImagesForImageDescriptors:]` composes it on 26 and 27: the weekday and the
     /// day number drawn by ``CalendarIconText`` on the canvas IconServices gives the descriptor, each in a layer group
-    /// of its own over ``calendarBaseTypeIdentifier``. Blocks while IconServices renders, so call it on the render
-    /// queue. Nil when the descriptor's appearance is one CalendarUIKit has no colours for, or when IconServices
-    /// draws nothing; the static icon then stands in.
+    /// of its own over ``calendarBaseTypeIdentifier``. Everything is written in `calendar`'s language: pass a
+    /// calendar from ``calendarInSystemLanguage(_:preferredLanguages:userLocaleIdentifier:)``. Blocks while
+    /// IconServices renders, so call it on the render queue. Nil when the descriptor's appearance is one
+    /// CalendarUIKit has no colours for, or when IconServices draws nothing; the static icon then stands in.
     package static func makeCalendarImage(for date: Date, calendar: Calendar, descriptor: NSObject) -> CGImage? {
+        makeCalendarImage(
+            for: date,
+            calendar: calendar,
+            usesFullWeekdayName: CalendarIconText.usesFullWeekdayName(for: calendar.locale ?? .current),
+            descriptor: descriptor
+        )
+    }
+
+    /// The weekday ``makeCalendarImage(for:calendar:descriptor:)`` writes on the Calendar's icon for `date` in
+    /// `calendar`, rendered for `descriptor`; nil where it draws none.
+    package static func calendarWeekdayText(for date: Date, calendar: Calendar, descriptor: NSObject) -> String? {
+        guard let descriptor = descriptor as? ISImageDescriptor else { return nil }
+        return CalendarIconText.weekdayText(
+            for: date,
+            calendar: calendar,
+            usesFullWeekdayName: CalendarIconText.usesFullWeekdayName(for: calendar.locale ?? .current),
+            canvas: CalendarIconText.Canvas(for: descriptor)
+        )
+    }
+
+    /// The Calendar's icon as ``makeCalendarImage(for:calendar:descriptor:)`` draws it, with CalendarUIKit's
+    /// choice of the full or the short weekday name given: `CUIKIcon` makes it in the host's language, which a
+    /// comparison with it in a process of another language has to match.
+    static func makeCalendarImage(for date: Date, calendar: Calendar, usesFullWeekdayName: Bool, descriptor: NSObject) -> CGImage? {
         guard let descriptor = descriptor as? ISImageDescriptor else { return nil }
         let canvas = CalendarIconText.Canvas(for: descriptor)
         guard
-            let weekdayImage = CalendarIconText.makeWeekdayImage(for: date, calendar: calendar, canvas: canvas, appearance: descriptor.appearance),
+            let weekdayImage = CalendarIconText.makeWeekdayImage(
+                for: date,
+                calendar: calendar,
+                usesFullWeekdayName: usesFullWeekdayName,
+                canvas: canvas,
+                appearance: descriptor.appearance
+            ),
             let dayNumberImage = CalendarIconText.makeDayNumberImage(for: date, calendar: calendar, canvas: canvas, appearance: descriptor.appearance)
         else {
             return nil
@@ -189,6 +247,16 @@ package enum LiveIconRenderer {
         return UTType(numberedIdentifier)?.isDeclared == true ? numberedIdentifier : clockFaceBaseTypeIdentifier
     }
 
+    /// The face the system's own Clock icon is drawn over, whatever the host is localized in: the face for the
+    /// numbering system of ``systemLocale(preferredLanguages:userLocaleIdentifier:)``. The standalone app is
+    /// localized only in English, so its `Locale.current` has Western digits even on an Arabic or Hindi system.
+    package static func clockFaceTypeIdentifier(
+        preferredLanguages: [String] = Locale.preferredLanguages,
+        userLocaleIdentifier: String? = nil
+    ) -> String {
+        clockFaceTypeIdentifier(for: systemLocale(preferredLanguages: preferredLanguages, userLocaleIdentifier: userLocaleIdentifier))
+    }
+
     /// Everything the Clock's icon depends on, as text: the hour and minute, the second when the second hand
     /// shows, and the face `locale` picks. Two times with the same content draw the same icon.
     package static func clockContent(hour: Int, minute: Int, second: Int?, locale: Locale) -> String {
@@ -197,7 +265,7 @@ package enum LiveIconRenderer {
     }
 
     /// The Clock's icon at `hour`:`minute`, with the second hand at `second` when it is given, over the face for
-    /// the current language, rendered for `descriptor`. Blocks while IconServices renders — about 0.2 seconds —
+    /// the system's language (``clockFaceTypeIdentifier(preferredLanguages:userLocaleIdentifier:)``), rendered for `descriptor`. Blocks while IconServices renders — about 0.2 seconds —
     /// so call it on the render queue. Nil without the plug-in's hour and minute hands, or when IconServices
     /// draws nothing; the second hand is left out when the plug-in has none.
     package static func makeClockImage(hour: Int, minute: Int, second: Int?, descriptor: NSObject) -> CGImage? {
@@ -217,7 +285,7 @@ package enum LiveIconRenderer {
         if let secondAngle = angles.second, let secondHand = handImages.second {
             layerGroups.append(handLayerGroup(secondHand, clockwiseAngle: secondAngle))
         }
-        let typeIdentifier = clockFaceTypeIdentifier(for: .current)
+        let typeIdentifier = clockFaceTypeIdentifier()
         guard let icon = ISIcon(typeIdentifier: typeIdentifier, layerGroups: layerGroups.compactMap { $0 }) else {
             return nil
         }
