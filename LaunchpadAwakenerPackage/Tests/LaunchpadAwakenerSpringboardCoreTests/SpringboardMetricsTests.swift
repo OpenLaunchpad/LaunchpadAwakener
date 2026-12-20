@@ -160,4 +160,69 @@ struct SpringboardMetricsTests {
         let firstIconTop: CGFloat = firstCellBottom + metrics.cellBottomPadding + metrics.labelHeight + metrics.iconSide
         #expect(936 - firstIconTop == 72)
     }
+
+    // MARK: - Room for the Dock
+
+    /// The test MacBook's display: 1920 × 1080 points, the Dock at its default size, 7 × 5.
+    private static func metrics(dockGeometry: SpringboardDockGeometry, reservesDockRoom: Bool) -> SpringboardMetrics {
+        SpringboardMetrics(
+            SpringboardMetrics.Input(
+                screenSize: CGSize(width: 1920, height: 1080),
+                dockGeometry: dockGeometry,
+                reservesDockRoom: reservesDockRoom,
+                rowCount: 5,
+                columnCount: 7,
+                zoomStyle: 0,
+                labelLineHeight: 17
+            )
+        )
+    }
+
+    private static let defaultBottomDock = SpringboardDockGeometry(orientation: .bottom, thickness: 79, notchHeight: 0)
+
+    @Test("leaving the Dock no room, the grid starts 30 points above the bottom edge, the Dock at the bottom")
+    func standaloneGridReachesTheBottomEdgeGapWithABottomDock() {
+        let metrics = Self.metrics(dockGeometry: Self.defaultBottomDock, reservesDockRoom: false)
+        let edgeGap: CGFloat = 30
+        let height: CGFloat = 1050
+        #expect(metrics.springboardFrame.minY == edgeGap)
+        #expect(metrics.springboardFrame.height == height)
+        #expect(metrics.input.dockThickness == 0)
+    }
+
+    @Test("leaving the Dock no room, a Dock at the side changes nothing: margins and zoom are a bottom Dock's")
+    func standaloneGridIgnoresASideDock() {
+        let leftDock = SpringboardDockGeometry(orientation: .left, thickness: 79, notchHeight: 0)
+        let rightDock = SpringboardDockGeometry(orientation: .right, thickness: 79, notchHeight: 0)
+        let bottomDockMetrics = Self.metrics(dockGeometry: Self.defaultBottomDock, reservesDockRoom: false)
+        #expect(Self.metrics(dockGeometry: leftDock, reservesDockRoom: false) == bottomDockMetrics)
+        #expect(Self.metrics(dockGeometry: rightDock, reservesDockRoom: false) == bottomDockMetrics)
+        #expect(bottomDockMetrics.leftMargin == bottomDockMetrics.rightMargin)
+    }
+
+    @Test("leaving the Dock its room, the grid is the one built straight from the Dock's 79 points")
+    func injectedGridKeepsTheDefaultDockRoom() {
+        let metrics = Self.metrics(dockGeometry: Self.defaultBottomDock, reservesDockRoom: true)
+        let builtStraight = SpringboardMetrics(
+            SpringboardMetrics.Input(
+                screenSize: CGSize(width: 1920, height: 1080),
+                dockOrientation: .bottom,
+                dockThickness: 79,
+                notchHeight: 0,
+                rowCount: 5,
+                columnCount: 7,
+                zoomStyle: 0,
+                labelLineHeight: 17
+            )
+        )
+        let dockRoomAndGap: CGFloat = 79 + 30
+        #expect(metrics.springboardFrame.minY == dockRoomAndGap)
+        #expect(metrics == builtStraight)
+    }
+
+    @Test("leaving the Dock no room keeps the camera housing and puts nothing at the bottom edge")
+    func withoutRoomKeepsTheNotch() {
+        let sideDock = SpringboardDockGeometry(orientation: .left, thickness: 79, notchHeight: 32)
+        #expect(sideDock.withoutRoom == SpringboardDockGeometry(orientation: .bottom, thickness: 0, notchHeight: 32))
+    }
 }
