@@ -163,7 +163,7 @@ payload 注入 macOS 26.0 到 27.2 的 Dock，接管所有「打开 Apps」的�
   - 它比 Launchpad 的窗口晚上屏时（辅助进程刚被拉起后的第一次打开），压在界面上面。点进搜索框再点开文件夹，光标不随主界面淡出，停在文件夹上方。
   - 界面靠点空白处或启动 App 收起后，搜索框里的字留在别的 App 上方，到下次打开才清掉。
   - 15 的这扇窗口不上屏。15 打开文件夹也不改搜索框焦点，光标随主界面一起淡出，关上文件夹后照旧闪；复刻照此不动焦点。
-- 辅助进程只托管一个框，搜索框与改名框轮流用：开始改名时搜索框交出去，改完再接回来。每次换框都先结束上一段编辑，字段编辑器才会按新框的对齐方式重建，否则改名框会沿用搜索框的靠左。框的字重与对齐默认是 15 的（Light，搜索框自然对齐、改名框居中）；`begin` 带了 `fontWeight` 或 `alignment` 时照它们建，iOS 风格的改名框就是 Bold、靠左（见下文「iOS 风格的文件夹：标题与改名」）。
+- 辅助进程只托管一个框，搜索框与改名框轮流用：开始改名时搜索框交出去，改完再接回来。每次换框都先结束上一段编辑，字段编辑器才会按新框的对齐方式重建，否则改名框会沿用搜索框的靠左。框的字重与对齐默认是 15 的（Light，搜索框自然对齐、改名框居中）；`begin` 带了 `fontWeight` 或 `alignment` 时照它们建，iOS 文件夹的改名框就是 Bold、靠左（见下文「iOS 文件夹：标题与改名」）。
 - 组字时本地的占位文字「搜索」让开，不与组字中的文字叠在一起。
 - 连不上辅助进程、它中途退出时，退回上文的本地编辑；下次打开时 launchd 会重新拉起它。
 - 几处细节：
@@ -196,7 +196,7 @@ payload 注入 macOS 26.0 到 27.2 的 Dock，接管所有「打开 Apps」的�
   - **角度上下翻转**：系统的高光层在 SwiftUI 的图层树里，那棵树 y 轴朝下（读数里 `frame=(0, 84, 0, 0)` 那类翻转用的容器就是证据），我们的图层 y 轴朝上，同一个角度照亮的是上下镜像的位置：26 的 −45°、135° 在我们这里照亮右上与左下。所以表里留读数原值，建 effect 时经 `SpringboardGlassLayer.angleInThisLayerTree(readAngle:)` 换成 π − θ，照亮左上与右下。滤镜暗边的角度 π/2 翻过来不变。
   - **27 照 26 与宣传视频，不照 27 自己**：27 的高光照在 0 与 π（上下两条边），左右直边落在亮斑外，滤镜的暗边（π/2，强度 0.4）在两侧留下 1 像素暗线，这是 27 系统本来的样子，却不是视频的样子。所以 27 的高光用 26 的几何（角度、spread 的规律、`curvature` 0.7、`smoothness` 0），颜色、强度、`diffuse*Scale` 与颜色矩阵仍用 27 的；27 背板滤镜暗边的色偏 `inputKeyFillHighlightColorBias` 设 0（读数 −0.25，负值就是压暗），去掉暗线。表里两处都注释了读数原值，读数测试对这几项改为核对它们等于 26 的、色偏为 0。
   - **暗边不能用强度 0 关**：起初把 `inputKeyFillHighlightAmount` 设成 0，MacBook 上底板与面板左右直边外侧随即出现一列 1 像素宽的杂色（纯绿、品红、白、黑），正在暗边对着的两侧；改回读数 0.4、只把色偏设 0 后就没了。离屏渲染（1 倍与 2 倍）都复现不出这列杂色，所以只有一条参数测试守着它（`turnsDarkEdgeOffByColorBias`）。参数表没有高光（退回 15 的模糊时）、或这个系统没有这个 effect 或滤镜时不建，只记一条日志。离屏渲染核对过（`SpringboardGlassLayerTests`）：26 与 27 上 84 点的深色底板，左上、右下两个角的亮度增量都比右上、左下大；铺纯灰的背景时，左右直边上没有比内外两侧都暗的列；玻璃中间不受高光影响。
-- **画不出就退回 15 的模糊**：某个类不存在、`glassBackground` 滤镜不存在（未知类型的 `CAFilter` 照样建得出，只是 `inputKeys` 为空，所以按有没有 `inputSourceSublayerName` 判断）、或系统早于 26 没有参数表时，改用 `QuartzCorePrivate.blurAndSaturationFilters()` 的背板加同样的圆角，`isGlass` 为 false，进程里只记一条错误日志。
+- **画不出就退回 15 的模糊**：某个类不存在、`glassBackground` 滤镜不存在（未知类型的 `CAFilter` 照样建得出，只是 `inputKeys` 为空，所以按有没有 `inputSourceSublayerName` 判断）、或系统早于 26 没有参数表时，改用 `QuartzCorePrivate.blurAndSaturationFilters()` 的背板加同样的圆角，`isGlass` 为 false，`glassUnavailableReason` 写着原因，进程里只记一条错误日志。同一层模糊也能故意要（`init(appearance:groupName:material: .blur)`），给玻璃开关关着时的 iOS 文件夹面板用：画法与退回一样，但 `glassUnavailableReason` 为 nil、不记日志，那条日志是用来发现系统上的玻璃坏了的，不能被正常的设置刷屏。
 - **参数是内置的表**：`SpringboardGlassParameters` 按系统大版本（26、27 及以后）、明暗与形状的短边给出活动窗口里 `NSGlassEffectView` regular 玻璃的全部滤镜输入，背板的 `scale`、`marginWidth`，距离场的 `smoothness`、输出上限，以及高光层的全部属性。新建的 `glassBackground` 滤镜所有输入都是 nil，所以表里是 AppKit 设的每一项，不只是变化的那些；每项只在当前系统的滤镜 `inputKeys` 里有时才设。取法与数值见下文「自搭玻璃：参数从哪来」。
 
 **iOS 风格的搜索框是一枚玻璃胶囊，图层按展开后的大小摆，变的只是玻璃的形状。** `SpringboardSearchCapsuleLayer` 继承 15 的 `SpringboardSearchFieldLayer`，沿用它的编辑、光标、选区、文字区与清除按钮，只换掉 `layOutField()` 这一段排布：
@@ -228,7 +228,7 @@ payload 注入 macOS 26.0 到 27.2 的 Dock，接管所有「打开 Apps」的�
 - **中途掉头**：每段弹簧都从图层此刻显示的值（`presentation()`）出发，所以飞入途中收起、飞出途中再打开，都从当时的位置、纵深、模糊与不透明度掉头，同一个键的动画直接替换掉另一方向的，不留残余；网格上的模糊滤镜按它的专用名字复用，不会叠出第二个。界面记着 `isExiting`：飞出途中再调 `animateEntrance` 就不先把一切归零，容器的淡入也从此刻的不透明度开始；每次进出都递增一个代号，掉过头的飞出到点后不再调完成回调。只有刚建好的界面才从散开的起点（平移 (P − C)·0.7、z 10000、模糊 6）飞入。目前控制器在收起途中再打开时会拆掉旧界面、另建一个，所以「飞出途中再打开」只在界面层成立，日常走得到的是「飞入途中收起」与捏合接着飞出。
 - **捏合**：手指逐帧调 `setVisibility(v)`，松手后 15 的 60 Hz 弹簧接着逐帧调，这时不挂弹簧，散开值直接取 v（截在 0 到 1）：图标的模型 `transform` 直接设成平移 (P − C)·0.7·(1 − v)，网格的模糊半径设成 10·(1 − v)、不透明度设成 v²，与飞出的规则一致，只是 `zPosition` 不动、保持 0；容器的不透明度照 15 设成 v，页面不缩放，开着的文件夹照 15 缩放；15 的通栏面板挡住主页时只缩放面板，主页不散开。飞入途中开始捏合时，平移、模糊与不透明度的弹簧让位给手指，纵深的弹簧自己落回 0。v 到 1 时一切回到静止的值并撤掉模糊（纵深弹簧也已结束时连透视一起撤）。捏合到一半松手又放弃、转而飞出时，飞出从捏合设下的值出发。飞入结束后撤透视与模糊之前，先确认网格的不透明度是 1，免得撤掉捏合正在用的模糊。
 
-**iOS 风格的文件夹面板：iPhone 的 3×3 公式，格子用主网格的。** `SpringboardIOSFolderMetrics`（`SpringboardCore/Interface/`，纯计算）照 iOS 27.2 的 `configureFloatyFolderConfiguration:`（`0x1C4CA1544`）算面板，只是每格换成主网格的格子，面板里的图标与主页上的一样大。设主网格格宽 w、格高 h、图标边长 i，列间距 s = w − i：
+**iOS 文件夹面板：iPhone 的 3×3 公式，格子用主网格的。** `SpringboardIOSFolderMetrics`（`SpringboardCore/Interface/`，纯计算）照 iOS 27.2 的 `configureFloatyFolderConfiguration:`（`0x1C4CA1544`）算面板，只是每格换成主网格的格子，面板里的图标与主页上的一样大。设主网格格宽 w、格高 h、图标边长 i，列间距 s = w − i：
 
 - **面板**：宽 3w + s，高 3h + 16 + 36（16 是 iOS 给图标标题留的，这里格子本身带着标题，就留在第一行上方；36 是页码区）。圆角 = 宽 × 55/487，即 iPad 487 点的文件夹配 55 点圆角的比例。左右按主网格的页居中（Dock 在侧边时页的左右边距不同，面板仍对着页而不是整块屏幕），上下照 15 的文件夹在 springboard 里扣掉刘海后居中，原点取整。默认 7×5、1470×956 的屏幕上格子 167×151、图标 104，面板 564×505，圆角约 63.7。
 - **页**：每页 3w × 3h，坐在页码区上面，左边内缩 s/2（取整），页与页相隔一个面板宽，翻页时被面板的边裁掉。
@@ -238,7 +238,7 @@ payload 注入 macOS 26.0 到 27.2 的 Dock，接管所有「打开 Apps」的�
 
 主网格行数设成 2、或列数设成 2 时，三格高或三格宽的面板会超出 springboard，这种设置下没有另作处理。
 
-**iOS 风格的文件夹：显示页与库里的页。** 布局库里文件夹的页仍和主网格的一页一样大（`appending(_:itemsPerPage:)`、`tidyUp(itemsPerPage:)` 都按主网格的容量），iOS 风格的面板每页只放 9 个，所以面板显示的是[显示页](../Glossary.md#display-page显示页)：`SpringboardFolderDisplayPages`（`SpringboardCore/Interface/`，纯计算）把库里各页的 App 依次排成一列，每 9 个切一页。切换样式、用整理窗口编辑都不动文件夹。规则：
+**iOS 文件夹：显示页与库里的页。** 开着「iOS 文件夹」（`.iOSFolders`）时文件夹开成 iOS 的 3×3 面板，这一项只管面板的形状、开合与拖动，材质另看玻璃。布局库里文件夹的页仍和主网格的一页一样大（`appending(_:itemsPerPage:)`、`tidyUp(itemsPerPage:)` 都按主网格的容量），iOS 面板每页只放 9 个，所以面板显示的是[显示页](../Glossary.md#display-page显示页)：`SpringboardFolderDisplayPages`（`SpringboardCore/Interface/`，纯计算）把库里各页的 App 依次排成一列，每 9 个切一页。切换样式、用整理窗口编辑都不动文件夹。规则：
 
 - **切页**：至少一页，空文件夹是一张空页。传 `addsEmptyPageWhenFull: true`（拖动期间）时，最后一页正好满 9 个就在后面多一张空页，好拖到新的一页上。
 - **放下的换算**（`storedPosition(forDisplayPage:slot:storedItemsPerPage:)`）：显示的第 p 页第 k 格是这一列的第 9p + k 个；沿库里各页累加个数，落在某页中间就是那页的那个位置。正好落在两页交界时放进前一页的末尾，前一页已有 `storedItemsPerPage` 个则放进后一页的开头（后一页是空页也一样）。格号先夹到 0…8：越过一页最后一格就是最后一格，和 15 把拖进满页的图标放在最后一格相同；超过最后一个 App 的位置算在它后面。最后一页已满时仍返回它的末尾，由 `tidyUp` 溢出到新页。插进满页的中间也一样交给 `tidyUp` 把末尾挤到下一页，这一列的顺序不变。没有任何库里的页时返回 nil。
@@ -247,49 +247,50 @@ payload 注入 macOS 26.0 到 27.2 的 Dock，接管所有「打开 Apps」的�
 
 单元测试 `SpringboardFolderDisplayPagesTests` 除了上面每条，还把换算出的位置真的交给 `LaunchpadStore.moveItem` 写进库，读回来核对顺序与显示时一致、每页不超过容量。
 
-**iOS 风格的文件夹：开与合。** 界面只认协议 `SpringboardOpenFolder`（开合、命中测试、页、标题），按这次显示的样式建 15 的 `SpringboardFolderPanel` 或 iOS 的 `SpringboardIOSFolderPanel`（`SpringboardInterface.makeFolderPanel`）。立刻撤掉面板（文件夹被编辑删掉、拖动取消、不带动画地合上）也经协议的 `removeAtOnce(springboardLayer:)`，各自把主页还原：15 恢复不透明与原大小，iOS 摘掉模糊与暗色。文件夹图标随即显示，合上途中被撤掉时还要摘掉图标上那段交叉淡入（`dismissFolderImmediately`）。被撤掉的面板记着这一点：被打断的合上动画到点后不再动主页与文件夹图标，界面这一侧的收尾也只在面板仍是当前那个时才做，免得这期间又打开的文件夹被它关掉或露出图标。
+**iOS 文件夹：开与合。** 界面只认协议 `SpringboardOpenFolder`（开合、命中测试、页、标题），只看这次显示的 `.iOSFolders` 建 15 的 `SpringboardFolderPanel` 或 iOS 的 `SpringboardIOSFolderPanel`（`SpringboardInterface.makeFolderPanel`），后者的背景再按 `.glass` 选玻璃或 15 的模糊（构造参数 `usesGlass`）。立刻撤掉面板（文件夹被编辑删掉、拖动取消、不带动画地合上）也经协议的 `removeAtOnce(springboardLayer:)`，各自把主页还原：15 恢复不透明与原大小，iOS 摘掉模糊与暗色。文件夹图标随即显示，合上途中被撤掉时还要摘掉图标上那段交叉淡入（`dismissFolderImmediately`）。被撤掉的面板记着这一点：被打断的合上动画到点后不再动主页与文件夹图标，界面这一侧的收尾也只在面板仍是当前那个时才做，免得这期间又打开的文件夹被它关掉或露出图标。
 
 - **图层**：`folderLayer` 和 springboard 图层一样大、叠在它上面，`SpringboardIOSFolderMetrics` 的矩形在里面原样可用。它下面依次是面板的玻璃（`backgroundLayer`，一个和 `folderLayer` 一样大的 `SpringboardGlassLayer`，形状就是面板）、被 `maskLayer` 按面板形状裁切的页与页码点、标题。玻璃和遮罩是同一个形状，开合时一起动；玻璃不放进被遮罩的图层里，背板在遮罩里取不到背后的画面。主页上的暗色层 `springboardTintLayer` 挂在 springboard 图层最上面，模糊是 springboard 图层上一个名叫 `springboardFolderBlur` 的高斯模糊滤镜。页码点在面板宽度里居中（`SpringboardPagedGrids` 的 `pagerCenteringWidth`），每页 3 列（`columnCount`）。
 - **打开**：文件夹图标立刻隐藏；面板的形状从图标的底板矩形长到面板矩形，两个轴各按各的比例，圆角从图标的变到面板的；当前页的每个图标从底板上对应的缩略图位置（`SpringboardFolderMetrics.thumbnailFrames(inBackdrop:)`）长到自己的格位，标题跟在图标下面。这些都用 SpringBoard 的文件夹弹簧：`CASpringAnimation` 质量 1、刚度 341.51、阻尼 36.96、曲线线性，时长取 `settlingDuration`（0.5 秒），打开在弹簧走完时结束。主页在 0.1 秒内（easeOut）模糊到半径 9、盖上灰度 0.157 的暗色、不透明度 0.25，不缩小也不变淡。面板标题、图标标题与页码点在 0.1 秒后用 0.25 秒（easeIn）淡入。角标在飞行时隐藏，打开后 0.1 秒淡回。
 - **合上**：同一个弹簧从当前画面跑回底板，图标回到缩略图的位置；标题与页码点 0.1 秒内淡出，模糊与暗色 0.15 秒内退去，都不延迟。面板在 0.05 秒起用 0.1 秒淡出、文件夹图标同时淡入；0.15 秒时弹簧才走到四分之三左右，面板还比图标大不少，所以文件夹图标照 iOS 的做法从面板的大小缩回来，交叉淡化的两头每一刻都对得上（见下一条）。合上在交叉淡化结束时就算完成，把面板拿掉；图标的缩放在图标自己的图层上接着走，约 0.3 秒看上去落定，0.5 秒弹簧停。没有文件夹图标可回（所在页被重建过）时，面板与模糊一起在 0.15 秒内淡出，没有缩放。
 - **合上时图标从面板大小缩回**（`SpringboardIOSFolderPanel.zoomFolderIcon`，iOS 上是文件夹图标按每个轴放大到面板、再与真面板交叉淡化，里面的小图标由 `_SBInnerFolderIconZoomAnimator` 放大）：
-  - **底板跟着面板的形状**：合上开始时取面板 `maskLayer` 的呈现矩形 S0（面板形状弹簧的起点）和底板矩形 P，在图标的 `jitterLayer` 坐标里算每个轴的比例 S0 / P。底板（玻璃）、按下时的压暗层与缩略网格各挂一个 `transform` 弹簧（键 `zoomAnimationKey`），起点把 P 映到 S0，终点是自身的 transform。两边同一个弹簧、同一个起点，所以缩放中的底板每一刻都与面板的形状重合。玻璃的边缘高光与圆角跟着放大，没有单独处理。
+  - **底板跟着面板的形状**：合上开始时取面板 `maskLayer` 的呈现矩形 S0（面板形状弹簧的起点）和底板矩形 P，在图标的 `jitterLayer` 坐标里算每个轴的比例 S0 / P。底板（玻璃开时是玻璃，关时是 15 的白色方块，缩回的做法相同）、按下时的压暗层与缩略网格各挂一个 `transform` 弹簧（键 `zoomAnimationKey`），起点把 P 映到 S0，终点是自身的 transform。两边同一个弹簧、同一个起点，所以缩放中的底板每一刻都与面板的形状重合。玻璃的边缘高光与圆角跟着放大，没有单独处理。
   - **缩略图跟着面板的图标**：面板当前页第 i 个图标的图片从开始时的呈现矩形 I 弹回第 i 格缩略图的位置 T，屏幕上是 T + (I − T)·g(t)，g 是弹簧还剩的比例（这组参数的阻尼比与 1 差不到百万分之一，按临界阻尼 (1 + ωt)·e^(−ωt) 算）。第 i 格缩略图挂 `position` 与 `bounds` 的关键帧，取这个矩形在网格缩放之前该在的位置，每 1/120 秒一帧、线性插值，最后一帧是模型值。没有对应图标的缩略图随网格一起缩放。Dock 的 `ECImageGridLayer` 里的图层只加动画、不改模型值。
   - **裁剪**：缩略图会跟着图标走出网格的边界，所以缩放期间关掉网格及其里面滚动层的 `masksToBounds`；文件夹多于 9 个 App 时网格下面还排着缩略图，这些用一段透明的动画藏住；这段动画停在透明上、不自己结束，和裁剪在同一个事务里一起撤掉，因为缩放的结束要晚一帧以上才传回主线程，藏到缩放结束为止就会在那一帧露出底下整列缩略图（2026-12-20 MacBook 录屏里见过）。关掉的图层记在图标的 `SpringboardItemLayer.folderIconZoom` 上，因为缩放比面板活得长：缩放走完（事务完成回调里，且仍是同一次缩放）、文件夹再打开（`showOpen`、`animateOpen`）或面板被 `removeAtOnce` 撤下（只撤自己留下的那次）时，拿掉动画、恢复裁剪。
   - **不动的**：文件夹的标题、角标与图标本身留在原处不缩放，只有整个图标的不透明度参与交叉淡化。减少动态效果与没有文件夹图标的路径没有缩放，15 样式与打开都不变。
 - **时序从哪来**：弹簧参数来自 iOS 27.2 的 `SBHFolderOpenSettings` 与 `SBHFolderCloseSettings`；时长来自 iOS 27.2 模拟器的 30 fps 录屏：面板约 0.3 秒到位、约 0.53 秒后画面不再变化，模糊头 70 毫秒就很明显，合上约 0.13–0.17 秒回到图标，标题头一两帧就淡没。暗色「白 0.157」按 `UIColor(white:)` 读成深灰，录屏里背景是变暗而不是变亮。
 - **中途反转**：打开没结束就合上时，每个弹簧和淡入淡出都从呈现层上的当前值出发，用同样的键替换掉打开的动画；打开的完成回调见到正在合上就什么也不做，角标留给合上处理。
-- **恢复**：再次打开时回到开着的文件夹，用 `showOpen` 直接摆成打开后的样子，主页已经模糊、盖着暗色。页码是位置里记下的显示页，按显示页数夹取；上次是在 15 样式下记的，就换算过来（见下文「再次打开回到上次的位置」）。入场时面板照 15 从 1.05 缩回；主页在开着「iOS 打开动画」时照常飞入，关着时跟面板一起从 1.05 缩回（见上文「再打开到开着的文件夹」）。
+- **恢复**：再次打开时回到开着的文件夹，用 `showOpen` 直接摆成打开后的样子，主页已经模糊、盖着暗色。页码是位置里记下的显示页，按显示页数夹取；上次是在 iOS 文件夹关着时记的，就换算过来（见下文「再次打开回到上次的位置」）。入场时面板照 15 从 1.05 缩回；主页在开着「iOS 打开动画」时照常飞入，关着时跟面板一起从 1.05 缩回（见上文「再打开到开着的文件夹」）。
 - **减少动态效果**：面板直接是打开后的形状，整个 `folderLayer` 在 0.25 秒内淡入淡出，模糊与暗色同样只随时间变化，文件夹图标在合上时同步淡回。
-- **面板的玻璃**：弹簧不是事务能给的曲线，所以面板不靠在事务里改 `shapeFrame` 来动，而是调 `SpringboardGlassLayer.animateShape(from:to:animation:)`，把 SpringBoard 的文件夹弹簧交给它：背板、距离场与元素的 position 和 bounds、元素的圆角，以及随形状短边变的数值型滤镜输入（`filters.glassBackground.<输入名>`，比如在 27 上，84 点的底板内折射是 −42，面板是 −60），全都挂上同一个弹簧，起点是给定的形状或呈现层上的当前值，所以中途反转照样从画面上的位置出发。背板的 `scale` 这类非数值参数在终点直接设。面板的玻璃用自己的背板组 `com.MxIris.LaunchpadAwakener.glass.folder`（`SpringboardIOSFolderPanel.glassGroupName`），不和主页上的玻璃共用：主页上的玻璃在它下面，是它要折射的东西。系统里同组的背板共用一次采样，共用时面板会不会因此看不到下面的主页，没有实测，所以分开。
+- **面板的玻璃**（玻璃开着时）：弹簧不是事务能给的曲线，所以面板不靠在事务里改 `shapeFrame` 来动，而是调 `SpringboardGlassLayer.animateShape(from:to:animation:)`，把 SpringBoard 的文件夹弹簧交给它：背板、距离场与元素的 position 和 bounds、元素的圆角，以及随形状短边变的数值型滤镜输入（`filters.glassBackground.<输入名>`，比如在 27 上，84 点的底板内折射是 −42，面板是 −60），全都挂上同一个弹簧，起点是给定的形状或呈现层上的当前值，所以中途反转照样从画面上的位置出发。背板的 `scale` 这类非数值参数在终点直接设。面板的玻璃用自己的背板组 `com.MxIris.LaunchpadAwakener.glass.folder`（`SpringboardIOSFolderPanel.glassGroupName`），不和主页上的玻璃共用：主页上的玻璃在它下面，是它要折射的东西。系统里同组的背板共用一次采样，共用时面板会不会因此看不到下面的主页，没有实测，所以分开。
 - **建不出玻璃时**：`SpringboardGlassLayer` 自己退回 15 的模糊加同样的圆角（见上文「玻璃是自己搭的」），`animateShape` 改为给这层模糊的 position、bounds 与圆角挂同一个弹簧，开合动画不变。
-- **测试**：`SpringboardIOSFolderAnimationTests` 在离屏渲染的图层树上核对起止几何、弹簧参数、淡入的延迟与时长、合上的交叉淡化、恢复与减少动态效果，以及 15 样式不受影响；第 4 步加了玻璃随弹簧动、关着的文件夹底板是玻璃、建不出玻璃时的退回、底板跟着抖动拖动悬停按下仍是玻璃四项。中途反转的测试把图层树的 `speed` 设成 0、手动拨 `timeOffset`，在打开第 80 毫秒处合上，不依赖测试跑得多快。立刻撤掉面板的几条路（不带动画地合上、打开或合上途中撤掉、布局里文件夹没了）都核对模糊、暗色与图标上的淡入一样不剩，图标重新显示；两种样式都核对合上途中撤掉之后马上再打开，被打断的合上不会关掉新面板。合上时图标的缩放：时间停住后在 0.03、0.08、0.12、0.25 秒取呈现树，核对底板落在面板的形状上、每格缩略图落在对应图标的图片上（误差 1 点以内）、网格外的缩略图不显示、标题不动，0.8 秒时都回到静止位置；缩放走完、合上途中撤掉、缩放途中再打开（带动画与直接摆开两种）之后都核对没有残留的缩放动画、网格恢复裁剪；减少动态效果时没有缩放。
+- **玻璃关着时**：15 没有这种面板，没有现成的材质可照，所以背景直接建成上一条那层模糊（`material: .blur`），同样随弹簧开合，不记「建不出玻璃」的日志。主页的模糊与暗色、标题、页码点都不变；关着的文件夹底板此时是 15 的白色方块，合上时它照样从面板大小缩回，面板淡出、图标淡入。
+- **测试**：`SpringboardIOSFolderAnimationTests` 在离屏渲染的图层树上核对起止几何、弹簧参数、淡入的延迟与时长、合上的交叉淡化、恢复与减少动态效果，以及 15 样式不受影响；第 4 步加了玻璃随弹簧动、关着的文件夹底板是玻璃、建不出玻璃时的退回、底板跟着抖动拖动悬停按下仍是玻璃四项。拆成四个开关后又加了只开 iOS 文件夹时建 iOS 面板、玻璃关时面板是故意的模糊并随弹簧开合、底板只跟玻璃走、玻璃关时合上落在白色底板上四项。中途反转的测试把图层树的 `speed` 设成 0、手动拨 `timeOffset`，在打开第 80 毫秒处合上，不依赖测试跑得多快。立刻撤掉面板的几条路（不带动画地合上、打开或合上途中撤掉、布局里文件夹没了）都核对模糊、暗色与图标上的淡入一样不剩，图标重新显示；两种样式都核对合上途中撤掉之后马上再打开，被打断的合上不会关掉新面板。合上时图标的缩放：时间停住后在 0.03、0.08、0.12、0.25 秒取呈现树，核对底板落在面板的形状上、每格缩略图落在对应图标的图片上（误差 1 点以内）、网格外的缩略图不显示、标题不动，0.8 秒时都回到静止位置；缩放走完、合上途中撤掉、缩放途中再打开（带动画与直接摆开两种）之后都核对没有残留的缩放动画、网格恢复裁剪；减少动态效果时没有缩放。
 
-**iOS 风格的文件夹：拖进拖出。** 交互照 15（悬停、放下、新建文件夹的视觉都不变），只有几何与存储的位置随 iOS 的面板变。拖动期间 `dragSession.pageIndex` 与 `currentIndex` 就是面板上的显示页与格号，因为面板的页本来就是显示页（每页 3×3）。分支都按 `style` 判断，15 样式的路径一行没变。
+**iOS 文件夹：拖进拖出。** 交互照 15（悬停、放下、新建文件夹的视觉都不变），只有几何与存储的位置随 iOS 的面板变。拖动期间 `dragSession.pageIndex` 与 `currentIndex` 就是面板上的显示页与格号，因为面板的页本来就是显示页（每页 3×3）。分支都只问 `.iOSFolders`，与另外三项无关，15 面板的路径一行没变。
 
 - **拖出**：`evaluateDrag` 经协议拿面板矩形（`panelFrame` 换到容器里），图标的图片离开这块 3×3 的面板就走 15 的 `leaveFolder`，哪怕 15 的通栏面板此刻仍会在它下面。翻页的边是当前页网格的左右边，网格在面板里，所以翻页区是面板边上那一条：图标还压着面板、中心已越过网格边。
-- **悬停打开的文件夹**：iOS 的面板开在主页正中，被悬停打开的文件夹图标多半在它外面，拖着的图标一开始就不在面板上。15 的规则（进过面板再离开就合上）放在这里，下一次移动就会把刚打开的文件夹合上。所以 `carryDraggedItemIntoOpenFolder` 在 iOS 样式下记下图标此刻离面板的距离（`folderPanelApproachDistance`）：图标碰到面板之前，面板上的页对它不作反应（不让位、不翻页），离面板比这个距离再远半个格宽才算离开；碰到面板之后照 15 的规则。这时松手，App 照旧放进当前显示页的末尾。
-- **放下的位置**：`editForDrop` 在 iOS 样式下不再用「库里第 `pageIndex` 页第 `currentIndex` 个」，而是数被拖的 App 在其他 App 里排第几：显示页上紧挨在它前面的那个 App 在其他 App 的排列（`SpringboardFolderDisplayPages(folder:leavingOut:addsEmptyPageWhenFull:)` 的 `applications`）里排第 n 个，它就是第 n + 1 个；它在这页打头时取后面那个的序号；这页只有它时是 9·显示页 + 格号（夹到末尾）。再按这个序号的显示页与格号交给 `storedPosition`，得出库里的页与序号写成 `.move`；文件夹没有库里的页时写 `.moveToNewFolderPage`。不直接用 9·页 + 格号：被拖的 App 离开原来那页后，后面各页仍按含它的排列显示，往后拖时会差一位。库里每页的容量用主网格的行数 × 列数，与布局库的配置一致。
+- **悬停打开的文件夹**：iOS 的面板开在主页正中，被悬停打开的文件夹图标多半在它外面，拖着的图标一开始就不在面板上。15 的规则（进过面板再离开就合上）放在这里，下一次移动就会把刚打开的文件夹合上。所以 `carryDraggedItemIntoOpenFolder` 在 iOS 文件夹开着时记下图标此刻离面板的距离（`folderPanelApproachDistance`）：图标碰到面板之前，面板上的页对它不作反应（不让位、不翻页），离面板比这个距离再远半个格宽才算离开；碰到面板之后照 15 的规则。这时松手，App 照旧放进当前显示页的末尾。
+- **放下的位置**：`editForDrop` 在 iOS 文件夹开着时不再用「库里第 `pageIndex` 页第 `currentIndex` 个」，而是数被拖的 App 在其他 App 里排第几：显示页上紧挨在它前面的那个 App 在其他 App 的排列（`SpringboardFolderDisplayPages(folder:leavingOut:addsEmptyPageWhenFull:)` 的 `applications`）里排第 n 个，它就是第 n + 1 个；它在这页打头时取后面那个的序号；这页只有它时是 9·显示页 + 格号（夹到末尾）。再按这个序号的显示页与格号交给 `storedPosition`，得出库里的页与序号写成 `.move`；文件夹没有库里的页时写 `.moveToNewFolderPage`。不直接用 9·页 + 格号：被拖的 App 离开原来那页后，后面各页仍按含它的排列显示，往后拖时会差一位。库里每页的容量用主网格的行数 × 列数，与布局库的配置一致。
 - **拖进打开的文件夹**：悬停打开时照 15 放在当前显示页的末尾（满页时占最后一格、把原来那格挤到下一页），放下的位置照上一条换算，所以显示页跨两张库里的页时也存在看到的地方。
-- **拖动时多一页**：越过最后一页继续停在边上时，15 只要这页还有别的图标就加一页；iOS 样式下显示页按库里的顺序排，只有其他 App 正好填满已显示的每一页时，新的一页才是个不同的位置，否则放在那里与放在最后一页末尾等价，就不加。
-- **新建文件夹与悬停打开**：两条路都经 `openFolder`，面板按样式建，所以快速放下后自己打开的新文件夹、悬停打开的文件夹（含悬停在 App 上新建的）都用 iOS 的开法。
-- **点面板外合上**：15 在文件夹打开途中，点被面板挡住的主页图标什么也不做；iOS 样式的主页在面板四周看得见，所以打开途中点面板外任何地方（包括模糊了的主页图标）都在松开时合上文件夹，与打开后相同。
-- **测试**：`SpringboardIOSFolderDraggingTests` 在不渲染的界面上用 `handleMouseDown/Dragged/Up` 驱动：拖出 3×3 面板就离开、悬停带进来的图标要远离面板才离开、带进来的 App 放在当前显示页末尾并写到第二张库里的页、往前和往后跨显示页放下都写到看到的位置、多一页的条件、两条打开路径用 iOS 面板、打开途中点主页图标合上。15 的拖动测试没有改。2026-12-18 在测试 MacBook（27.2.1）上把一个 App 从第 2 显示页拖到第 1 页的末尾和第 4 格、从面板拖到主页、把主页上的 App 悬停在关着的文件夹上等它打开再拖进面板第 2 格，读回布局库，顺序都与屏幕上一致；悬停打开后图标在面板外，往面板移动时文件夹没有合上。
+- **拖动时多一页**：越过最后一页继续停在边上时，15 只要这页还有别的图标就加一页；iOS 面板的显示页按库里的顺序排，只有其他 App 正好填满已显示的每一页时，新的一页才是个不同的位置，否则放在那里与放在最后一页末尾等价，就不加。
+- **新建文件夹与悬停打开**：两条路都经 `openFolder`，面板按 `.iOSFolders` 建，所以快速放下后自己打开的新文件夹、悬停打开的文件夹（含悬停在 App 上新建的）都用 iOS 的开法。
+- **点面板外合上**：15 在文件夹打开途中，点被面板挡住的主页图标什么也不做；iOS 面板四周的主页看得见，所以打开途中点面板外任何地方（包括模糊了的主页图标）都在松开时合上文件夹，与打开后相同。
+- **测试**：`SpringboardIOSFolderDraggingTests` 在不渲染的界面上用 `handleMouseDown/Dragged/Up` 驱动：拖出 3×3 面板就离开、悬停带进来的图标要远离面板才离开、带进来的 App 放在当前显示页末尾并写到第二张库里的页、往前和往后跨显示页放下都写到看到的位置、多一页的条件、两条打开路径用 iOS 面板、打开途中点主页图标合上，以及只开 iOS 文件夹时这几条规则照旧（`dragRulesFollowIOSFoldersAlone`、`pressOnMainPageIconClosesOpeningIOSFolderWithIOSFoldersAlone`）。15 的拖动测试没有改。2026-12-18 在测试 MacBook（27.2.1）上把一个 App 从第 2 显示页拖到第 1 页的末尾和第 4 格、从面板拖到主页、把主页上的 App 悬停在关着的文件夹上等它打开再拖进面板第 2 格，读回布局库，顺序都与屏幕上一致；悬停打开后图标在面板外，往面板移动时文件夹没有合上。
 
-**iOS 风格的文件夹：标题与改名。** 标题是 Bold 34、左对齐，按文字宽度定宽，放不下时缩到最小 20 点（`SpringboardIOSFolderPanel.setTitle`）。点标题照 15 进入改名，编辑框照 iOS 的 `SBFolderTitleTextField` 显示编辑状态的样子（iOS 27.2 `-[SBFolderTitleTextField initWithFrame:]`，`0x1C4B4D280`：圆角矩形背景、`_setRoundedRectBackgroundCornerRadius:`，水平内缩 iPad 为 15）：
+**iOS 文件夹：标题与改名。** 标题是 Bold 34、左对齐，按文字宽度定宽，放不下时缩到最小 20 点（`SpringboardIOSFolderPanel.setTitle`）。点标题照 15 进入改名，编辑框照 iOS 的 `SBFolderTitleTextField` 显示编辑状态的样子（iOS 27.2 `-[SBFolderTitleTextField initWithFrame:]`，`0x1C4B4D280`：圆角矩形背景、`_setRoundedRectBackgroundCornerRadius:`，水平内缩 iPad 为 15）：
 
 - **外观**：编辑框 `SpringboardTitleEditorLayer` 按 `Appearance` 画，15 用 `.launchpad15`（Light 28、居中、没有背景），iOS 风格的面板建框时用 `.ios`：Bold 34，从左边起；背后一块和面板一样宽的半透明白（白 0.2）圆角矩形，圆角 14（连续曲率），上下在文字行外各留 2 点，标题下方给阴影留的空白不算在内。文字从框左边 15 点起，正好落在标题文字原来的位置，进入改名时字不挪动。框的高度按完整的 34 点算：缩小过的长标题进入改名时回到 34 点，放不下就像 15 那样横向滚动、光标留在视野里，不像 iOS 那样边打边缩小。字体与对齐对本地编辑（独立版，以及辅助进程还没托管上时）和托管框一样。
 - **托管框**：`SpringboardHostedTextFieldConfiguration` 多了可选的 `fontWeight`（Core Text 的字重刻度，Bold 是 0.4）与 `alignment`（`.left` / `.center`），缺省就是 15 的样子。界面按编辑框的外观填它们（`SpringboardInterface.renameFieldConfiguration`）：15 的改名框两个都不填，发出去的消息和以前一样；iOS 风格填 Bold 与 `.left`。托管框的区域在 15 是整个编辑框，在 iOS 风格是文字区左右各宽 1 点（`hostedTextAreaFrame`），和搜索框的托管区一样，辅助进程那边文字的起点因此对得上本地画的。
 - **消息**：`TextInputFieldConfiguration` 相应多了可选的 `fontWeight`（`NSFont.Weight` 的刻度）与 `alignment`（`TextInputFieldAlignment`）。辅助进程照它们建 `NSTextField`（`TextInputService.fieldAppearance(for:)`），缺省时是 15 的 Light，搜索框自然对齐、改名框居中。旧的 payload 发来的 `begin` 没有这两个键，照样解得开（可选字段缺省为 nil），旧的辅助进程收到新消息也只是忽略多出的键；两边仍按「改完代码之后要做什么」同批部署。
 - **测试**：`SpringboardIOSFolderRenamingTests` 打开文件夹、点标题，核对 iOS 风格的编辑框是 Bold 34、文字起点与标题相同、背景圆角 14 且半透明、和面板一样宽，托管框的配置是 Bold、左对齐、在文字区上，打字按 Return 后存进库；15 样式的编辑框仍是居中的 Light 28、没有背景，托管框配置不带新字段。`TextInputFieldAppearanceTests` 核对辅助进程照配置建框，`TextInputMessageTests` 核对新字段经 XPC 原样往返、不带新字段的旧 `begin` 解成两个字段为 nil 的配置（`decodesMessageWithoutNewFieldsAsBefore`），`TextInputHelperClientTests` 核对 payload 把两个字段带给辅助进程。2026-12-19 在测试 MacBook（27.2.1）的注入版上点开文件夹的标题改名：辅助进程托管了改名框（日志 `Hosting the rename field, 712×48`，面板宽减去两边各 15 点再各加 1 点），全选时与打字后都是 Bold、靠左、文字起点与标题相同，背后是和面板一样宽的圆角半透明底；按 Return 后标题换成新名字。这次只打了英文，拼音输入还没在 iOS 风格的改名框里验过。
 
-**iOS 风格的文件夹图标：每个文件夹一块玻璃底板，缩略图照 15 排。** 主页的格子在建出来时就带着这次的样式（`SpringboardPagedGrids` 经 `SpringboardGridSource` 把 `folderStyle` 交给它造的每个 `SpringboardItemLayer`），所以文件夹的底板与缩略图网格第一次就按这个样式建，只建一次；`putIcons` 放缩略图之前再设一遍样式，只为别处造的格子。格子的样式真变了（只有测试会这样），底板与网格才重建。15 样式完全不变。
+**文件夹图标的底板跟玻璃走：玻璃开时每个文件夹一块玻璃底板，缩略图照 15 排。** 底板只看 `.glass`，与文件夹开成哪种面板无关：两种面板合上时缩回的都是同一套缩略图位置，底板几何本来相同。主页的格子在建出来时就带着这次的样式（`SpringboardPagedGrids` 经 `SpringboardGridSource` 把 `folderStyle` 交给它造的每个 `SpringboardItemLayer`），所以文件夹的底板与缩略图网格第一次就按这个样式建，只建一次；`putIcons` 放缩略图之前再设一遍样式，只为别处造的格子。格子样式里的玻璃项真变了（只有测试会这样），底板与网格才重建，其余三项变了不重建。玻璃关时是 15 的白色方块，完全不变。
 
 - **底板**：`backdropLayer` 换成一个 `SpringboardGlassLayer`，frame 是底板矩形（`folderBackdropFrame`），形状是它自己的 bounds，圆角是图标的圆角。它是 `jitterLayer` 里的一个普通图层，所以跟着抖动一起晃、被拖起时随格子放大 1.1 倍搬进容器图层、有东西悬停时照 15 放大到图标的 1.1 倍并闪两下，都不需要另外处理。所有底板共用主页的背板组（`SpringboardGlassLayer.springboardGroupName`），App 的格子没有玻璃；拖着 App 悬停在别的 App 上时的预览方块仍是 15 的。
 - **按下变暗**：15 给底板设一个乘色滤镜。玻璃不能这样：滤镜让底板先单独画到离屏缓冲里，离屏渲染时，这样压暗的玻璃与「压暗的背景」差 73 个色阶，而在底板上面盖一层灰 0.4、混合模式为乘法（`kCAFilterMultiplyBlendMode`）的同形状图层只差 31，接近没压暗时玻璃与背景之差（66）的四成。所以玻璃底板变暗靠这层 `plateDarkeningLayer`，缩略图网格照旧用滤镜。
-- **缩略图**：两种风格同一套网格，iOS 风格只换了底板。网格是底板内缩十分之一（取整），三等分取整，每格减去 4 点间距，整体往左上挪半个间距，与 Dock 的 `ECImageGridLayer` 排的一致（`SpringboardFolderMetrics.thumbnailFrames(inBackdrop:)`）；缩略图按 15 的尺寸渲染（`thumbnailSide(forIconSide:)`）。面板合上时图标缩回的就是这些位置，所以关着的图标必须正好画在这里。不照 iOS 的小格（底板边长的 11/76、间距 3/76）缩：Mac 上缩出来的预览太小。
+- **缩略图**：玻璃开关同一套网格，只换了底板。网格是底板内缩十分之一（取整），三等分取整，每格减去 4 点间距，整体往左上挪半个间距，与 Dock 的 `ECImageGridLayer` 排的一致（`SpringboardFolderMetrics.thumbnailFrames(inBackdrop:)`）；缩略图按 15 的尺寸渲染（`thumbnailSide(forIconSide:)`）。面板合上时图标缩回的就是这些位置，所以关着的图标必须正好画在这里。不照 iOS 的小格（底板边长的 11/76、间距 3/76）缩：Mac 上缩出来的预览太小。
 - **建不出玻璃时**：同样退回 15 的模糊加图标圆角。测试经 `SpringboardItemLayer.glassComponents` 换掉一个类来看退回。
-- **开销**：底板一个文件夹一块，页上有多少文件夹就有多少个 `CABackdropLayer`。离屏实测一页 35 个文件夹：iOS 样式比 15 多 35 个玻璃、35 个背板，图层总数从 316 增加到 421（每块玻璃比 15 的平面方块多 3 层）。在 M3 Ultra 上用 `CARenderer` 以 2 倍分辨率整屏重画 120 帧，平均每帧从 0.16 毫秒增加到 0.32 毫秒。测试 MacBook（27.2.1）当前那页只有 8 个文件夹，打开后静止时 WindowServer 的 CPU 在 15 样式下是 4.8%，iOS 样式下是 4.9%，Dock 都是 0.4%，看不出差别。
+- **开销**：底板一个文件夹一块，页上有多少文件夹就有多少个 `CABackdropLayer`。离屏实测一页 35 个文件夹：玻璃开时比关时多 35 个玻璃、35 个背板，图层总数从 316 增加到 421（每块玻璃比 15 的平面方块多 3 层）。在 M3 Ultra 上用 `CARenderer` 以 2 倍分辨率整屏重画 120 帧，平均每帧从 0.16 毫秒增加到 0.32 毫秒。测试 MacBook（27.2.1）当前那页只有 8 个文件夹，打开后静止时 WindowServer 的 CPU 在 15 样式下是 4.8%，四项全开的 iOS 样式下是 4.9%，Dock 都是 0.4%，看不出差别。
 
 **捏合读原始 DockSwipe 事件，且默认不接管。** 27 的「拇指加三指捏合」由 Spotlight 进程识别，Dock 的手势系统里已经没有它，`sendLaunchAppsBrowsing` 也不在这条路上；但 WindowServer 仍把 DockSwipe 事件送到 Dock 的连接上。payload 在已有的事件 hook 里照 15 的状态机读这些事件，跟手设可见度，松手后跑 15 的 60 Hz 弹簧。Spotlight 也会响应同一组事件，所以只有 `com.apple.spotlight` 的 `trackpadAppBrowseEnabled` 为 NO 时才接管；不要用系统设置里的「更多手势」开关代替，它很可能让 HID 层不再产生捏合事件。
 
@@ -306,7 +307,7 @@ payload 注入 macOS 26.0 到 27.2 的 Dock，接管所有「打开 Apps」的�
 - 失去键盘焦点就收起（`-[Springboard lostKeyFocus:]`，`0x10009262C`）。窗口服务器给持有键盘焦点的进程发 CGEvent 类型 21，字段 64 是一个码；15 对 0x1000、0xF102 收起，对 0x4000 不收，搜索框有焦点或有字、正在改名、删除确认开着时也不收（`SpringboardKeyFocus`）。27.2 的 `handleMachMessage:size:` 把每个事件都交给 `handleDockBarEvent:type:`，所以已有的事件 hook 收得到；26.6.2 只在调度中心截获事件时收不到。这几个码 Apple 没有命名，27.2 的 Dock 自己的用法（`-[DockBarNotificationEventHandler handleNotificationEvent:type:]`，`0x1000852A0`）显示 0x1000 是失去焦点、0x4000 是焦点交给了字段 73 里的那个进程。删除确认由辅助进程弹，弹出时它会把键盘拿走，所以那条例外照搬是必要的。
 - Dock 换屏后按新屏的尺寸预渲染图标。图标缓存按像素尺寸分开存，换到尺寸不同的屏时，不预渲染的话第一次打开会先露出 15 留下的旧图标。`forceDockOntoDisplay:` 只是把换屏排进主队列（27.2 与 26.6.2 都是 `dispatch_async`），所以替换实现转给 Dock 之后再往主队列排一个块，轮到它时 `DockBar.display` 已是新屏；没有为此再替换 `-[DockBar setDisplay:]`。显示器重配置后等 1 秒、Dock 安顿好再渲染。
 
-**再次打开回到上次的位置，靠收起时记下来，不是靠留着界面。** 15 的 Launchpad 在 Dock 的整个生命周期里只建一次，收起时只清掉搜索、选中与抖动模式，不动页码，也不关文件夹，所以再打开还在原处。复刻每次打开都重建窗口与界面，于是收起时记下 `SpringboardPosition`（主页的页号，开着的文件夹及其页号），下次打开时先不带动画地摆好，再放进场动画；文件夹开着时进场缩放的是文件夹面板，主页停在 0.95，与 15 相同。几条细则：搜索结果按进入搜索前的页记，因为 15 在退场后清空搜索、无动画回到那一页；正在关闭的文件夹和拖动中还没存进库的文件夹按已关闭记；期间布局变了，文件夹还在就在它现在所在的那页打开，页数少了就退到最后一页，文件夹没了就只回到那一页（`resolved(in:style:)`）。文件夹的页号连同记下它的样式一起记（`OpenFolder.pageStyle`）：15 样式数的是库里的页，iOS 样式数的是显示页。两次打开之间换了样式，就换算成另一种页里含着原来那页第一个 App 的那页；原来那页已经不存在或是空页时，从文件夹的第一页打开。位置只在内存里，Dock 重启后回到第一页，与 15 相同。
+**再次打开回到上次的位置，靠收起时记下来，不是靠留着界面。** 15 的 Launchpad 在 Dock 的整个生命周期里只建一次，收起时只清掉搜索、选中与抖动模式，不动页码，也不关文件夹，所以再打开还在原处。复刻每次打开都重建窗口与界面，于是收起时记下 `SpringboardPosition`（主页的页号，开着的文件夹及其页号），下次打开时先不带动画地摆好，再放进场动画；文件夹开着时进场缩放的是文件夹面板，主页停在 0.95，与 15 相同。几条细则：搜索结果按进入搜索前的页记，因为 15 在退场后清空搜索、无动画回到那一页；正在关闭的文件夹和拖动中还没存进库的文件夹按已关闭记；期间布局变了，文件夹还在就在它现在所在的那页打开，页数少了就退到最后一页，文件夹没了就只回到那一页（`resolved(in:style:)`）。文件夹的页号连同记下它的样式一起记（`OpenFolder.pageStyle`），只看其中的 `.iOSFolders`：关着时数的是库里的页，开着时数的是显示页。两次打开之间切换了 iOS 文件夹，就换算成另一种页里含着原来那页第一个 App 的那页；原来那页已经不存在或是空页时，从文件夹的第一页打开。只改了玻璃、角标或打开动画时，页码原样保留。位置只在内存里，Dock 重启后回到第一页，与 15 相同。
 
 **点 Apps 图标关掉 Launchpad，靠时间先后认出这次点击。** 15 的 Dock 点任何图标都先收起 Launchpad 再执行图标的动作，唯独 Launchpad 图标例外，它自己的动作就是切换。27.2 的 Dock 不告诉 payload 点的是哪个图标，所以点 Dock 一律先收起；而 Apps 图标的动作经 `-[WVExpose exitAndDoWork:]` 排到主队列的下一轮才调 `sendLaunchAppsBrowsing`，那时界面已经收起，于是又被打开，看起来就是「点 Apps 只会打开」。现在点 Dock 收起时记下时刻，此后 0.5 秒内到达的「打开 Apps」请求算作这次点击的，不再打开（`SpringboardEntry`）。没有照 15 按图标类型豁免：那要再依赖 Dock 的命中测试与图标类型两个接口，新构建上多两处可能对不上。代价见「已知降级」。
 
@@ -431,7 +432,7 @@ LaunchpadAwakenerPackage/Sources/LaunchpadAwakenerSpringboardCore/
     ├── SpringboardPagedGrids.swift     # 主界面与文件夹共用的翻页器（ECPagerLayer）
     ├── SpringboardOpenFolder.swift     # 两种文件夹面板共用的接口：开合、命中测试、页、标题
     ├── SpringboardFolderPanel.swift    # 打开的文件夹（ECSBGroupLayer）与改名编辑框
-    ├── SpringboardIOSFolderPanel.swift # iOS 风格的 3×3 文件夹面板：弹簧开合、主页的模糊与暗色
+    ├── SpringboardIOSFolderPanel.swift # iOS 文件夹的 3×3 面板：弹簧开合、主页的模糊与暗色，背景是玻璃或 15 的模糊
     ├── SpringboardTextEditing.swift    # 改名的文字与选区、按键的读法、字间位置（纯计算）
     ├── SpringboardPageGrid.swift       # 每页一个网格（Dock 里是 ECGridLayer）及其数据源
     ├── SpringboardItemLayer.swift      # 图标、文件夹图标、标题与角标（ECSBItemLayer、ECSBGroupItemLayer、ECSBLabelLayer、statusLayer），iOS 风格时钟的秒针
@@ -442,8 +443,8 @@ LaunchpadAwakenerPackage/Sources/LaunchpadAwakenerSpringboardCore/
     ├── SpringboardControlLayers.swift  # 页码、搜索框与 iOS 风格的搜索胶囊、无结果
     ├── SpringboardMetrics.swift        # 15.5 的主界面几何（纯计算）
     ├── SpringboardFolderMetrics.swift  # 15.5 的文件夹几何（纯计算）
-    ├── SpringboardIOSFolderMetrics.swift # iOS 风格的 3×3 文件夹面板几何（纯计算）
-    ├── SpringboardFolderDisplayPages.swift # iOS 风格文件夹的显示页：库里的页排成一列每 9 个一页，放下位置换算回库里的页与序号（纯计算）
+    ├── SpringboardIOSFolderMetrics.swift # iOS 文件夹的 3×3 面板几何（纯计算）
+    ├── SpringboardFolderDisplayPages.swift # iOS 文件夹的显示页：库里的页排成一列每 9 个一页，放下位置换算回库里的页与序号（纯计算）
     ├── SpringboardSearch.swift         # 15.5 的搜索规则（纯计算）
     ├── SpringboardPaging.swift         # 15.5 的翻页、方向键与拖动命中规则（纯计算）
     ├── SpringboardPinch.swift          # 15.5 的捏合映射与弹簧（纯计算）

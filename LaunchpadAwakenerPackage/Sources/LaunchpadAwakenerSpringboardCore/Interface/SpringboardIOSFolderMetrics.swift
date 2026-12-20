@@ -1,7 +1,7 @@
 import CoreGraphics
 import Foundation
 
-/// The geometry of an open folder in the iOS style: a 3 × 3 panel the way an iPhone sizes its folders
+/// The geometry of an open folder with the iOS folders option: a 3 × 3 panel the way an iPhone sizes its folders
 /// (`-[SBHIconManager configureFloatyFolderConfiguration:]`, iOS 27.2 `0x1C4CA1544`), built from the main
 /// grid's cells so the icons inside are as large as those on the pages.
 ///

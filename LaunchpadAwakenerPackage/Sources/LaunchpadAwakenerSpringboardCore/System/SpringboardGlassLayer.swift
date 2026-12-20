@@ -30,7 +30,8 @@ import QuartzCore
 ///   (``angleInThisLayerTree(readAngle:)``), and 27's table takes 26's highlight shape and turns the filter's
 ///   dark edge off (see `SpringboardGlassParameters`).
 /// - When this system cannot build the glass — a class or the filter missing, or a macOS before 26 —
-///   it shows macOS 15's blur with the same corners instead, and says so in the log once.
+///   it shows macOS 15's blur with the same corners instead, and says so in the log once. The same blur can be
+///   asked for on purpose (``Material/blur``), for where the glass is turned off; that is not logged.
 @Loggable(subsystem: "com.MxIris.LaunchpadAwakener", category: "SpringboardGlassLayer")
 package final class SpringboardGlassLayer: CALayer {
     package enum Appearance: Sendable, Equatable {
@@ -58,6 +59,14 @@ package final class SpringboardGlassLayer: CALayer {
                 operatingSystemMajorVersion: ProcessInfo.processInfo.operatingSystemVersion.majorVersion
             )
         }
+    }
+
+    /// What the layer draws.
+    package enum Material: Sendable {
+        /// The glass, built from `components`; macOS 15's blur where they cannot build it.
+        case glass(Components)
+        /// macOS 15's blur with the shape's corners, chosen rather than fallen back to.
+        case blur
     }
 
     /// The group every glass of the springboard shares, as `NSGlassEffectView`s of one kind share theirs.
@@ -91,10 +100,14 @@ package final class SpringboardGlassLayer: CALayer {
     /// The parameters in the filter now, for the current shape's size; nil in the fallback.
     private(set) var parameters: SpringboardGlassParameters?
 
-    /// False when this system could not build the glass, and the layer shows 15's blur instead.
+    /// False when the layer shows 15's blur: asked for, or because this system could not build the glass.
     package var isGlass: Bool {
         glassParts != nil
     }
+
+    /// Why this system could not build the glass asked for, as the log tells it once; nil for the glass, and
+    /// for the blur asked for on purpose.
+    package let glassUnavailableReason: String?
 
     var signedDistanceFieldLayer: CASDFLayer? {
         glassParts?.signedDistanceFieldLayer
@@ -123,25 +136,34 @@ package final class SpringboardGlassLayer: CALayer {
         didSet { layOutShape() }
     }
 
-    package init(appearance: Appearance, groupName: String, components: Components = .system) {
+    /// The glass, built from `components`; macOS 15's blur with the same corners where they cannot build it.
+    package convenience init(appearance: Appearance, groupName: String, components: Components = .system) {
+        self.init(appearance: appearance, groupName: groupName, material: .glass(components))
+    }
+
+    package init(appearance: Appearance, groupName: String, material: Material) {
         self.appearance = appearance
         self.groupName = groupName
-        self.components = components
-        let initialParameters = SpringboardGlassParameters.regular(
-            appearance: appearance,
-            shapeSize: .zero,
-            operatingSystemMajorVersion: components.operatingSystemMajorVersion
-        )
-        if let initialParameters, let glassParts = Self.makeGlass(components: components, parameters: initialParameters, groupName: groupName) {
-            self.glassParts = glassParts
-            backdropLayer = glassParts.backdropLayer
-            parameters = initialParameters
-        } else {
-            if initialParameters == nil {
-                Self.logFallback(reason: "no glass parameters for macOS \(components.operatingSystemMajorVersion)")
+        switch material {
+        case .glass(let components):
+            self.components = components
+            switch Self.makeGlass(components: components, appearance: appearance, groupName: groupName) {
+            case .success(let built):
+                glassParts = built.parts
+                backdropLayer = built.parts.backdropLayer
+                parameters = built.parameters
+                glassUnavailableReason = nil
+            case .failure(let unavailable):
+                glassParts = nil
+                backdropLayer = Self.makeFallback(groupName: groupName)
+                glassUnavailableReason = unavailable.reason
+                Self.logFallback(reason: unavailable.reason)
             }
+        case .blur:
+            components = .system
             glassParts = nil
             backdropLayer = Self.makeFallback(groupName: groupName)
+            glassUnavailableReason = nil
         }
         super.init()
         // Faded by a layer around it, each of its layers fades on its own: a group would be drawn off screen,
@@ -163,6 +185,7 @@ package final class SpringboardGlassLayer: CALayer {
         glassParts = other?.glassParts
         backdropLayer = other?.backdropLayer ?? CALayer()
         parameters = other?.parameters
+        glassUnavailableReason = other?.glassUnavailableReason
         super.init(layer: layer)
     }
 
@@ -172,17 +195,31 @@ package final class SpringboardGlassLayer: CALayer {
 
     // MARK: - Building
 
-    /// The glass's layers; nil, having logged why, when this system cannot build them.
-    private static func makeGlass(components: Components, parameters: SpringboardGlassParameters, groupName: String) -> GlassParts? {
+    /// Why the glass could not be built, for the log.
+    private struct GlassUnavailable: Error {
+        let reason: String
+    }
+
+    /// The glass's layers and the parameters they start with; why not, when this system cannot build them.
+    private static func makeGlass(
+        components: Components,
+        appearance: Appearance,
+        groupName: String
+    ) -> Result<(parts: GlassParts, parameters: SpringboardGlassParameters), GlassUnavailable> {
+        guard let parameters = SpringboardGlassParameters.regular(
+            appearance: appearance,
+            shapeSize: .zero,
+            operatingSystemMajorVersion: components.operatingSystemMajorVersion
+        ) else {
+            return .failure(GlassUnavailable(reason: "no glass parameters for macOS \(components.operatingSystemMajorVersion)"))
+        }
         let missingClassNames = components.requiredClassNames.filter { NSClassFromString($0) == nil }
         guard missingClassNames.isEmpty else {
-            logFallback(reason: "missing classes \(missingClassNames.joined(separator: ", "))")
-            return nil
+            return .failure(GlassUnavailable(reason: "missing classes \(missingClassNames.joined(separator: ", "))"))
         }
         // An unknown type still makes a filter, one with no inputs.
         guard let filter = CAFilter(type: components.filterType), filter.inputKeys.contains("inputSourceSublayerName") else {
-            logFallback(reason: "no \(components.filterType) filter")
-            return nil
+            return .failure(GlassUnavailable(reason: "no \(components.filterType) filter"))
         }
         let inputKeys = Set(filter.inputKeys)
         for (inputName, input) in parameters.filterInputs where inputKeys.contains(inputName) {
@@ -207,13 +244,14 @@ package final class SpringboardGlassLayer: CALayer {
         backdropLayer.addSublayer(signedDistanceFieldLayer)
 
         let (highlightLayer, highlightElementLayer) = parameters.highlight.flatMap(makeHighlight) ?? (nil, nil)
-        return GlassParts(
+        let parts = GlassParts(
             backdropLayer: backdropLayer,
             signedDistanceFieldLayer: signedDistanceFieldLayer,
             elementLayer: elementLayer,
             highlightLayer: highlightLayer,
             highlightElementLayer: highlightElementLayer
         )
+        return .success((parts, parameters))
     }
 
     /// The highlight's field and the element that gives it the shape; nil, having logged why, when this system

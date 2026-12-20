@@ -1,10 +1,10 @@
 import Foundation
 
-/// The pages an open folder shows in the iOS style: its applications in stored order, stored pages one
+/// The pages an open folder shows with the iOS folders option: its applications in stored order, stored pages one
 /// after another, cut into pages of nine.
 ///
-/// The store keeps a folder's pages as large as a page of the main grid, and the iOS style leaves them
-/// so — switching styles or editing in the organizer never rearranges a folder. These display pages are
+/// The store keeps a folder's pages as large as a page of the main grid, and the iOS panel leaves them
+/// so — switching the option or editing in the organizer never rearranges a folder. These display pages are
 /// a view over the stored ones, and ``storedPosition(forDisplayPage:slot:storedItemsPerPage:)`` maps a
 /// drop on them back to the stored page and index the existing edits (`LaunchpadEdit.move`) take.
 ///

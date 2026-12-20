@@ -21,7 +21,7 @@ final class SpringboardPagedGrids {
     private let columnCount: Int?
     /// The width the page dots centre in; the springboard's when nil.
     private let pagerCenteringWidth: CGFloat?
-    /// How the folders on these pages draw their icons.
+    /// The showing's style, whose glass option decides how the folders on these pages draw their plates.
     private let folderStyle: SpringboardStyle
 
     private(set) var pageGrids: [SpringboardPageGrid] = []

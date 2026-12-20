@@ -159,7 +159,7 @@ package final class SpringboardThumbnailSource: NSObject {
 /// Positioned by the Dock's `ECGridLayer`, which sets each item's bounds to a whole cell; this lays the
 /// icon and title out inside the cell (`-[ECSBItemLayer layout]`, 15.5 `0x100020A14`). A folder has no
 /// icon image: a frosted square (white 97 % at half opacity, no blur) with a 3 × 3 grid of its first
-/// page's icons on the Dock's `ECImageGridLayer`. In the iOS style the square is a plate of glass, one
+/// page's icons on the Dock's `ECImageGridLayer`. With the glass option the square is a plate of glass, one
 /// ``SpringboardGlassLayer`` per folder, under the same grid (see ``folderStyle``).
 final class SpringboardItemLayer: CALayer {
     static let folderBackdropColor = CGColor(gray: 0.9686, alpha: 0.5)
@@ -225,13 +225,14 @@ final class SpringboardItemLayer: CALayer {
     /// 15.5 `0x100020A14`, returned at once).
     var isPictureAndTitleLayoutSuspended = false
 
-    /// How a folder draws its square: macOS 15's frosted one, or in the iOS style a plate of glass. The
-    /// thumbnail grid is 15's in both, at the frames ``SpringboardFolderMetrics/thumbnailFrames(inBackdrop:)``
-    /// gives, where an iOS-style panel closes onto. Set it before the thumbnails; a change remakes a
-    /// folder's plate and grid. An application dragged onto keeps 15's preview square in either style.
+    /// The showing's style, of which a folder's square reads only the glass option: macOS 15's frosted
+    /// square without it, a plate of glass with it, whichever panel the folder opens. The thumbnail grid is
+    /// 15's in both, at the frames ``SpringboardFolderMetrics/thumbnailFrames(inBackdrop:)`` gives, where an
+    /// iOS panel closes onto. Set it before the thumbnails; a change of the glass option remakes a folder's
+    /// plate and grid. An application dragged onto keeps 15's preview square in either style.
     var folderStyle: SpringboardStyle = .launchpad15 {
         didSet {
-            guard folderStyle != oldValue, isFolder else { return }
+            guard folderStyle.contains(.glass) != oldValue.contains(.glass), isFolder else { return }
             CATransaction.begin()
             CATransaction.setDisableActions(true)
             removeFolderLayers()
@@ -241,7 +242,7 @@ final class SpringboardItemLayer: CALayer {
         }
     }
 
-    /// What an iOS-style folder's glass plate is built from. Tests replace a part to see the fallback.
+    /// What a folder's glass plate is built from. Tests replace a part to see the fallback.
     var glassComponents: SpringboardGlassLayer.Components = .system
 
     /// The folder's frosted square, in this layer.
@@ -386,10 +387,10 @@ final class SpringboardItemLayer: CALayer {
         thumbnailGridLayer = newThumbnailGridLayer
     }
 
-    /// macOS 15's frosted square, or the iOS style's glass: the springboard's glass group, the system's
+    /// macOS 15's frosted square, or with the glass option glass: the springboard's glass group, the system's
     /// appearance, and 15's blur with the same corners where the glass cannot be built.
     private func makeFolderPlate() -> CALayer {
-        if folderStyle == .ios {
+        if folderStyle.contains(.glass) {
             return SpringboardGlassLayer(appearance: .system, groupName: SpringboardGlassLayer.springboardGroupName, components: glassComponents)
         }
         let plateLayer = CALayer()

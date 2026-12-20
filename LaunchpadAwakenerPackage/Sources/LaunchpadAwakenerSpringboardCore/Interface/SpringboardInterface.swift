@@ -87,7 +87,7 @@ final class SpringboardInterface {
         }
     }
 
-    /// The open folder's panel: macOS 15's full-width one, or the iOS style's 3 × 3 one.
+    /// The open folder's panel: macOS 15's full-width one, or with the iOS folders option the 3 × 3 one.
     private(set) var folderPanel: (any SpringboardOpenFolder)? {
         didSet { reportFolderOpenness() }
     }
@@ -521,8 +521,8 @@ final class SpringboardInterface {
 
     func putIcons(in itemLayer: SpringboardItemLayer) {
         guard let item = itemLayer.item else { return }
-        // Before the thumbnails: the style decides the folder's plate and grid. The grid already made the
-        // item layer in this style; this covers one made elsewhere.
+        // Before the thumbnails: the glass option decides the folder's plate. The grid already made the item
+        // layer in this style; this covers one made elsewhere.
         itemLayer.folderStyle = style
         switch item {
         case .application(let application):
@@ -839,13 +839,22 @@ final class SpringboardInterface {
         }
     }
 
-    /// A panel for `folder` in this showing's style.
+    /// A panel for `folder`: the 3 × 3 one with the iOS folders option, of glass or, with the glass option off,
+    /// macOS 15's blur; macOS 15's full-width one without it.
     private func makeFolderPanel(for folder: LaunchpadFolder, pageIndex: Int = 0, isNew: Bool = false) -> any SpringboardOpenFolder {
         let itemLayerWasFilled: (SpringboardItemLayer) -> Void = { [weak self] itemLayer in
             self?.putIcons(in: itemLayer)
         }
-        if style == .ios {
-            return SpringboardIOSFolderPanel(folder: folder, metrics: metrics, scale: scale, pageIndex: pageIndex, isNew: isNew, itemLayerWasFilled: itemLayerWasFilled)
+        if style.contains(.iOSFolders) {
+            return SpringboardIOSFolderPanel(
+                folder: folder,
+                metrics: metrics,
+                scale: scale,
+                pageIndex: pageIndex,
+                isNew: isNew,
+                usesGlass: style.contains(.glass),
+                itemLayerWasFilled: itemLayerWasFilled
+            )
         }
         return SpringboardFolderPanel(folder: folder, metrics: metrics, scale: scale, pageIndex: pageIndex, isNew: isNew, itemLayerWasFilled: itemLayerWasFilled)
     }
@@ -1581,11 +1590,11 @@ final class SpringboardInterface {
             // turning back from where it is: 15's main pages took that press while a folder showed, opening or
             // not (`-[ECSBLayer leftMouseDown:]`, 15.5 `0x100081FB4`). A press on a covered main-page icon's
             // picture did nothing meanwhile (`-[ECSBEventHandler leftMouseDown:inLayer:ofPage:]`,
-            // `0x10006E7EC`), and one on the panel or its title waits until it has opened. The iOS style's
-            // main pages stay in sight around its small panel, so a press on one of their icons closes the
-            // folder there as anywhere else outside the panel.
+            // `0x10006E7EC`), and one on the panel or its title waits until it has opened. With the iOS
+            // folders option the main pages stay in sight around the small panel, so a press on one of their
+            // icons closes the folder there as anywhere else outside the panel.
             let isOutside = !folderPanel.isInsidePanel(containerPoint) && !folderPanel.isOnTitle(containerPoint)
-            let isOnCoveredIcon = style != .ios && isOnMainPageIcon(containerPoint)
+            let isOnCoveredIcon = !style.contains(.iOSFolders) && isOnMainPageIcon(containerPoint)
             pointerTracking = isOutside && !isOnCoveredIcon ? .outsideFolder : .none
             return .none
         }

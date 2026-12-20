@@ -465,11 +465,11 @@ protocol SpringboardOpenFolder {
    - 行为：`fliesInWithIOSOpeningAnimationAlone`；`zoomsFrom105WithoutIOSOpeningAnimationEvenWithIOSFolders`；`scalesOpenIOSPanelAndMainPagesTogetherInLaunchpad15Opening`；`scalesOpenLaunchpad15PanelInIOSOpening`；`skipsFlyInWhileLaunchpad15PanelHidesMainPages`；`pinchSpreadsMainPagesOnlyWhenTheyShow`
    - 验收：`queued-build swift test --filter "SpringboardFlyInTests|SpringboardFlyOutVisibilityTests"` → 退出码 0；全量退出码 0；测试机上的录屏并入 C1
    - 证据：`--filter "SpringboardFlyInTests|SpringboardFlyOutVisibilityTests"` 26 个测试退出码 0（改前 11 个 issue）；全量退出码 0（572 个）。「iOS 面板配 15 打开」要等第 3 步建得出 iOS 面板，先以 `withKnownIssue` 写好，第 3 步去掉。录屏并入 C1
-3. **iOS 文件夹与玻璃脱钩，底板跟玻璃，iOS 面板的退回** —— `makeFolderPanel` / `position` / `restore` / 按压规则、`SpringboardInterface+Dragging`、`SpringboardPosition`、`SpringboardIOSFolderPanel`、`SpringboardGlassLayer`（故意的退回）、`SpringboardItemLayer`、`SpringboardPagedGrids` / `SpringboardPageGrid`、第 3 步的测试
+3. **iOS 文件夹与玻璃脱钩，底板跟玻璃，iOS 面板的退回**（已完成） —— `makeFolderPanel` / `position` / `restore` / 按压规则、`SpringboardInterface+Dragging`、`SpringboardPosition`、`SpringboardIOSFolderPanel`、`SpringboardGlassLayer`（故意的退回）、`SpringboardItemLayer`、`SpringboardPagedGrids` / `SpringboardPageGrid`、第 3 步的测试
    - 依赖：步骤 1
    - 行为：`buildsIOSPanelWithIOSFoldersAlone`；`iOSPanelUsesBlurFallbackWhenGlassIsOff`；`deliberateBlurDoesNotLogGlassFailure`；`iOSPanelBlurFallbackSpringsWithThePanel`；`folderPlateFollowsGlassNotFolderStyle`；`closingZoomLandsOnPlainPlateWhenGlassIsOff`；`keepsFolderPageIndexWhenOnlyGlassOrBadgesChanged`；`convertsFolderPageIndexWhenIOSFoldersChanged`；`dragRulesFollowIOSFoldersAlone`；`pressOnMainPageIconClosesOpeningIOSFolderWithIOSFoldersAlone`
    - 验收：`queued-build swift test --filter "SpringboardIOSFolder|SpringboardPositionTests|SpringboardGlassLayerTests"` → 退出码 0；全量退出码 0；测试机上的截图与录屏并入 C1
-   - 证据：
+   - 证据：`--filter "SpringboardIOSFolder|SpringboardPositionTests|SpringboardGlassLayerTests"` 93 个测试退出码 0（改前 10 条新测试加第 2 步那条失败）；全量退出码 0（582 个）；第 2 步的已知问题已去掉、正常通过。实机样子并入 C1
 4. **15 面板与底板的玻璃，胶囊与贴图框** —— `SpringboardFolderPanel`（`glassLayer`）、`SpringboardInterface`（搜索框）、`SpringboardFolderAnimationTests`、`SpringboardSearchCapsuleTests`
    - 依赖：步骤 3
    - 行为：`launchpad15PanelUsesGlassWhenGlassIsOn`；`launchpad15PanelGlassGrowsFromPlateInTheSameTransactionAsTheMask`；`launchpad15PanelGlassTurnsBackWithACloseWhileOpening`；`launchpad15PanelKeepsWhiteTintWhenGlassIsOff`；`launchpad15PanelGlassSitsOutsideTheMask`；`searchFieldIsCapsuleOnlyWhenGlassIsOn`；`searchFieldIsLaunchpad15FieldWhenGlassIsOffWhateverElseIsOn`；`hostsSearchTextAtTheGeometryOfTheFieldShown`

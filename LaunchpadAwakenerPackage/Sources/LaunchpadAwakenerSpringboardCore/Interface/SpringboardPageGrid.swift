@@ -11,8 +11,8 @@ package final class SpringboardGridSource: NSObject {
     let items: [LaunchpadItem]
     private let metrics: SpringboardMetrics
     private let scale: CGFloat
-    /// How the folders among the items draw their icons, given to each item layer as it is made, so a
-    /// folder builds its plate and thumbnail grid once, in this style.
+    /// The showing's style, given to each item layer as it is made, so a folder builds its plate — glass
+    /// or not, as the glass option has it — and thumbnail grid once.
     private let folderStyle: SpringboardStyle
     /// The item layers in data order, as the grid last filled them.
     private(set) var itemLayers: [SpringboardItemLayer] = []
@@ -69,8 +69,8 @@ final class SpringboardPageGrid {
     let cellSize: CGSize
 
     /// `rowCount` is the main grid's for pages, fewer for a small open folder. `columnCount` is the main
-    /// grid's unless given, as an iOS-style folder gives 3. `folderStyle` is how the folders on the page
-    /// draw their icons.
+    /// grid's unless given, as the iOS folder panel gives 3. `folderStyle` is the showing's style, whose glass
+    /// option decides how the folders on the page draw their plates.
     init?(
         items: [LaunchpadItem],
         metrics: SpringboardMetrics,

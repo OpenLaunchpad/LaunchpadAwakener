@@ -604,6 +604,44 @@ struct SpringboardGlassLayerTests {
         }
     }
 
+    @Test("15's blur asked for on purpose is the same blur, but not a failure for the log to report")
+    func deliberateBlurDoesNotLogGlassFailure() throws {
+        let shapeFrame = CGRect(x: 100, y: 80, width: 150, height: 120)
+        let blurLayer = SpringboardGlassLayer(appearance: .light, groupName: Self.groupName, material: .blur)
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        blurLayer.frame = CGRect(x: 0, y: 0, width: GlassCanvas.width, height: GlassCanvas.height)
+        blurLayer.shapeFrame = shapeFrame
+        blurLayer.shapeCornerRadius = 36
+        CATransaction.commit()
+
+        #expect(!blurLayer.isGlass)
+        // Nothing went wrong, so there is nothing to log.
+        #expect(blurLayer.glassUnavailableReason == nil)
+        let backdropLayer = blurLayer.backdropLayer
+        #expect(blurLayer.sublayers == [backdropLayer])
+        #expect(backdropLayer.frame == shapeFrame)
+        #expect(backdropLayer.cornerRadius == 36)
+        #expect(backdropLayer.masksToBounds)
+        let filterTypes = (backdropLayer.filters as? [NSObject])?.compactMap { $0.value(forKey: "type") as? String }
+        #expect(filterTypes == [
+            QuartzCorePrivate.stringConstant(named: "kCAFilterGaussianBlur"),
+            QuartzCorePrivate.stringConstant(named: "kCAFilterColorSaturate"),
+        ].compactMap(\.self))
+        #expect((backdropLayer as? CABackdropLayer)?.groupName == Self.groupName)
+
+        // A glass this system cannot build says why, which is what the log reports; one built says nothing.
+        var withoutClass = SpringboardGlassLayer.Components.system
+        withoutClass.requiredClassNames.append("CANoSuchSignedDistanceFieldLayer")
+        let failedLayer = Self.makeGlassLayer(components: withoutClass)
+        #expect(!failedLayer.isGlass)
+        let reason = try #require(failedLayer.glassUnavailableReason)
+        #expect(reason.contains("CANoSuchSignedDistanceFieldLayer"))
+        let glassLayer = Self.makeGlassLayer()
+        try #require(glassLayer.isGlass)
+        #expect(glassLayer.glassUnavailableReason == nil)
+    }
+
     // MARK: - Drawing
 
     @Test("draws the glass over what lies beneath it, and nothing around it")

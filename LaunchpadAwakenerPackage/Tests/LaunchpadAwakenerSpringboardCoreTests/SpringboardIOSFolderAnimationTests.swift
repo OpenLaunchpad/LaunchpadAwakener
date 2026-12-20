@@ -557,10 +557,10 @@ struct SpringboardIOSFolderAnimationTests {
 
     /// An iOS-style springboard drawn by an off-screen renderer whose time stands still, with its folder,
     /// shown open at once, just starting to close; time 0 is the start of the close.
-    private static func folderStartingToClose() throws -> (interface: SpringboardInterface, panel: SpringboardIOSFolderPanel, folderItemLayer: SpringboardItemLayer, rootLayer: CALayer, renderer: CARenderer) {
+    private static func folderStartingToClose(style: SpringboardStyle = .ios) throws -> (interface: SpringboardInterface, panel: SpringboardIOSFolderPanel, folderItemLayer: SpringboardItemLayer, rootLayer: CALayer, renderer: CARenderer) {
         let (rootLayer, renderer) = try makeCommittedRootLayer()
         rootLayer.speed = 0
-        let interface = makeInterface(position: folderOpenPosition, rootLayer: rootLayer)
+        let interface = makeInterface(style: style, position: folderOpenPosition, rootLayer: rootLayer)
         commit(renderer)
         let panel = try #require(interface.folderPanel as? SpringboardIOSFolderPanel)
         let folderItemLayer = try #require(interface.folderItemLayer(of: folder))
@@ -1237,5 +1237,175 @@ struct SpringboardIOSFolderAnimationTests {
         #expect(interface.springboardLayer.opacity == 0)
         #expect(Self.springboardBlurRadius(of: interface.springboardLayer) == nil)
         #expect(interface.springboardLayer.animation(forKey: SpringboardIOSFolderPanel.blurAnimationKey) == nil)
+    }
+
+    // MARK: - The iOS folders option on its own
+
+    /// 15's blur with the same corners: what an iOS panel's background and an iOS plate fall back to.
+    private static var blurFilterTypes: [String] {
+        [
+            QuartzCorePrivate.stringConstant(named: "kCAFilterGaussianBlur"),
+            QuartzCorePrivate.stringConstant(named: "kCAFilterColorSaturate"),
+        ].compactMap(\.self)
+    }
+
+    private static func filterTypes(of layer: CALayer) -> [String]? {
+        (layer.filters as? [NSObject])?.compactMap { $0.value(forKey: "type") as? String }
+    }
+
+    @Test("the iOS folders option alone builds the iOS panel, opened and reopened; every other option without it keeps 15's panel")
+    func buildsIOSPanelWithIOSFoldersAlone() throws {
+        let interface = Self.makeInterface(style: [.iOSFolders])
+        defer { interface.tearDown() }
+        let (panel, _) = try Self.openFolder(in: interface)
+        #expect(!panel.hidesMainPages)
+        #expect(panel.springboardTintLayer.superlayer === interface.springboardLayer)
+        #expect(interface.springboardLayer.opacity == 1)
+
+        let restoredInterface = Self.makeInterface(style: [.iOSFolders], position: Self.folderOpenPosition)
+        defer { restoredInterface.tearDown() }
+        #expect(restoredInterface.folderPanel is SpringboardIOSFolderPanel)
+
+        let withoutIOSFolders = Self.makeInterface(style: SpringboardStyle.ios.subtracting(.iOSFolders))
+        defer { withoutIOSFolders.tearDown() }
+        let folderItemLayer = try #require(withoutIOSFolders.folderItemLayer(of: Self.folder))
+        withoutIOSFolders.openFolder(Self.folder, from: folderItemLayer)
+        let launchpad15Panel = try #require(withoutIOSFolders.folderPanel)
+        #expect(launchpad15Panel is SpringboardFolderPanel)
+        #expect(launchpad15Panel.hidesMainPages)
+    }
+
+    @Test("with the glass off, the iOS panel's background is 15's blur with the panel's corners, chosen rather than failed")
+    func iOSPanelUsesBlurFallbackWhenGlassIsOff() throws {
+        let interface = Self.makeInterface(style: [.iOSFolders])
+        defer { interface.tearDown() }
+        let (panel, _) = try Self.openFolder(in: interface)
+        let backgroundLayer = panel.backgroundLayer
+
+        #expect(!backgroundLayer.isGlass)
+        // On purpose: nothing for the log to report.
+        #expect(backgroundLayer.glassUnavailableReason == nil)
+        #expect(Self.filterTypes(of: backgroundLayer.backdropLayer) == Self.blurFilterTypes)
+        #expect(backgroundLayer.backdropLayer.masksToBounds)
+        #expect((backgroundLayer.backdropLayer as? CABackdropLayer)?.groupName == SpringboardIOSFolderPanel.glassGroupName)
+        #expect(backgroundLayer.frame == panel.folderLayer.bounds)
+        #expect(backgroundLayer.shapeFrame == panel.folderMetrics.panelFrame)
+        #expect(backgroundLayer.shapeCornerRadius == panel.folderMetrics.panelCornerRadius)
+        // Above the main pages' blur and tint, under the pages, as the glass is.
+        #expect(backgroundLayer.superlayer === panel.folderLayer)
+        #expect(panel.folderLayer.sublayers?.first === backgroundLayer)
+
+        // With the glass on as well, the same panel is glass.
+        let glassInterface = Self.makeInterface(style: [.iOSFolders, .glass])
+        defer { glassInterface.tearDown() }
+        let (glassPanel, _) = try Self.openFolder(in: glassInterface)
+        #expect(glassPanel.backgroundLayer.isGlass)
+    }
+
+    @Test("with the glass off, the iOS panel's blur rides the panel's spring out of the plate and back")
+    func iOSPanelBlurFallbackSpringsWithThePanel() async throws {
+        let (rootLayer, renderer) = try Self.makeCommittedRootLayer()
+        let interface = Self.makeInterface(style: [.iOSFolders], rootLayer: rootLayer)
+        defer { interface.tearDown() }
+        Self.commit(renderer)
+        let (panel, folderItemLayer) = try Self.openFolder(in: interface)
+        let plateFrame = Self.plateFrame(of: folderItemLayer, in: interface)
+        let panelFrame = panel.folderMetrics.panelFrame
+        let blurLayer = panel.backgroundLayer.backdropLayer
+        try #require(!panel.backgroundLayer.isGlass)
+        let maskBounds = try #require(Self.springAnimation(of: panel.maskLayer, key: SpringboardIOSFolderPanel.boundsAnimationKey))
+
+        for keyPath in ["position", "bounds", "cornerRadius"] {
+            let spring = try #require(Self.springAnimation(of: blurLayer, key: SpringboardGlassLayer.shapeAnimationKey(for: keyPath)), "No spring of \(keyPath)")
+            #expect(spring.mass == maskBounds.mass && spring.stiffness == maskBounds.stiffness && spring.damping == maskBounds.damping)
+            #expect(spring.duration == maskBounds.duration)
+        }
+        let bounds = try #require(Self.springAnimation(of: blurLayer, key: SpringboardGlassLayer.shapeAnimationKey(for: "bounds")))
+        #expect(Self.rectValue(bounds.fromValue)?.size == plateFrame.size)
+        #expect(Self.rectValue(bounds.toValue)?.size == panelFrame.size)
+        let corners = try #require(Self.springAnimation(of: blurLayer, key: SpringboardGlassLayer.shapeAnimationKey(for: "cornerRadius")))
+        #expect(Self.number(corners.fromValue) == folderItemLayer.folderCornerRadius)
+        #expect(Self.number(corners.toValue) == panel.folderMetrics.panelCornerRadius)
+        #expect(blurLayer.frame == panelFrame)
+
+        // Open, then closed: back to the plate.
+        Self.commit(renderer)
+        for _ in 0 ..< 100 where interface.isAnimatingFolder {
+            Self.commit(renderer)
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        interface.closeFolder()
+        let closingBounds = try #require(Self.springAnimation(of: blurLayer, key: SpringboardGlassLayer.shapeAnimationKey(for: "bounds")))
+        #expect(Self.rectValue(closingBounds.fromValue)?.size == panelFrame.size)
+        #expect(Self.rectValue(closingBounds.toValue)?.size == plateFrame.size)
+        #expect(closingBounds.stiffness == SpringboardIOSFolderPanel.springStiffness)
+        #expect(blurLayer.frame == plateFrame)
+    }
+
+    @Test("a closed folder's plate is glass with the glass option on, 15's frosted square with it off, whatever the folder style")
+    func folderPlateFollowsGlassNotFolderStyle() throws {
+        let cases: [(style: SpringboardStyle, isGlass: Bool)] = [
+            ([.glass], true),
+            (.ios, true),
+            ([.iOSFolders], false),
+            (SpringboardStyle.ios.subtracting(.glass), false),
+            (.launchpad15, false),
+        ]
+        for (style, isGlass) in cases {
+            let interface = Self.makeInterface(style: style)
+            defer { interface.tearDown() }
+            let folderItemLayer = try #require(interface.folderItemLayer(of: Self.folder))
+            folderItemLayer.layoutIfNeeded()
+            let plateLayer = try #require(folderItemLayer.backdropLayer)
+            if isGlass {
+                #expect((plateLayer as? SpringboardGlassLayer)?.isGlass == true, "\(style)")
+            } else {
+                #expect(!(plateLayer is SpringboardGlassLayer), "\(style)")
+                #expect(plateLayer.backgroundColor == SpringboardItemLayer.folderBackdropColor, "\(style)")
+            }
+        }
+
+        // Only a change of the glass option remakes the plate.
+        let itemLayer = SpringboardItemLayer()
+        itemLayer.folderStyle = [.glass]
+        itemLayer.configure(with: .folder(Self.folder), metrics: Self.metrics, scale: 2)
+        itemLayer.frame = CGRect(x: 0, y: 0, width: 140, height: 140)
+        itemLayer.layoutIfNeeded()
+        let glassPlate = try #require(itemLayer.backdropLayer as? SpringboardGlassLayer)
+        itemLayer.folderStyle = .ios
+        #expect(itemLayer.backdropLayer === glassPlate)
+        itemLayer.folderStyle = [.iOSFolders]
+        let plainPlate = try #require(itemLayer.backdropLayer)
+        #expect(!(plainPlate is SpringboardGlassLayer))
+        #expect(plainPlate.backgroundColor == SpringboardItemLayer.folderBackdropColor)
+        itemLayer.folderStyle = .launchpad15
+        #expect(itemLayer.backdropLayer === plainPlate)
+    }
+
+    @Test("with the glass off, an iOS folder closes onto 15's frosted plate: the plate zooms back from the panel's shape as the panel crossfades into it")
+    func closingZoomLandsOnPlainPlateWhenGlassIsOff() throws {
+        let (interface, panel, folderItemLayer, rootLayer, renderer) = try Self.folderStartingToClose(style: [.iOSFolders])
+        defer { interface.tearDown() }
+        let startTime = rootLayer.timeOffset
+        let plateLayer = try #require(folderItemLayer.backdropLayer)
+        #expect(!(plateLayer is SpringboardGlassLayer))
+        #expect(plateLayer.backgroundColor == SpringboardItemLayer.folderBackdropColor)
+        #expect(!panel.backgroundLayer.isGlass)
+        #expect(plateLayer.animation(forKey: SpringboardIOSFolderPanel.zoomAnimationKey) != nil)
+        // The panel fades out as the plain plate's icon fades in.
+        #expect(Self.number(try #require(Self.basicAnimation(of: panel.folderLayer, key: SpringboardIOSFolderPanel.fadeAnimationKey)).toValue) == 0)
+        #expect(Self.number(try #require(Self.basicAnimation(of: folderItemLayer, key: SpringboardIOSFolderPanel.fadeAnimationKey)).toValue) == 1)
+        let restPlateFrame = folderItemLayer.convert(folderItemLayer.folderBackdropFrame, to: rootLayer)
+
+        for instant in Self.closingInstants {
+            Self.show(rootLayer, at: instant, since: startTime, renderer: renderer)
+            let shapeFrame = try Self.shownShapeFrame(of: panel, in: rootLayer)
+            let plateFrame = try Self.shownFrame(of: plateLayer, in: rootLayer)
+            #expect(Self.isClose(plateFrame, shapeFrame, tolerance: 1), "At \(instant) s the plate shows at \(plateFrame), the panel's shape at \(shapeFrame)")
+        }
+
+        Self.show(rootLayer, at: 0.8, since: startTime, renderer: renderer)
+        #expect(Self.isClose(try Self.shownFrame(of: plateLayer, in: rootLayer), restPlateFrame, tolerance: 1e-3))
+        #expect(CATransform3DIsIdentity(try #require(plateLayer.presentation()).transform))
     }
 }
