@@ -26,3 +26,4 @@
 | 0020 | [独立版不再给 Dock 留位置，网格铺到屏幕底边](0020-standalone-fills-dock-strip.md) | Implemented |
 | 0021 | [独立版里满 5 行的 15 式文件夹面板不再铺到屏幕底边](0021-standalone-folder-bottom-gap.md) | Implemented |
 | draft | [在 macOS 27 的 Dock 中复刻 macOS 15 的 Launchpad](draft-launchpad-replica.md) | In Progress |
+| draft | [飞入动画的参数可在运行时调](draft-fly-in-tuning-keys.md) | Accepted |
