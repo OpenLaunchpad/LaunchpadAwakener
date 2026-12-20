@@ -460,11 +460,11 @@ protocol SpringboardOpenFolder {
    - 行为：`readsEveryOptionOffWhenNoKeyIsSet`；`readsEachOptionFromItsOwnKey`；`readsAbsentKeysAsOnWhileLegacyStyleIsIOS`；`prefersNewKeyOverLegacyStyle`；`ignoresLegacyValueOtherThanLowercaseIOS`；`launchpad15IsEmptyAndIOSHoldsAllFourOptions`；`describesEachOptionForTheLogs`；`readsStyleOncePerShow`
    - 验收：`queued-build swift test --filter SpringboardPreferencesTests` → 退出码 0；不带过滤的全量 `swift test` 退出码 0，证明界面行为不变（只有单元测试）
    - 证据：`--filter SpringboardPreferencesTests` 10 个测试退出码 0（改前新 API 不存在、编译失败）；全量 `swift test` 退出码 0（566 个测试等全部通过）。混搭组合这一步整体按 15 画，由第 2–5 步各自拆开
-2. **iOS 打开动画单独成立** —— `SpringboardInterface`（`setVisibility`、`animateEntrance`、`animateExit`）、`SpringboardOpenFolder.hidesMainPages`、`SpringboardFlyInTests`、`SpringboardFlyOutVisibilityTests`
+2. **iOS 打开动画单独成立**（已完成） —— `SpringboardInterface`（`setVisibility`、`animateEntrance`、`animateExit`）、`SpringboardOpenFolder.hidesMainPages`、`SpringboardFlyInTests`、`SpringboardFlyOutVisibilityTests`
    - 依赖：步骤 1
    - 行为：`fliesInWithIOSOpeningAnimationAlone`；`zoomsFrom105WithoutIOSOpeningAnimationEvenWithIOSFolders`；`scalesOpenIOSPanelAndMainPagesTogetherInLaunchpad15Opening`；`scalesOpenLaunchpad15PanelInIOSOpening`；`skipsFlyInWhileLaunchpad15PanelHidesMainPages`；`pinchSpreadsMainPagesOnlyWhenTheyShow`
    - 验收：`queued-build swift test --filter "SpringboardFlyInTests|SpringboardFlyOutVisibilityTests"` → 退出码 0；全量退出码 0；测试机上的录屏并入 C1
-   - 证据：
+   - 证据：`--filter "SpringboardFlyInTests|SpringboardFlyOutVisibilityTests"` 26 个测试退出码 0（改前 11 个 issue）；全量退出码 0（572 个）。「iOS 面板配 15 打开」要等第 3 步建得出 iOS 面板，先以 `withKnownIssue` 写好，第 3 步去掉。录屏并入 C1
 3. **iOS 文件夹与玻璃脱钩，底板跟玻璃，iOS 面板的退回** —— `makeFolderPanel` / `position` / `restore` / 按压规则、`SpringboardInterface+Dragging`、`SpringboardPosition`、`SpringboardIOSFolderPanel`、`SpringboardGlassLayer`（故意的退回）、`SpringboardItemLayer`、`SpringboardPagedGrids` / `SpringboardPageGrid`、第 3 步的测试
    - 依赖：步骤 1
    - 行为：`buildsIOSPanelWithIOSFoldersAlone`；`iOSPanelUsesBlurFallbackWhenGlassIsOff`；`deliberateBlurDoesNotLogGlassFailure`；`iOSPanelBlurFallbackSpringsWithThePanel`；`folderPlateFollowsGlassNotFolderStyle`；`closingZoomLandsOnPlainPlateWhenGlassIsOff`；`keepsFolderPageIndexWhenOnlyGlassOrBadgesChanged`；`convertsFolderPageIndexWhenIOSFoldersChanged`；`dragRulesFollowIOSFoldersAlone`；`pressOnMainPageIconClosesOpeningIOSFolderWithIOSFoldersAlone`
@@ -518,3 +518,4 @@ C1. **检查点：四个开关在两版上各自成立、任意组合都画得�
 | 2026-12-20 | 故意选的模糊退回不记「建不出玻璃」的日志 | 起草时定：那条日志用来发现系统上玻璃坏了，不能被正常设置刷屏 |
 | 2026-12-20 | 独立版四行照它表单的写法：标题带冒号、没有副标题，说明写在悬停提示里 | 起草时定：沿用 iOS 风格地基提案定下的独立版表单写法 |
 | 2026-12-20 | 用户批准，开始实现；每步交给新开的 subagent 实现，带验收 | 简报看过后批准 |
+| 2026-12-20 | 第 2 步「iOS 面板配 15 打开」的测试先以已知问题写好，第 3 步去掉 | 那个组合要等第 3 步按 `.iOSFolders` 选面板才建得出来；第 2 步实际也依赖第 3 步的面板选型 |

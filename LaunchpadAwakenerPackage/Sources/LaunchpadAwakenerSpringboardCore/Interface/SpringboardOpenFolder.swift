@@ -20,6 +20,9 @@ protocol SpringboardOpenFolder: AnyObject {
     var rowCount: Int { get }
     /// Whether the folder was made moments before; see ``SpringboardFolderPanel/isNew``.
     var isNew: Bool { get }
+    /// Whether the main pages are out of sight while this panel shows: macOS 15's panel fades them to 0,
+    /// the iOS one only blurs and tints them. The springboard's entrance, exit and pinch move only what shows.
+    var hidesMainPages: Bool { get }
     var titleLayer: SpringboardLabelLayer { get }
     var titleEditorLayer: SpringboardTitleEditorLayer { get }
 

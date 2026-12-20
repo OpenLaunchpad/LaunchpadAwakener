@@ -41,6 +41,9 @@ final class SpringboardFolderPanel: SpringboardOpenFolder {
     /// after a quick drop — as 15's `-[ECSBGroup isNewGroup]` was. A drag leaving such a folder one
     /// application dissolves it; any other folder stays until empty.
     let isNew: Bool
+    /// Open, the panel fades the main pages to 0 and shrinks them to 0.95
+    /// (see ``showOpen(over:springboardLayer:containerLayer:)``).
+    var hidesMainPages: Bool { true }
 
     /// - Parameter pageIndex: The folder's page to show first; a springboard reopening with this folder
     ///   open shows the page it was left on.

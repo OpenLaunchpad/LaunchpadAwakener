@@ -894,4 +894,219 @@ struct SpringboardFlyInTests {
         #expect(fade.duration == 0.25)
         #expect(interface.containerLayer.opacity == 0)
     }
+
+    // MARK: - The opening animation on its own
+
+    /// A springboard reopening on the second page with its folder open in `style`.
+    private static func restoredFolderPosition(style: SpringboardStyle) -> SpringboardPosition {
+        SpringboardPosition(mainPageIndex: 1, openFolder: SpringboardPosition.OpenFolder(identifier: folder.identifier, pageIndex: 0, pageStyle: style))
+    }
+
+    /// Shrinking from 1.05 to its size over `duration`, as everything fades in.
+    private static func expectShrinksFrom105(_ layer: CALayer, duration: CFTimeInterval = 0.25, sourceLocation: SourceLocation = #_sourceLocation) throws {
+        let scaling = try #require(layer.animation(forKey: "transform") as? CABasicAnimation, sourceLocation: sourceLocation)
+        let startScale = try #require(scaling.fromValue as? NSValue, sourceLocation: sourceLocation).caTransform3DValue
+        // The presentation value it starts from has passed through single precision.
+        #expect(abs(startScale.m11 - 1.05) < 1e-6, sourceLocation: sourceLocation)
+        #expect(abs(startScale.m22 - 1.05) < 1e-6, sourceLocation: sourceLocation)
+        #expect(scaling.duration == duration, sourceLocation: sourceLocation)
+        #expect(CATransform3DIsIdentity(layer.transform), sourceLocation: sourceLocation)
+    }
+
+    /// Neither scaled nor animating a scale.
+    private static func expectNotScaled(_ layer: CALayer, sourceLocation: SourceLocation = #_sourceLocation) {
+        #expect(CATransform3DIsIdentity(layer.transform), sourceLocation: sourceLocation)
+        #expect(layer.animation(forKey: "transform").map { animation in
+            ((animation as? CABasicAnimation)?.fromValue as? NSValue).map { CATransform3DIsIdentity($0.caTransform3DValue) } ?? false
+        } ?? true, sourceLocation: sourceLocation)
+    }
+
+    @Test("with the iOS opening animation alone, the icons fly in and out and the pages neither shrink nor grow")
+    func fliesInWithIOSOpeningAnimationAlone() throws {
+        let style: SpringboardStyle = [.iOSOpeningAnimation]
+        let (rootLayer, renderer) = try Self.makeCommittedRootLayer()
+        let interface = Self.makeInterface(style: style, rootLayer: rootLayer)
+        defer { interface.tearDown() }
+        Self.commit(renderer)
+
+        interface.animateEntrance(duration: 0.25, reducesMotion: false)
+
+        let pageGrid = try #require(interface.mainPages.currentPageGrid)
+        #expect(!pageGrid.itemLayers.isEmpty)
+        #expect(pageGrid.itemLayers.allSatisfy { Self.hasFlyInAnimation($0) })
+        #expect(Self.blurAnimation(of: pageGrid.gridLayer) != nil)
+        Self.expectNotScaled(interface.springboardLayer)
+
+        let exitingInterface = Self.makeInterface(style: style, rootLayer: rootLayer)
+        defer { exitingInterface.tearDown() }
+        Self.commit(renderer)
+        var scheduledFinishCount = 0
+        exitingInterface.scheduleExitFinish = { _, _ in scheduledFinishCount += 1 }
+
+        exitingInterface.animateExit(duration: 0.25, reducesMotion: false) {}
+
+        let exitingPageGrid = try #require(exitingInterface.mainPages.currentPageGrid)
+        for itemLayer in exitingPageGrid.itemLayers {
+            let translation = try #require(Self.translationAnimation(of: itemLayer))
+            let motion = try Self.exitMotion(of: itemLayer)
+            #expect((translation.toValue as? NSValue)?.sizeValue == CGSize(width: motion.startTranslation.dx, height: motion.startTranslation.dy))
+        }
+        #expect(Self.opacityAnimation(of: exitingPageGrid.gridLayer) != nil)
+        #expect(CATransform3DIsIdentity(exitingInterface.springboardLayer.transform))
+        #expect(scheduledFinishCount == 1)
+    }
+
+    @Test("without the iOS opening animation, the pages shrink from 1.05, grow back and scale with a pinch even with every other iOS option on")
+    func zoomsFrom105WithoutIOSOpeningAnimationEvenWithIOSFolders() throws {
+        let style = SpringboardStyle.ios.subtracting(.iOSOpeningAnimation)
+        let (rootLayer, renderer) = try Self.makeCommittedRootLayer()
+        let interface = Self.makeInterface(style: style, rootLayer: rootLayer)
+        defer { interface.tearDown() }
+        Self.commit(renderer)
+
+        interface.animateEntrance(duration: 0.25, reducesMotion: false)
+
+        try Self.expectShrinksFrom105(interface.springboardLayer)
+        for pageGrid in interface.mainPages.pageGrids {
+            #expect(pageGrid.itemLayers.allSatisfy { !Self.hasFlyInAnimation($0) })
+            #expect(Self.blurAnimation(of: pageGrid.gridLayer) == nil)
+        }
+
+        Self.commit(renderer)
+        interface.setVisibility(0.5, reducesMotion: false)
+        #expect(interface.springboardLayer.transform.m11 == SpringboardPinch.gridScale(forVisibility: 0.5))
+        let pageGrid = try #require(interface.mainPages.currentPageGrid)
+        #expect(pageGrid.itemLayers.allSatisfy { CATransform3DIsIdentity($0.transform) })
+        #expect(pageGrid.gridLayer.opacity == 1)
+
+        interface.setVisibility(1, reducesMotion: false)
+        Self.commit(renderer)
+        interface.animateExit(duration: 0.25, reducesMotion: false) {}
+        #expect(abs(interface.springboardLayer.transform.m11 - 1.05) < 1e-9)
+        for grid in interface.mainPages.pageGrids {
+            #expect(grid.itemLayers.allSatisfy { !Self.hasFlyInAnimation($0) })
+            #expect(Self.opacityAnimation(of: grid.gridLayer) == nil)
+        }
+    }
+
+    @Test("without the iOS opening animation, an iOS folder panel reopened over the pages shrinks from 1.05 together with the pages it leaves in sight")
+    func scalesOpenIOSPanelAndMainPagesTogetherInLaunchpad15Opening() throws {
+        // The panel follows the iOS folders option alone only from the step that splits the folders off;
+        // until then every style short of `.ios` builds macOS 15's panel.
+        try withKnownIssue("The folder panel is chosen by the iOS folders option alone from the next step on") {
+            let style = SpringboardStyle.ios.subtracting(.iOSOpeningAnimation)
+            let (rootLayer, renderer) = try Self.makeCommittedRootLayer()
+            let interface = Self.makeInterface(style: style, position: Self.restoredFolderPosition(style: style), rootLayer: rootLayer)
+            defer { interface.tearDown() }
+            let folderPanel = try #require(interface.folderPanel)
+            #expect(folderPanel is SpringboardIOSFolderPanel)
+            #expect(!folderPanel.hidesMainPages)
+            Self.commit(renderer)
+
+            interface.animateEntrance(duration: 0.25, reducesMotion: false)
+
+            try Self.expectShrinksFrom105(folderPanel.folderLayer)
+            try Self.expectShrinksFrom105(interface.springboardLayer)
+            let mainPage = try #require(interface.mainPages.currentPageGrid)
+            #expect(mainPage.itemLayers.allSatisfy { !Self.hasFlyInAnimation($0) })
+
+            Self.commit(renderer)
+            interface.setVisibility(0.5, reducesMotion: false)
+            let gridScale = SpringboardPinch.gridScale(forVisibility: 0.5)
+            #expect(folderPanel.folderLayer.transform.m11 == gridScale)
+            #expect(interface.springboardLayer.transform.m11 == gridScale)
+
+            interface.setVisibility(1, reducesMotion: false)
+            Self.commit(renderer)
+            interface.animateExit(duration: 0.25, reducesMotion: false) {}
+            #expect(abs(folderPanel.folderLayer.transform.m11 - 1.05) < 1e-9)
+            #expect(abs(interface.springboardLayer.transform.m11 - 1.05) < 1e-9)
+            #expect(mainPage.itemLayers.allSatisfy { !Self.hasFlyInAnimation($0) })
+        }
+    }
+
+    @Test("with the iOS opening animation, macOS 15's folder panel reopened over the pages shrinks from 1.05 and grows back, leaving the pages it hides as they are")
+    func scalesOpenLaunchpad15PanelInIOSOpening() throws {
+        let style: SpringboardStyle = [.iOSOpeningAnimation]
+        let (rootLayer, renderer) = try Self.makeCommittedRootLayer()
+        let interface = Self.makeInterface(style: style, position: Self.restoredFolderPosition(style: style), rootLayer: rootLayer)
+        defer { interface.tearDown() }
+        let folderPanel = try #require(interface.folderPanel)
+        #expect(folderPanel is SpringboardFolderPanel)
+        #expect(folderPanel.hidesMainPages)
+        Self.commit(renderer)
+        // As the open panel left them: faded out, and shrunk to 0.95 unless Reduce Motion is on.
+        let hiddenPagesTransform = interface.springboardLayer.transform
+
+        interface.animateEntrance(duration: 0.25, reducesMotion: false)
+
+        try Self.expectShrinksFrom105(folderPanel.folderLayer)
+        #expect(interface.springboardLayer.animation(forKey: "transform") == nil)
+        #expect(CATransform3DEqualToTransform(interface.springboardLayer.transform, hiddenPagesTransform))
+
+        Self.commit(renderer)
+        interface.animateExit(duration: 0.25, reducesMotion: false) {}
+        #expect(abs(folderPanel.folderLayer.transform.m11 - 1.05) < 1e-9)
+        #expect(CATransform3DEqualToTransform(interface.springboardLayer.transform, hiddenPagesTransform))
+    }
+
+    @Test("with the iOS opening animation, the icons hidden behind macOS 15's folder panel neither fly in nor fly out")
+    func skipsFlyInWhileLaunchpad15PanelHidesMainPages() throws {
+        let style: SpringboardStyle = [.iOSOpeningAnimation]
+        let (rootLayer, renderer) = try Self.makeCommittedRootLayer()
+        let interface = Self.makeInterface(style: style, position: Self.restoredFolderPosition(style: style), rootLayer: rootLayer)
+        defer { interface.tearDown() }
+        let folderPanel = try #require(interface.folderPanel)
+        Self.commit(renderer)
+        var scheduledFinishCount = 0
+        interface.scheduleExitFinish = { _, _ in scheduledFinishCount += 1 }
+
+        interface.animateEntrance(duration: 0.25, reducesMotion: false)
+
+        let mainPage = try #require(interface.mainPages.currentPageGrid)
+        #expect(!mainPage.itemLayers.isEmpty)
+        #expect(mainPage.itemLayers.allSatisfy { !Self.hasFlyInAnimation($0) })
+        #expect(Self.blurAnimation(of: mainPage.gridLayer) == nil)
+        let iconAreaLayer = try #require(mainPage.itemLayers.first?.superlayer)
+        #expect(CATransform3DIsIdentity(iconAreaLayer.sublayerTransform))
+        #expect(folderPanel.pages.itemLayers.allSatisfy { !Self.hasFlyInAnimation($0) })
+
+        Self.commit(renderer)
+        interface.animateExit(duration: 0.25, reducesMotion: false) {}
+
+        #expect(mainPage.itemLayers.allSatisfy { !Self.hasFlyInAnimation($0) })
+        #expect(Self.opacityAnimation(of: mainPage.gridLayer) == nil)
+        // Nothing flies, so the fade's own end finishes the exit, as in 15.
+        #expect(scheduledFinishCount == 0)
+    }
+
+    @Test("with the iOS opening animation, a pinch spreads the pages only while they show: behind macOS 15's folder panel it only scales the panel")
+    func pinchSpreadsMainPagesOnlyWhenTheyShow() throws {
+        let style: SpringboardStyle = [.iOSOpeningAnimation]
+        let interface = Self.makeInterface(style: style)
+        defer { interface.tearDown() }
+
+        interface.setVisibility(0.5, reducesMotion: false)
+
+        let pageGrid = try #require(interface.mainPages.currentPageGrid)
+        #expect(pageGrid.gridLayer.opacity == 0.25)
+        #expect(Self.blurRadius(of: pageGrid.gridLayer) == 5)
+        #expect(pageGrid.itemLayers.contains { !CATransform3DIsIdentity($0.transform) })
+        #expect(CATransform3DIsIdentity(interface.springboardLayer.transform))
+
+        let folderInterface = Self.makeInterface(style: style, position: Self.restoredFolderPosition(style: style))
+        defer { folderInterface.tearDown() }
+        let folderPanel = try #require(folderInterface.folderPanel)
+        let hiddenPagesTransform = folderInterface.springboardLayer.transform
+
+        folderInterface.setVisibility(0.5, reducesMotion: false)
+
+        #expect(folderInterface.containerLayer.opacity == 0.5)
+        #expect(folderPanel.folderLayer.transform.m11 == SpringboardPinch.gridScale(forVisibility: 0.5))
+        #expect(CATransform3DEqualToTransform(folderInterface.springboardLayer.transform, hiddenPagesTransform))
+        let hiddenPageGrid = try #require(folderInterface.mainPages.currentPageGrid)
+        #expect(hiddenPageGrid.itemLayers.allSatisfy { CATransform3DIsIdentity($0.transform) })
+        #expect(hiddenPageGrid.gridLayer.opacity == 1)
+        #expect(Self.blurRadius(of: hiddenPageGrid.gridLayer) == nil)
+    }
 }

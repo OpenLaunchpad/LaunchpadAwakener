@@ -299,37 +299,55 @@ final class SpringboardInterface {
 
     // MARK: - Showing and hiding
 
-    /// What grows and shrinks as the springboard appears: the open folder if there is one, else the pages.
-    private var scalingLayer: CALayer {
-        folderPanel?.folderLayer ?? springboardLayer
+    /// Whether the main pages show while the springboard does: macOS 15's folder panel fades them out, the
+    /// iOS one leaves them in sight behind it.
+    private var showsMainPages: Bool {
+        folderPanel?.hidesMainPages != true
+    }
+
+    /// Whether the icons of the page in front fly in and out and spread with a pinch: with the iOS opening
+    /// animation, unless an open folder hides them or Reduce Motion is on.
+    private func fliesMainPages(reducesMotion: Bool) -> Bool {
+        style.contains(.iOSOpeningAnimation) && showsMainPages && !reducesMotion
+    }
+
+    /// What grows and shrinks from 1.05 as the springboard appears, each about its own centre: an open
+    /// folder, and the pages as well where they show and the iOS opening animation does not fly them instead.
+    private var scalingLayers: [CALayer] {
+        var layers: [CALayer] = []
+        if let folderPanel {
+            layers.append(folderPanel.folderLayer)
+        }
+        if showsMainPages, !style.contains(.iOSOpeningAnimation) {
+            layers.append(springboardLayer)
+        }
+        return layers
     }
 
     /// Sets how far shown the springboard is, without animation; a pinch drives it frame by frame. The
-    /// whole thing fades with it. In 15's style the pages shrink from 1.05 to their size as well
-    /// (`-[LPSpringboard _animateToVisibility:]`, 15.5 `0x1000B209C`). In the iOS style the visibility is
-    /// the spread instead: the icons of the page in front come in from 0.7 farther out and the page clears
-    /// from a blur of 10 and fades in by its square, as flying out has them, but with no depth (see
-    /// ``SpringboardFlyIn``); an open folder over them still shrinks from 1.05. With Reduce Motion both only
-    /// fade.
+    /// whole thing fades with it. Without the iOS opening animation the pages shrink from 1.05 to their size
+    /// as well, as 15's did (`-[LPSpringboard _animateToVisibility:]`, 15.5 `0x1000B209C`). With it the
+    /// visibility is the spread instead: the icons of the page in front come in from 0.7 farther out and the
+    /// page clears from a blur of 10 and fades in by its square, as flying out has them, but with no depth
+    /// (see ``SpringboardFlyIn``). An open folder still shrinks from 1.05 either way; macOS 15's panel hides
+    /// the pages, which then neither spread nor shrink. With Reduce Motion everything only fades.
     func setVisibility(_ visibility: Double, reducesMotion: Bool = SpringboardPreferences.reducesMotion) {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         containerLayer.opacity = Float(min(max(visibility, 0), 1))
         if !reducesMotion {
             let gridScale = SpringboardPinch.gridScale(forVisibility: visibility)
-            if style != .ios {
-                scalingLayer.transform = CATransform3DMakeScale(gridScale, gridScale, 1)
-            } else {
-                folderPanel?.folderLayer.transform = CATransform3DMakeScale(gridScale, gridScale, 1)
-                if let pageGrid = mainPages.currentPageGrid, let iconAreaLayer = pageGrid.itemLayers.first?.superlayer {
-                    SpringboardFlyIn.setSpread(
-                        CGFloat(visibility),
-                        of: pageGrid.itemLayers,
-                        in: iconAreaLayer,
-                        page: pageGrid.gridLayer,
-                        screenSize: metrics.input.screenSize
-                    )
-                }
+            for scaledLayer in scalingLayers {
+                scaledLayer.transform = CATransform3DMakeScale(gridScale, gridScale, 1)
+            }
+            if fliesMainPages(reducesMotion: reducesMotion), let pageGrid = mainPages.currentPageGrid, let iconAreaLayer = pageGrid.itemLayers.first?.superlayer {
+                SpringboardFlyIn.setSpread(
+                    CGFloat(visibility),
+                    of: pageGrid.itemLayers,
+                    in: iconAreaLayer,
+                    page: pageGrid.gridLayer,
+                    screenSize: metrics.input.screenSize
+                )
             }
         }
         CATransaction.commit()
@@ -337,9 +355,10 @@ final class SpringboardInterface {
 
     /// Plays the entrance from hidden, or from wherever an exit still playing has got to. 15's: fade in
     /// while the pages shrink from 1.05, ease-in (`-[Springboard performEnterAnimation:]`, `0x10002E1C8`).
-    /// The iOS style's fades in the same way, but instead of shrinking the pages flies the icons of the page
-    /// in front in from around the screen (see ``SpringboardFlyIn``); a folder reopened over them still
-    /// shrinks from 1.05 as in 15. With Reduce Motion both only fade.
+    /// The iOS opening animation fades in the same way, but instead of shrinking the pages flies the icons of
+    /// the page in front in from around the screen (see ``SpringboardFlyIn``). A folder reopened over them
+    /// shrinks from 1.05 as in 15 either way; behind macOS 15's panel the pages are hidden, so nothing flies.
+    /// With Reduce Motion everything only fades.
     func animateEntrance(duration: CFTimeInterval, reducesMotion: Bool = SpringboardPreferences.reducesMotion) {
         // Turning an exit round, everything goes back from where it shows now; from hidden, it starts hidden.
         let turnsExitRound = isExiting
@@ -348,10 +367,10 @@ final class SpringboardInterface {
         if !turnsExitRound {
             setVisibility(0, reducesMotion: reducesMotion)
         }
-        let fliesIn = style == .ios && !reducesMotion
+        let fliesIn = fliesMainPages(reducesMotion: reducesMotion)
         // The icons fly in place of the pages shrinking; an open folder over them still shrinks.
-        let scaledLayer: CALayer? = fliesIn && folderPanel == nil ? nil : scalingLayer
-        if fliesIn, scaledLayer == nil {
+        let scaledLayers = scalingLayers
+        if fliesIn, folderPanel == nil {
             CATransaction.begin()
             CATransaction.setDisableActions(true)
             springboardLayer.transform = CATransform3DIdentity
@@ -363,7 +382,9 @@ final class SpringboardInterface {
         CATransaction.setAnimationDuration(duration)
         CATransaction.setAnimationTimingFunction(CAMediaTimingFunction(name: .easeIn))
         containerLayer.opacity = 1
-        scaledLayer?.transform = CATransform3DIdentity
+        for scaledLayer in scaledLayers {
+            scaledLayer.transform = CATransform3DIdentity
+        }
         CATransaction.commit()
         if fliesIn, let pageGrid = mainPages.currentPageGrid, let iconAreaLayer = pageGrid.itemLayers.first?.superlayer {
             SpringboardFlyIn.animate(
@@ -379,11 +400,11 @@ final class SpringboardInterface {
 
     /// Plays the exit, then calls `completion` unless an entrance has turned it round meanwhile. 15's: fade
     /// out while the pages grow to 1.05, ease-out (`-[Springboard performExitAnimation:]`, `0x1000303C4`).
-    /// The iOS style's fades out the same way, but instead of growing the pages flies the icons of the page
-    /// in front out from wherever they are (see ``SpringboardFlyIn``); an open folder over them still grows
-    /// to 1.05. It finishes when the fade ends, as 15's does: the springs still settling by then no longer
-    /// show, and an invisible window over the whole screen would only swallow clicks. With Reduce Motion
-    /// both only fade.
+    /// The iOS opening animation fades out the same way, but instead of growing the pages flies the icons of
+    /// the page in front out from wherever they are (see ``SpringboardFlyIn``). An open folder over them grows
+    /// to 1.05 either way; behind macOS 15's panel the pages are hidden, so nothing flies. It finishes when
+    /// the fade ends, as 15's does: the springs still settling by then no longer show, and an invisible
+    /// window over the whole screen would only swallow clicks. With Reduce Motion everything only fades.
     func animateExit(
         duration: CFTimeInterval,
         reducesMotion: Bool = SpringboardPreferences.reducesMotion,
@@ -396,7 +417,7 @@ final class SpringboardInterface {
             if let self, self.showingGeneration != exitGeneration { return }
             completion()
         }
-        let fliesOut = style == .ios && !reducesMotion
+        let fliesOut = fliesMainPages(reducesMotion: reducesMotion)
         CATransaction.begin()
         CATransaction.setAnimationDuration(duration)
         CATransaction.setAnimationTimingFunction(CAMediaTimingFunction(name: .easeOut))
@@ -409,8 +430,9 @@ final class SpringboardInterface {
         }
         if !reducesMotion {
             // The icons fly out in place of the pages growing; an open folder over them still grows.
-            let scaledLayer: CALayer? = fliesOut ? folderPanel?.folderLayer : scalingLayer
-            scaledLayer?.transform = CATransform3DMakeScale(1.05, 1.05, 1)
+            for scaledLayer in scalingLayers {
+                scaledLayer.transform = CATransform3DMakeScale(1.05, 1.05, 1)
+            }
         }
         containerLayer.opacity = 0
         CATransaction.commit()

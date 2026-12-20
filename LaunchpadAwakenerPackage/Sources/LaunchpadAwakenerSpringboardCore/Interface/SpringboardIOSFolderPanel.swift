@@ -107,6 +107,8 @@ final class SpringboardIOSFolderPanel: SpringboardOpenFolder {
     private var folderIconZoom: SpringboardFolderIconZoom?
     private weak var zoomedFolderItemLayer: SpringboardItemLayer?
     let isNew: Bool
+    /// Open, the panel leaves the main pages in sight behind it, blurred and tinted.
+    var hidesMainPages: Bool { false }
 
     var panelFrame: CGRect {
         folderMetrics.panelFrame
