@@ -31,6 +31,9 @@ package protocol SpringboardHost: AnyObject, Sendable {
     var dockDisplayIdentifier: CGDirectDisplayID? { get }
     /// The room the Dock takes at the edge of the display, and the camera housing at the top of it.
     func dockGeometry(onDisplay displayIdentifier: CGDirectDisplayID) -> SpringboardDockGeometry
+    /// Whether the springboard leaves the Dock its room at the edge of the display, as macOS 15 did because
+    /// the Dock showed above it there. False where the springboard's window covers the Dock.
+    var reservesDockRoom: Bool { get }
     /// The style application icons are drawn in; nil draws the default style.
     var iconStyle: SpringboardIconStyle? { get }
     /// Deletes applications; nil keeps close boxes out of jiggle mode.
@@ -169,7 +172,9 @@ package protocol SpringboardWindow: AnyObject {
 /// Where the Dock sits and how much room 15's layout leaves it.
 package struct SpringboardDockGeometry: Sendable, Equatable {
     package var orientation: DockOrientation
-    /// The room left for the Dock, in points: 79 at the default size.
+    /// The room 15's layout leaves the Dock, worked out from the Dock's tiles, in points: 79 at the default
+    /// size. The Dock's own, as the host reports it; whether the springboard leaves it that room is the host's
+    /// ``SpringboardHost/reservesDockRoom``.
     package var thickness: CGFloat
     /// The camera housing's height on the display; zero without one.
     package var notchHeight: CGFloat
@@ -182,6 +187,13 @@ package struct SpringboardDockGeometry: Sendable, Equatable {
 
     /// A Dock at the bottom at its default size, on a display without a camera housing.
     package static let standard = SpringboardDockGeometry(orientation: .bottom, thickness: SpringboardMetrics.defaultDockThickness, notchHeight: 0)
+
+    /// The room left when the springboard leaves the Dock none: nothing at the bottom edge, the camera
+    /// housing as it is. Bottom rather than the Dock's own edge, because a side Dock only shrinks the zoom
+    /// factor for narrowing the grid, and a Dock that takes no room narrows nothing.
+    package var withoutRoom: SpringboardDockGeometry {
+        SpringboardDockGeometry(orientation: .bottom, thickness: 0, notchHeight: notchHeight)
+    }
 }
 
 /// Where macOS 15 wanted the Dock while the springboard showed.
@@ -498,6 +510,13 @@ final class DetachedSpringboardHost: SpringboardHost {
 
     func dockGeometry(onDisplay displayIdentifier: CGDirectDisplayID) -> SpringboardDockGeometry {
         .standard
+    }
+
+    /// Whether the springboard leaves the Dock its room; true, keeping 15's grid, unless a test sets it.
+    var testReservesDockRoom = true
+
+    var reservesDockRoom: Bool {
+        testReservesDockRoom
     }
 
     var iconStyle: SpringboardIconStyle? {

@@ -17,9 +17,12 @@ package enum DockOrientation: String, Sendable, Equatable {
 package struct SpringboardMetrics: Sendable, Equatable {
     package struct Input: Sendable, Equatable {
         package var screenSize: CGSize
+        /// The edge the room for the Dock is left at: the Dock's own where the springboard leaves it room,
+        /// the bottom where it leaves none (``SpringboardDockGeometry/withoutRoom``).
         package var dockOrientation: DockOrientation
-        /// The room left for the Dock, as macOS 15 worked it out from the Dock's tiles; see
-        /// ``SpringboardMetrics/dockThickness(desiredTileSize:tileSize:)``.
+        /// The room left for the Dock: as macOS 15 worked it out from the Dock's tiles (see
+        /// ``SpringboardMetrics/dockThickness(desiredTileSize:tileSize:)``) where the springboard leaves the
+        /// Dock room, and zero where its window covers the Dock.
         package var dockThickness: CGFloat
         /// Height of the camera housing at the top of the screen; zero without one.
         package var notchHeight: CGFloat
@@ -48,6 +51,30 @@ package struct SpringboardMetrics: Sendable, Equatable {
             self.columnCount = columnCount
             self.zoomStyle = zoomStyle
             self.labelLineHeight = labelLineHeight
+        }
+
+        /// The input for a display whose Dock the host reports as `dockGeometry`: the Dock's own room where the
+        /// springboard leaves it one, ``SpringboardDockGeometry/withoutRoom`` where it does not.
+        package init(
+            screenSize: CGSize,
+            dockGeometry: SpringboardDockGeometry,
+            reservesDockRoom: Bool,
+            rowCount: Int,
+            columnCount: Int,
+            zoomStyle: Int,
+            labelLineHeight: CGFloat
+        ) {
+            let reservedGeometry = reservesDockRoom ? dockGeometry : dockGeometry.withoutRoom
+            self.init(
+                screenSize: screenSize,
+                dockOrientation: reservedGeometry.orientation,
+                dockThickness: reservedGeometry.thickness,
+                notchHeight: reservedGeometry.notchHeight,
+                rowCount: rowCount,
+                columnCount: columnCount,
+                zoomStyle: zoomStyle,
+                labelLineHeight: labelLineHeight
+            )
         }
     }
 

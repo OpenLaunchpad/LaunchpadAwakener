@@ -1897,9 +1897,10 @@ final class SpringboardInterface {
         }
     }
 
-    /// The geometry, for the log.
+    /// The geometry, for the log: where the grid starts, and the room it leaves the Dock — not the Dock's own
+    /// geometry, which the standalone app's self-check logs on its own.
     var geometryDescription: String {
-        "page \(Int(metrics.pageSize.width))×\(Int(metrics.pageSize.height)), cell \(Int(metrics.cellSize.width))×\(Int(metrics.cellSize.height)), icon \(Int(metrics.iconSide)), \(pageCount) page(s), Dock \(metrics.input.dockOrientation.rawValue) \(Int(metrics.input.dockThickness)), notch \(Int(metrics.input.notchHeight))"
+        "springboard \(NSStringFromRect(metrics.springboardFrame)), page \(Int(metrics.pageSize.width))×\(Int(metrics.pageSize.height)), cell \(Int(metrics.cellSize.width))×\(Int(metrics.cellSize.height)), icon \(Int(metrics.iconSide)), \(pageCount) page(s), Dock room \(metrics.input.dockOrientation.rawValue) \(Int(metrics.input.dockThickness)), notch \(Int(metrics.input.notchHeight))"
     }
 }
 

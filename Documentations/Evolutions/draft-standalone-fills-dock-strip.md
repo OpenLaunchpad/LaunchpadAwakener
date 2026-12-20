@@ -1,6 +1,6 @@
 # Draft - 独立版不再给 Dock 留位置，网格铺到屏幕底边
 
-- **状态**: Accepted
+- **状态**: In Progress
 - **作者**: JH
 - **创建日期**: 2026-12-20
 - **最后更新**: 2026-12-20
@@ -52,7 +52,7 @@
 | 文件 / 类型 | 动作 | 改什么 | 为什么 | 步骤 |
 |---|---|---|---|---|
 | `Sources/LaunchpadAwakenerSpringboardCore/Hosting/SpringboardHost.swift` · `SpringboardHost` | 修改 | 加 `var reservesDockRoom: Bool { get }` | 宿主说清界面要不要给 Dock 留位置 | 1 |
-| 同上 · `DetachedSpringboardHost` | 修改 | 实现为 `true` | 单元测试照旧得到 15 的网格 | 1 |
+| 同上 · `DetachedSpringboardHost` | 修改 | 实现为测试可改的 `testReservesDockRoom`，默认 `true` | 单元测试照旧得到 15 的网格；控制器的接线要有测试能把它设成 `false` | 1 |
 | 同上 · `SpringboardDockGeometry` | 修改 | 加 `withoutRoom`（在下方、厚度 0、刘海照旧）；`thickness` 的注释改为「宿主交出的真实厚度」 | 给不留位置的情况一个有名字的值 | 1 |
 | `Sources/LaunchpadAwakenerSpringboardCore/Interface/SpringboardMetrics.swift` · `SpringboardMetrics.Input` | 修改 | 加便利构造 `init(screenSize:dockGeometry:reservesDockRoom:rowCount:columnCount:zoomStyle:labelLineHeight:)`；`dockOrientation`、`dockThickness` 的注释改为「给 Dock 留的位置」 | 选几何的规则放在可单测的地方 | 1 |
 | `Sources/LaunchpadAwakenerSpringboardCore/Interface/SpringboardController.swift` · `metrics(onDisplay:)` | 修改 | 改用上面的便利构造，传 `host.reservesDockRoom` | 打开、自检、预取三处同时生效 | 1 |
@@ -62,6 +62,7 @@
 | `Sources/LaunchpadAwakenerStandaloneCore/StandaloneEnvironment.swift` · `dockGeometry(onDisplay:)` | 修改 | 只改注释：这是 Dock 的真实几何，界面不再按它留位置 | 注释现在说「网格与 15 一致」，不再成立 | 1 |
 | `Tests/LaunchpadAwakenerSpringboardCoreTests/SpringboardMetricsTests.swift` | 修改 | 加下文步骤 1 的几何用例 | 行为清单 | 1 |
 | `Tests/LaunchpadAwakenerStandaloneCoreTests/StandaloneHostTests.swift` | 修改 | 加「独立版的宿主不给 Dock 留位置」；`defaultDockRoom` 原样保留（真实厚度仍是 79） | 行为清单 | 1 |
+| `Tests/LaunchpadAwakenerSpringboardCoreTests/SpringboardDockRoomTests.swift` | 新增 | 一条用例：经分离宿主驱动控制器各显示一次，宿主说留与不留时网格分别从 109 与 30 点处开始 | 打开、自检、预取都经 `metrics(onDisplay:)`，接线要有测试守着 | 1 |
 | `Tests/LaunchpadAwakenerPayloadCoreTests/DockSpringboardHostTests.swift` | 新增 | 一条用例：「Dock 的宿主给 Dock 留位置」（这个测试目标里还没有宿主的测试文件） | 注入版不变要有测试守着 | 1 |
 | `Documentations/Internal/StandaloneLaunchpad.md` | 修改 | 「窗口盖住一切」补一句网格不给 Dock 留位置及理由；「验证」里「默认 Dock 留 79 点」改成真实厚度 79、网格不留，补本次自检与截图 | 文档与代码同批 | 1、C1 |
 
@@ -199,7 +200,7 @@ springboard {{0, 30}, {1920, 1050}}, page 1510×933, cell 215×186, icon 136, 4 
 
 ## 落地步骤
 
-1. **宿主说明要不要给 Dock 留位置，独立版不留** —— 改动地图里步骤 1 的各行
+1. **宿主说明要不要给 Dock 留位置，独立版不留**（已完成） —— 改动地图里步骤 1 的各行
    - 依赖：无
    - 行为：
      - `standaloneGridReachesTheBottomEdgeGapWithABottomDock`：1920×1080、Dock 在下方 79 点、不留位置时，`springboardFrame.minY == 30`，高 1050
@@ -208,8 +209,10 @@ springboard {{0, 30}, {1920, 1050}}, page 1510×933, cell 215×186, icon 136, 4 
      - `withoutRoomKeepsTheNotch`：`withoutRoom` 保留刘海高度
      - `standaloneHostLeavesTheDockNoRoom`：`StandaloneSpringboardHost.shared.reservesDockRoom == false`，`dockGeometry` 仍报真实厚度（默认 79）
      - `dockHostLeavesTheDockItsRoom`：`DockSpringboardHost` 的 `reservesDockRoom == true`
-   - 验收：`queued-build swift test --scratch-path /Volumes/DerivedData/Agents.noindex/<agent>/SwiftPM/LaunchpadAwakener`（只有单元测试）→ 退出码 0，上面六条通过，`SpringboardReplicaLayerTests` 与 `defaultDockRoom` 照旧通过
-   - 证据：
+     - `controllerLeavesTheDockTheRoomTheHostAsksFor`：分离宿主说留时，控制器显示的界面里 `springboardFrame.minY == 79 + 30`；说不留时为 30、厚度 0、方向在下方
+   - 验收：`queued-build swift test --scratch-path /Volumes/DerivedData/Agents.noindex/<agent>/SwiftPM/LaunchpadAwakener`（只有单元测试）→ 退出码 0，上面七条通过，`SpringboardReplicaLayerTests` 与 `defaultDockRoom` 照旧通过
+   - 证据：七条 `swift test --filter` → 退出码 0；接口先保留旧行为时其中五条失败，守注入版不变的两条在临时改坏实现（Dock 宿主答不留、便利构造一律不留）后失败
+     全量 `swift test` 唯一失败的是角标提案后续项里登记过、会偶发超时的 `sixteen discoveries at once all finish`（与两个构建并发时），单跑三次都过；两个 scheme 的 `RunScript.sh` 退出码 0，切片 `x86_64 arm64 arm64e`
 
 C1. **检查点：测试 MacBook 上独立版的网格铺到底边** —— 依赖：步骤 1
    - 验收：照 CLAUDE.md 部署独立版，`open -n /Applications/Launchpad.app --args --self-check`，再用 `/usr/bin/log show --info --last 2m --predicate 'subsystem == "com.MxIris.LaunchpadAwakener"'` 读日志 → 自检一行写着 `Dock bottom 79`（真实几何），共用自检一行写着 `springboard {{0, 30}, …}` 与 `Dock room bottom 0`。另经用户同意打开一次独立版界面、`screencapture -x` 截一张图 → 网格底下只剩页点与 30 点间隙，不再有一条空着的壁纸带；截图后 `pkill -x Launchpad` 收起。打开界面属于交互操作，用户没同意就只做自检那一半并写明。
@@ -229,3 +232,5 @@ C1. **检查点：测试 MacBook 上独立版的网格铺到底边** —— 依�
 | 2026-12-20 | 不留位置时按「Dock 在下方、厚度 0」排 | 侧边 Dock 减放大系数的理由是网格变窄，Dock 不占地方时不成立；这样 Dock 在哪一边，网格都一样。 |
 | 2026-12-20 | 不加开关 | 独立版里那一条没有用处，没有换回去的需要。 |
 | 2026-12-20 | 用户批准，开始实现；交给同仓库另一个会话实现，与拆开关并行，用测试 MacBook 前互相知会 | 简报看过后批准 |
+| 2026-12-20 | 实现方式：在当前会话里做，带验收；功能分支从本地 `main` 切出 | 交给本会话时就定了；本地 `main` 领先远端的提交都等正式收尾，不推送 |
+| 2026-12-20 | 分离宿主的 `reservesDockRoom` 做成测试可改、默认 `true`，另加一条经控制器的测试 | 打开、自检、预取都经 `metrics(onDisplay:)`，只测便利构造守不住这处接线 |
