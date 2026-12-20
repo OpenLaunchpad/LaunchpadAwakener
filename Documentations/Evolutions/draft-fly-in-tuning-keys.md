@@ -1,6 +1,6 @@
 # Draft - 飞入动画的参数可在运行时调
 
-- **状态**: Accepted
+- **状态**: In Progress
 - **作者**: JH
 - **创建日期**: 2026-12-20
 - **最后更新**: 2026-12-20
@@ -124,7 +124,7 @@ extension SpringboardFlyIn {
 
 ## 落地步骤
 
-1. **配置值，行为不变**：新增 `Configuration` 与 `standard`，`SpringboardFlyIn` 与 `SpringboardInterface` 改为带配置，删掉被取代的常量。
+1. **配置值，行为不变**（已完成）：新增 `Configuration` 与 `standard`，`SpringboardFlyIn` 与 `SpringboardInterface` 改为带配置，删掉被取代的常量。
    - 行为：`standard` 的每个字段等于 1.3.2 的值；用 `standard` 飞入、飞出、捏合时挂的动画与改动前逐项相同（现有测试改用 `standard` 后全过）。
    - 行为：换一份配置（如起始 2 倍、散开 0.5、深度响应 0.6），飞入挂的纵深起点、平移起点、弹簧参数都跟着变。
 2. **偏好覆盖与日志**：`SpringboardPreferences.flyInConfiguration`、`SpringboardController.show` 读取与传递、日志。
@@ -146,3 +146,6 @@ extension SpringboardFlyIn {
 | 2026-12-20 | 每次打开读一次，不做显示期间实时生效 | 与样式开关一致，改值后开一下就能看到，实现简单 |
 | 2026-12-20 | 可选工序：不带验收，没做独立方案对比与小实验 | 前两步是纯代码与单元测试，第三步在测试 MacBook 上设一个键、看日志与录屏确认一次即可；读偏好、传配置的路径与样式开关相同，没有要先摸清的技术未知 |
 | 2026-12-20 | 用户批准，开始实现 | |
+| 2026-12-20 | 第 1 步：`SpringboardFlyIn` 的 `init`、`animate`、`setSpread` 都必须显式传配置，只有 `SpringboardInterface` 的构造参数默认 `.standard` | 调用方不会漏传；界面在第 2 步改由控制器传入读到的配置 |
+| 2026-12-20 | 第 1 步：散开曲线 `spread(atTime:…)` 改为按传入的响应与阻尼比算，阻尼比小于 1 时用欠阻尼的解析解，淡出关键帧在平方前把散开值限制在 0 到 1 | 散开弹簧的阻尼比可调到 1 以下后，原来只对临界阻尼成立的公式会与弹簧对不上，冲过头时页面还会再显出来 |
+| 2026-12-20 | 第 1 步：被配置取代的 `static let`（`startZPosition`、`exitZPosition`、`eyeDistance`、`perspective` 等）全部删掉，只留 `referenceScreenLongerSide`；配置另有 `perspective` 与 `depth(forScale:)` 两个计算值 | 一个数只在一处；1376 是 iPad 13 寸的长边，不随手感调 |

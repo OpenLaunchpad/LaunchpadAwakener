@@ -35,6 +35,8 @@ final class SpringboardInterface {
     /// The style this showing was opened with: read once per showing, so switching it while the
     /// springboard shows changes only the next one.
     let style: SpringboardStyle
+    /// The iOS opening animation's numbers for this showing, read once like ``style``.
+    let flyInConfiguration: SpringboardFlyIn.Configuration
     let scale: CGFloat
     /// Stores an edit; the new layout comes back through ``replaceLayout(_:)``.
     let applyEdit: (LaunchpadEdit) -> Void
@@ -192,6 +194,7 @@ final class SpringboardInterface {
     /// - Parameters:
     ///   - style: Which of the four iOS options are on, as read when the showing opened; none is macOS 15's
     ///     Launchpad.
+    ///   - flyInConfiguration: The iOS opening animation's numbers, as read when the showing opened.
     ///   - backgroundStyle: What goes behind the pages; nil for nothing. The Dock's glass may only be asked
     ///     for once the Dock is up, so the off-screen self-check goes without.
     ///   - wallpaperImage: The wallpaper as captured on opening, for the wallpaper style; nil falls back to
@@ -204,6 +207,7 @@ final class SpringboardInterface {
         scale: CGFloat,
         rootLayer: CALayer,
         style: SpringboardStyle = .launchpad15,
+        flyInConfiguration: SpringboardFlyIn.Configuration = .standard,
         backgroundStyle: SpringboardBackground.Style? = .wallpaper,
         wallpaperImage: CGImage? = nil,
         position: SpringboardPosition = .firstPage,
@@ -214,6 +218,7 @@ final class SpringboardInterface {
         self.iconProvider = iconProvider
         self.metrics = metrics
         self.style = style
+        self.flyInConfiguration = flyInConfiguration
         self.scale = scale
         searchFieldLayer = style.contains(.glass) ? SpringboardSearchCapsuleLayer(glassAppearance: .system) : SpringboardSearchFieldLayer()
         self.applyEdit = applyEdit
@@ -328,9 +333,9 @@ final class SpringboardInterface {
     /// Sets how far shown the springboard is, without animation; a pinch drives it frame by frame. The
     /// whole thing fades with it. Without the iOS opening animation the pages shrink from 1.05 to their size
     /// as well, as 15's did (`-[LPSpringboard _animateToVisibility:]`, 15.5 `0x1000B209C`). With it the
-    /// visibility is the spread instead: the icons of the page in front come in from 0.7 farther out and the
-    /// page clears from a blur of 10 and fades in by its square, as flying out has them, but with no depth
-    /// (see ``SpringboardFlyIn``). An open folder still shrinks from 1.05 either way; macOS 15's panel hides
+    /// visibility is the spread instead: the icons of the page in front come in from farther out — 0.7 of
+    /// their distance as standard — and the page clears from a blur of 10 and fades in by its square, as
+    /// flying out has them under ``flyInConfiguration``, but with no depth (see ``SpringboardFlyIn``). An open folder still shrinks from 1.05 either way; macOS 15's panel hides
     /// the pages, which then neither spread nor shrink. With Reduce Motion everything only fades.
     func setVisibility(_ visibility: Double, reducesMotion: Bool = SpringboardPreferences.reducesMotion) {
         CATransaction.begin()
@@ -347,7 +352,8 @@ final class SpringboardInterface {
                     of: pageGrid.itemLayers,
                     in: iconAreaLayer,
                     page: pageGrid.gridLayer,
-                    screenSize: metrics.input.screenSize
+                    screenSize: metrics.input.screenSize,
+                    configuration: flyInConfiguration
                 )
             }
         }
@@ -394,7 +400,8 @@ final class SpringboardInterface {
                 in: iconAreaLayer,
                 page: pageGrid.gridLayer,
                 screenSize: metrics.input.screenSize,
-                fromCurrentState: turnsExitRound
+                fromCurrentState: turnsExitRound,
+                configuration: flyInConfiguration
             )
         }
     }
@@ -446,7 +453,8 @@ final class SpringboardInterface {
                 in: iconAreaLayer,
                 page: pageGrid.gridLayer,
                 screenSize: metrics.input.screenSize,
-                fromCurrentState: true
+                fromCurrentState: true,
+                configuration: flyInConfiguration
             )
         }
         scheduleExitFinish(duration, finish)

@@ -52,9 +52,20 @@ struct SpringboardFlyInTests {
     private static func makeInterface(
         style: SpringboardStyle = .ios,
         position: SpringboardPosition = .firstPage,
-        rootLayer: CALayer = CALayer()
+        rootLayer: CALayer = CALayer(),
+        flyInConfiguration: SpringboardFlyIn.Configuration = .standard
     ) -> SpringboardInterface {
-        SpringboardInterface(layout: layout, metrics: metrics, scale: 2, rootLayer: rootLayer, style: style, backgroundStyle: nil, position: position, applyEdit: { _ in })
+        SpringboardInterface(
+            layout: layout,
+            metrics: metrics,
+            scale: 2,
+            rootLayer: rootLayer,
+            style: style,
+            flyInConfiguration: flyInConfiguration,
+            backgroundStyle: nil,
+            position: position,
+            applyEdit: { _ in }
+        )
     }
 
     /// A root layer the size of the screen, drawn by an off-screen renderer. Once committed to it, its layers
@@ -106,7 +117,7 @@ struct SpringboardFlyInTests {
 
     @Test("each icon starts 0.7 of its distance farther out from the icon area's centre raised by 16 points, and springs in with damping 1 in 0.36 s")
     func spreadsItemsAboutCenterRaisedBy16Points() throws {
-        let flyIn = SpringboardFlyIn(iconAreaBounds: CGRect(x: 0, y: 0, width: 1000, height: 600), screenSize: Self.screenSize)
+        let flyIn = SpringboardFlyIn(iconAreaBounds: CGRect(x: 0, y: 0, width: 1000, height: 600), screenSize: Self.screenSize, configuration: .standard)
         #expect(flyIn.center == CGPoint(x: 500, y: 316))
         let motion = flyIn.motion(forItemAt: CGPoint(x: 100, y: 100), isEntering: true)
         #expect(abs(motion.startTranslation.dx - (100 - 500) * 0.7) < 1e-9)
@@ -124,7 +135,7 @@ struct SpringboardFlyInTests {
         #expect(pageGrid.itemLayers.count == 35)
         for itemLayer in pageGrid.itemLayers {
             let iconAreaLayer = try #require(itemLayer.superlayer)
-            let expectedMotion = SpringboardFlyIn(iconAreaBounds: iconAreaLayer.bounds, screenSize: Self.screenSize)
+            let expectedMotion = SpringboardFlyIn(iconAreaBounds: iconAreaLayer.bounds, screenSize: Self.screenSize, configuration: .standard)
                 .motion(forItemAt: CGPoint(x: itemLayer.frame.midX, y: itemLayer.frame.midY), isEntering: true)
             let translation = try #require(Self.translationAnimation(of: itemLayer))
             #expect(translation.keyPath == "transform.translation")
@@ -141,8 +152,8 @@ struct SpringboardFlyInTests {
         // The page's icons share one superlayer, which has the perspective with its vanishing point at the
         // icon area's centre.
         let iconAreaLayer = try #require(pageGrid.itemLayers.first?.superlayer)
-        #expect(iconAreaLayer.sublayerTransform.m34 == SpringboardFlyIn.perspective)
-        #expect(abs(SpringboardFlyIn.perspective - -1 / 5082.2) < 1e-12)
+        #expect(iconAreaLayer.sublayerTransform.m34 == SpringboardFlyIn.Configuration.standard.perspective)
+        #expect(abs(SpringboardFlyIn.Configuration.standard.perspective - -1 / 5082.2) < 1e-12)
         // The icon area clears from a blur of 6 with the spread.
         let blur = try #require(pageGrid.gridLayer.animation(forKey: SpringboardFlyIn.blurAnimationKey) as? CASpringAnimation)
         #expect(blur.keyPath == "filters.\(SpringboardFlyIn.blurFilterName).inputRadius")
@@ -156,7 +167,7 @@ struct SpringboardFlyInTests {
 
     @Test("each icon springs from three times its size to 0 with damping 0.82, the farther from the centre the slower, up to R = 666 scaled to the screen")
     func delaysOuterItemsByDistance() throws {
-        let flyIn = SpringboardFlyIn(iconAreaBounds: CGRect(x: 0, y: 0, width: 1000, height: 600), screenSize: Self.screenSize)
+        let flyIn = SpringboardFlyIn(iconAreaBounds: CGRect(x: 0, y: 0, width: 1000, height: 600), screenSize: Self.screenSize, configuration: .standard)
         let radius = 666 * 1470 / 1376 as CGFloat
         #expect(abs(flyIn.radius - radius) < 1e-9)
 
@@ -181,14 +192,14 @@ struct SpringboardFlyInTests {
         var responsesByDistance: [(distance: CGFloat, settlingDuration: CFTimeInterval)] = []
         for itemLayer in pageGrid.itemLayers {
             let iconAreaLayer = try #require(itemLayer.superlayer)
-            let pageFlyIn = SpringboardFlyIn(iconAreaBounds: iconAreaLayer.bounds, screenSize: Self.screenSize)
+            let pageFlyIn = SpringboardFlyIn(iconAreaBounds: iconAreaLayer.bounds, screenSize: Self.screenSize, configuration: .standard)
             let itemCenter = CGPoint(x: itemLayer.frame.midX, y: itemLayer.frame.midY)
             let expectedMotion = pageFlyIn.motion(forItemAt: itemCenter, isEntering: true)
             let depth = try #require(Self.depthAnimation(of: itemLayer))
             #expect(depth.keyPath == "zPosition")
             #expect(depth.isAdditive)
-            #expect(depth.fromValue as? CGFloat == SpringboardFlyIn.startZPosition)
-            #expect(abs(SpringboardFlyIn.startZPosition - 5082.2 * 2 / 3) < 1e-6)
+            #expect(depth.fromValue as? CGFloat == SpringboardFlyIn.Configuration.standard.depth(forScale: 3))
+            #expect(abs(SpringboardFlyIn.Configuration.standard.depth(forScale: 3) - 5082.2 * 2 / 3) < 1e-6)
             #expect(depth.toValue as? CGFloat == 0)
             Self.expectSpring(depth, response: expectedMotion.zResponse, dampingRatio: 0.82)
             responsesByDistance.append((hypot(itemCenter.x - pageFlyIn.center.x, itemCenter.y - pageFlyIn.center.y), depth.settlingDuration))
@@ -379,7 +390,7 @@ struct SpringboardFlyInTests {
 
     private static func exitMotion(of itemLayer: CALayer) throws -> SpringboardFlyIn.ItemMotion {
         let iconAreaLayer = try #require(itemLayer.superlayer)
-        return SpringboardFlyIn(iconAreaBounds: iconAreaLayer.bounds, screenSize: screenSize)
+        return SpringboardFlyIn(iconAreaBounds: iconAreaLayer.bounds, screenSize: screenSize, configuration: .standard)
             .motion(forItemAt: cellCenter(of: itemLayer), isEntering: false)
     }
 
@@ -427,7 +438,7 @@ struct SpringboardFlyInTests {
         #expect(try #require(depthDurations.first).settlingDuration > (try #require(depthDurations.last)).settlingDuration)
 
         let iconAreaLayer = try #require(pageGrid.itemLayers.first?.superlayer)
-        #expect(iconAreaLayer.sublayerTransform.m34 == SpringboardFlyIn.perspective)
+        #expect(iconAreaLayer.sublayerTransform.m34 == SpringboardFlyIn.Configuration.standard.perspective)
 
         let blur = try #require(Self.blurAnimation(of: pageGrid.gridLayer))
         #expect(blur.keyPath == "filters.\(SpringboardFlyIn.blurFilterName).inputRadius")
@@ -466,7 +477,7 @@ struct SpringboardFlyInTests {
 
     @Test("flying out, the depth's response shrinks with the distance, to no less than 0.12 s")
     func clampsExitResponseAtMinimum() {
-        let flyIn = SpringboardFlyIn(iconAreaBounds: CGRect(x: 0, y: 0, width: 1000, height: 600), screenSize: Self.screenSize)
+        let flyIn = SpringboardFlyIn(iconAreaBounds: CGRect(x: 0, y: 0, width: 1000, height: 600), screenSize: Self.screenSize, configuration: .standard)
         let radius = flyIn.radius
         #expect(flyIn.motion(forItemAt: flyIn.center, isEntering: false).zResponse == 0.42)
         let halfway = flyIn.motion(forItemAt: CGPoint(x: flyIn.center.x + radius / 2, y: flyIn.center.y), isEntering: false)
@@ -763,7 +774,7 @@ struct SpringboardFlyInTests {
 
     /// Whether the page's icons are under the fly-in's perspective.
     private static func hasPerspective(_ iconAreaLayer: CALayer) -> Bool {
-        iconAreaLayer.sublayerTransform.m34 == SpringboardFlyIn.perspective
+        iconAreaLayer.sublayerTransform.m34 == SpringboardFlyIn.Configuration.standard.perspective
     }
 
     @Test("once every entrance spring has settled, the page in front loses its perspective and its blur")
@@ -1155,5 +1166,231 @@ struct SpringboardFlyInTests {
         #expect(hiddenPageGrid.itemLayers.allSatisfy { CATransform3DIsIdentity($0.transform) })
         #expect(hiddenPageGrid.gridLayer.opacity == 1)
         #expect(Self.blurRadius(of: hiddenPageGrid.gridLayer) == nil)
+    }
+
+    // MARK: - The configuration
+
+    @Test("the standard configuration is 1.3.2's fly-in: from three times the size, 0.7 farther out, the eye 5082.2 away")
+    func standardConfigurationKeepsTheShippedNumbers() {
+        let standard = SpringboardFlyIn.Configuration.standard
+        let expectedEyeDistance: CGFloat = 5082.2
+        let expectedPerspective: CGFloat = -1 / 5082.2
+        let expectedStartDepth: CGFloat = 5082.2 * 2 / 3
+        let expectedExitDepth: CGFloat = 5082.2 / 2
+        #expect(standard.startScale == 3)
+        #expect(standard.spreadFactor == 0.7)
+        #expect(standard.centerRaise == 16)
+        #expect(standard.eyeDistance == expectedEyeDistance)
+        #expect(standard.spreadResponse == 0.36)
+        #expect(standard.spreadDampingRatio == 1)
+        #expect(standard.depthResponse == 0.42)
+        #expect(standard.depthResponseGrowth == 1 / 1.4)
+        #expect(standard.depthDampingRatio == 0.82)
+        #expect(standard.minimumExitDepthResponse == 0.12)
+        #expect(standard.referenceRadius == 666)
+        #expect(standard.exitScale == 2)
+        #expect(standard.entranceBlurRadius == 6)
+        #expect(standard.exitBlurRadius == 10)
+        #expect(SpringboardFlyIn.referenceScreenLongerSide == 1376)
+        // The perspective, and the depths at which it draws an icon at its size, three times and twice it.
+        #expect(standard.perspective == expectedPerspective)
+        #expect(standard.depth(forScale: 1) == 0)
+        #expect(abs(standard.depth(forScale: standard.startScale) - expectedStartDepth) < 1e-9)
+        #expect(abs(standard.depth(forScale: standard.exitScale) - expectedExitDepth) < 1e-9)
+    }
+
+    /// A configuration with every number changed from the standard one.
+    private static let tunedConfiguration: SpringboardFlyIn.Configuration = {
+        var configuration = SpringboardFlyIn.Configuration.standard
+        configuration.startScale = 2
+        configuration.spreadFactor = 0.5
+        configuration.centerRaise = 40
+        configuration.eyeDistance = 3000
+        configuration.spreadResponse = 0.5
+        configuration.spreadDampingRatio = 0.8
+        configuration.depthResponse = 0.6
+        configuration.depthResponseGrowth = 0.3
+        configuration.depthDampingRatio = 0.7
+        configuration.minimumExitDepthResponse = 0.45
+        configuration.referenceRadius = 400
+        configuration.exitScale = 4
+        configuration.entranceBlurRadius = 3
+        configuration.exitBlurRadius = 20
+        return configuration
+    }()
+
+    /// Where an icon's spread starts and how fast its depth springs under `configuration`, worked out from
+    /// the formulas rather than by ``SpringboardFlyIn``.
+    private static func expectedFlight(
+        of itemLayer: CALayer,
+        configuration: SpringboardFlyIn.Configuration,
+        isEntering: Bool
+    ) throws -> (startTranslation: CGVector, depthResponse: CFTimeInterval) {
+        let iconAreaBounds = try #require(itemLayer.superlayer).bounds
+        let center = CGPoint(x: iconAreaBounds.midX, y: iconAreaBounds.midY + configuration.centerRaise)
+        let radius = configuration.referenceRadius * max(screenSize.width, screenSize.height) / 1376
+        let itemCenter = cellCenter(of: itemLayer)
+        let offset = CGVector(dx: itemCenter.x - center.x, dy: itemCenter.y - center.y)
+        let reach = min(hypot(offset.dx, offset.dy) / radius, 1)
+        let responseChange = configuration.depthResponseGrowth * CFTimeInterval(reach * reach * reach)
+        let depthResponse = isEntering
+            ? configuration.depthResponse + responseChange
+            : max(configuration.depthResponse - responseChange, configuration.minimumExitDepthResponse)
+        return (CGVector(dx: offset.dx * configuration.spreadFactor, dy: offset.dy * configuration.spreadFactor), depthResponse)
+    }
+
+    /// A spring of `response` and `dampingRatio` let go at rest at `start` for `end`, integrated step by step:
+    /// x″ = −ω²(x − end) − 2ζωx′ with ω = 2π / response, as Core Animation's mass 1, stiffness ω² and damping
+    /// 2ζω have it.
+    private static func integratedSpring(
+        atTime time: CFTimeInterval,
+        from start: Double,
+        to end: Double,
+        response: CFTimeInterval,
+        dampingRatio: Double
+    ) -> Double {
+        let angularFrequency = 2 * Double.pi / response
+        func acceleration(_ position: Double, _ velocity: Double) -> Double {
+            -angularFrequency * angularFrequency * (position - end) - 2 * dampingRatio * angularFrequency * velocity
+        }
+        let stepCount = max(Int((time / 1e-4).rounded(.up)), 1)
+        let step = time / Double(stepCount)
+        var position = start
+        var velocity = 0.0
+        for _ in 0 ..< stepCount {
+            let positionSlope1 = velocity
+            let velocitySlope1 = acceleration(position, velocity)
+            let positionSlope2 = velocity + velocitySlope1 * step / 2
+            let velocitySlope2 = acceleration(position + positionSlope1 * step / 2, velocity + velocitySlope1 * step / 2)
+            let positionSlope3 = velocity + velocitySlope2 * step / 2
+            let velocitySlope3 = acceleration(position + positionSlope2 * step / 2, velocity + velocitySlope2 * step / 2)
+            let positionSlope4 = velocity + velocitySlope3 * step
+            let velocitySlope4 = acceleration(position + positionSlope3 * step, velocity + velocitySlope3 * step)
+            position += step / 6 * (positionSlope1 + 2 * positionSlope2 + 2 * positionSlope3 + positionSlope4)
+            velocity += step / 6 * (velocitySlope1 + 2 * velocitySlope2 + 2 * velocitySlope3 + velocitySlope4)
+        }
+        return position
+    }
+
+    @Test("the spread's curve is its spring's, critically damped or not", arguments: [1, 0.8, 0.3] as [CGFloat])
+    func spreadCurveFollowsItsSpring(dampingRatio: CGFloat) {
+        for time in stride(from: 0.0, through: 1.2, by: 0.05) {
+            let drawn = SpringboardFlyIn.spread(atTime: time, from: 1, to: 0.2, response: 0.4, dampingRatio: dampingRatio)
+            let integrated = Self.integratedSpring(atTime: time, from: 1, to: 0.2, response: 0.4, dampingRatio: Double(dampingRatio))
+            #expect(abs(Double(drawn) - integrated) < 1e-6, "at \(time) s")
+        }
+    }
+
+    @Test("a configuration of its own sets where the icons start, how deep, and every spring they fly in on")
+    func entranceFollowsItsConfiguration() throws {
+        let configuration = Self.tunedConfiguration
+        let (rootLayer, renderer) = try Self.makeCommittedRootLayer()
+        let interface = Self.makeInterface(rootLayer: rootLayer, flyInConfiguration: configuration)
+        defer { interface.tearDown() }
+        Self.commit(renderer)
+        interface.animateEntrance(duration: 0.25, reducesMotion: false)
+
+        let pageGrid = try #require(interface.mainPages.currentPageGrid)
+        #expect(pageGrid.itemLayers.count == 35)
+        // Twice its size under an eye 3000 away.
+        let expectedStartDepth: CGFloat = 1500
+        for itemLayer in pageGrid.itemLayers {
+            let expected = try Self.expectedFlight(of: itemLayer, configuration: configuration, isEntering: true)
+            let translation = try #require(Self.translationAnimation(of: itemLayer))
+            let startTranslation = try #require((translation.fromValue as? NSValue)?.sizeValue)
+            #expect(abs(startTranslation.width - expected.startTranslation.dx) < 1e-9)
+            #expect(abs(startTranslation.height - expected.startTranslation.dy) < 1e-9)
+            #expect((translation.toValue as? NSValue)?.sizeValue == .zero)
+            Self.expectSpring(translation, response: 0.5, dampingRatio: 0.8)
+
+            let depth = try #require(Self.depthAnimation(of: itemLayer))
+            #expect(abs(try #require(depth.fromValue as? CGFloat) - expectedStartDepth) < 1e-9)
+            #expect(depth.toValue as? CGFloat == 0)
+            Self.expectSpring(depth, response: expected.depthResponse, dampingRatio: 0.7)
+        }
+        let iconAreaLayer = try #require(pageGrid.itemLayers.first?.superlayer)
+        #expect(abs(iconAreaLayer.sublayerTransform.m34 - -1 / 3000) < 1e-15)
+        #expect(Self.hasPerspective(iconAreaLayer) == false)
+
+        let blur = try #require(Self.blurAnimation(of: pageGrid.gridLayer))
+        #expect(blur.fromValue as? CGFloat == 3)
+        #expect(blur.toValue as? CGFloat == 0)
+        Self.expectSpring(blur, response: 0.5, dampingRatio: 0.8)
+    }
+
+    @Test("a configuration of its own sets how far and how fast the icons fly out, the blur they go to and the fade's curve")
+    func exitFollowsItsConfiguration() throws {
+        let configuration = Self.tunedConfiguration
+        let (rootLayer, renderer) = try Self.makeCommittedRootLayer()
+        let interface = Self.makeInterface(rootLayer: rootLayer, flyInConfiguration: configuration)
+        defer { interface.tearDown() }
+        Self.commit(renderer)
+        interface.animateExit(duration: 0.25, reducesMotion: false) {}
+
+        let pageGrid = try #require(interface.mainPages.currentPageGrid)
+        // Four times its size under an eye 3000 away.
+        let expectedExitDepth: CGFloat = 2250
+        var clampedResponseCount = 0
+        var growingResponseCount = 0
+        for itemLayer in pageGrid.itemLayers {
+            let expected = try Self.expectedFlight(of: itemLayer, configuration: configuration, isEntering: false)
+            let translation = try #require(Self.translationAnimation(of: itemLayer))
+            let endTranslation = try #require((translation.toValue as? NSValue)?.sizeValue)
+            #expect(abs(endTranslation.width - expected.startTranslation.dx) < 1e-9)
+            #expect(abs(endTranslation.height - expected.startTranslation.dy) < 1e-9)
+            Self.expectSpring(translation, response: 0.5, dampingRatio: 0.8)
+
+            let depth = try #require(Self.depthAnimation(of: itemLayer))
+            #expect(depth.fromValue as? CGFloat == 0)
+            #expect(abs(try #require(depth.toValue as? CGFloat) - expectedExitDepth) < 1e-9)
+            Self.expectSpring(depth, response: expected.depthResponse, dampingRatio: 0.7)
+            if expected.depthResponse == 0.45 {
+                clampedResponseCount += 1
+            } else {
+                growingResponseCount += 1
+            }
+        }
+        // Both sides of the minimum exit response are on the page.
+        #expect(clampedResponseCount > 0)
+        #expect(growingResponseCount > 0)
+
+        let blur = try #require(Self.blurAnimation(of: pageGrid.gridLayer))
+        #expect(blur.fromValue as? CGFloat == 0)
+        #expect(blur.toValue as? CGFloat == 20)
+        Self.expectSpring(blur, response: 0.5, dampingRatio: 0.8)
+
+        // The page fades by the square of this spread spring — which overshoots, and the page is hidden
+        // whenever the spread is past 0.
+        let fade = try #require(Self.opacityAnimation(of: pageGrid.gridLayer))
+        #expect(fade.duration == blur.duration)
+        let values = try #require(fade.values as? [CGFloat])
+        let keyTimes = try #require(fade.keyTimes).map(\.doubleValue)
+        #expect(values.count == keyTimes.count)
+        #expect(values.first == 1)
+        #expect(values.last == 0)
+        for (value, keyTime) in zip(values, keyTimes).dropLast() {
+            let spread = Self.integratedSpring(atTime: keyTime * fade.duration, from: 1, to: 0, response: 0.5, dampingRatio: 0.8)
+            let shownSpread = min(max(spread, 0), 1)
+            #expect(abs(Double(value) - shownSpread * shownSpread) < 1e-6, "at \(keyTime)")
+        }
+    }
+
+    @Test("a pinch spreads the icons and blurs the page by the configuration's numbers")
+    func pinchFollowsItsConfiguration() throws {
+        let configuration = Self.tunedConfiguration
+        let interface = Self.makeInterface(flyInConfiguration: configuration)
+        defer { interface.tearDown() }
+
+        interface.setVisibility(0.5, reducesMotion: false)
+
+        let pageGrid = try #require(interface.mainPages.currentPageGrid)
+        for itemLayer in pageGrid.itemLayers {
+            let expected = try Self.expectedFlight(of: itemLayer, configuration: configuration, isEntering: false)
+            #expect(abs(itemLayer.transform.m41 - expected.startTranslation.dx * 0.5) < 1e-9)
+            #expect(abs(itemLayer.transform.m42 - expected.startTranslation.dy * 0.5) < 1e-9)
+            #expect(itemLayer.zPosition == 0)
+        }
+        #expect(Self.blurRadius(of: pageGrid.gridLayer) == 10)
+        #expect(pageGrid.gridLayer.opacity == 0.25)
     }
 }
