@@ -136,7 +136,8 @@ extension SpringboardFlyIn {
 ## 实测结果
 
 - **测试 MacBook（27.2.1，注入版开发构建，2026-12-20）**：设 `springboard-fly-in-start-scale -float 2` 与越界的 `springboard-fly-in-depth-damping-ratio -float 3`，打开一次。日志一条 `Ignored springboard-fly-in-depth-damping-ratio: 3 is outside 0.05…1; the fly-in keeps its standard value`，`Shown …` 那条末尾是 `…, iOS badges on, fly-in start-scale 2`；录屏里图标从约两倍大缩回（默认是三倍）。删掉两个键再开一次，`Shown …` 末尾不再列任何 `fly-in` 项。不用重启 Dock。
-- **单元测试**：`SpringboardPreferencesTests` 19 个、`SpringboardFlyInTests` 与 `SpringboardFlyOutVisibilityTests` 32 个全过；参数表与本提案详细设计的表逐项核对。
+- **单元测试**：`SpringboardPreferencesTests` 19 个、`SpringboardFlyInTests` 与 `SpringboardFlyOutVisibilityTests` 33 个全过（含自审补的 `keepsBlurAtOrAboveZeroWithBouncySpread`）；参数表与本提案详细设计的表逐项核对；整包测试全过。
+- **没做的验证**：独立版没有在实机上设键再打开。它经 `UserDefaults(suiteName: "com.apple.dock")` 读同一个域，路径与四个样式开关相同，样式开关在独立版上实测过。
 
 ## 决策日志
 
@@ -152,3 +153,5 @@ extension SpringboardFlyIn {
 | 2026-12-20 | 第 1 步：被配置取代的 `static let`（`startZPosition`、`exitZPosition`、`eyeDistance`、`perspective` 等）全部删掉，只留 `referenceScreenLongerSide`；配置另有 `perspective` 与 `depth(forScale:)` 两个计算值 | 一个数只在一处；1376 是 iPad 13 寸的长边，不随手感调 |
 | 2026-12-20 | 第 2 步：键名、字段与范围放在一张表 `SpringboardFlyIn.Configuration.parameters` 里，偏好读取与测试都照它走；测试逐项核对它与本提案详细设计的表一致 | 一处定义，不会漏改 |
 | 2026-12-20 | 第 2 步：`SpringboardPreferences.flyInConfiguration` 一次返回配置与被忽略的键及原因；布尔值算类型不对，字符串去掉首尾空白再解析，`nan`、`inf` 按非有限数忽略；不论「iOS 打开动画」开没开都读、都记日志 | 控制器只读一遍；日志让用户在测试机上确认改动被读到 |
+| 2026-12-20 | 自审后：图标区的模糊只跟散开弹簧一样快，阻尼比固定为 1，不跟着回弹 | 散开阻尼比调到 1 以下时，模糊半径跟着回弹会冲成负数（0.3 时约 −2），交给高斯模糊的是负半径；图标的平移仍按设定回弹 |
+| 2026-12-20 | 自审后：`exit-scale` 调大又配很低的 `depth-damping-ratio` 时飞出会冲过视点，不做跨参数校验，参数表写明后果，记进已裁决清单 | 只在两项都调到极端时出现，这些键给开发者调手感用 |
