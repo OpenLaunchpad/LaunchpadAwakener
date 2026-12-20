@@ -119,7 +119,7 @@ Unchanged, never read the thickness
 ┌─ StandaloneSpringboardWindow : NSWindow (level 27, 1920 x 1080) ────────┐
 │ notch / menu bar covered                                                │
 │                 [ search field ]                                        │
-│ ~ ┌─ page grid  1510 x 933, cells 215 x 186, icons 136 ──────────────┐  │
+│ ~ ┌─ page grid  1510 x 933, cells 215 x 186, icons 128 ──────────────┐  │
 │   │  o  o  o  o  o  o  o                                             │  │
 │   │  o  o  o  o  o  o  o      (5 rows x 7 columns)                   │  │
 │   │  o  o  o  o  o  o  o                                             │  │
@@ -179,17 +179,17 @@ extension SpringboardMetrics.Input {
 
 `SpringboardMetrics.init` 不改：厚度为 0、在下方时它算出的 `springboardFrame` 就是 `{{0, 30}, {宽, 高 − 30}}`，左右边距只剩 `sideMargin` 加放大的那部分。
 
-`geometryDescription` 的新格式（日志里的样子，数字是上文推算值）：
+`geometryDescription` 的新格式（日志里的样子，数字是测试 MacBook 上 C1 自检写出的）：
 
 ```text
-springboard {{0, 30}, {1920, 1050}}, page 1510×933, cell 215×186, icon 136, 4 page(s), Dock room bottom 0, notch 0
+springboard {{0, 30}, {1920, 1050}}, page 1510×933, cell 215×186, icon 128, 4 page(s), Dock room bottom 0, notch 0
 ```
 
 ## 影响
 
 ### 用户可见变化
 
-- 独立版的网格往下铺满原来空着的那一条：同一块屏上行距变大，图标在不少屏幕上大一档（1920×1080 推算从 120 到 136 点）；Dock 在左右两侧时，网格也不再往那一侧让。
+- 独立版的网格往下铺满原来空着的那一条：同一块屏上行距变大，图标在不少屏幕上大一档（1920×1080 上从 120 点到 15 的上限 128 点）；Dock 在左右两侧时，网格也不再往那一侧让。
 - 5 行的 15 式文件夹面板随网格居中，比原来低约 40 点；原来它的底边对着 Dock 那条线，那条线在独立版里本来就看不见。
 - 注入版没有任何变化。
 - 没有失效的操作习惯。
@@ -214,9 +214,10 @@ springboard {{0, 30}, {1920, 1050}}, page 1510×933, cell 215×186, icon 136, 4 
    - 证据：七条 `swift test --filter` → 退出码 0；接口先保留旧行为时其中五条失败，守注入版不变的两条在临时改坏实现（Dock 宿主答不留、便利构造一律不留）后失败
      全量 `swift test` 唯一失败的是角标提案后续项里登记过、会偶发超时的 `sixteen discoveries at once all finish`（与两个构建并发时），单跑三次都过；两个 scheme 的 `RunScript.sh` 退出码 0，切片 `x86_64 arm64 arm64e`
 
-C1. **检查点：测试 MacBook 上独立版的网格铺到底边** —— 依赖：步骤 1
+C1. **检查点：测试 MacBook 上独立版的网格铺到底边**（已完成） —— 依赖：步骤 1
    - 验收：照 CLAUDE.md 部署独立版，`open -n /Applications/Launchpad.app --args --self-check`，再用 `/usr/bin/log show --info --last 2m --predicate 'subsystem == "com.MxIris.LaunchpadAwakener"'` 读日志 → 自检一行写着 `Dock bottom 79`（真实几何），共用自检一行写着 `springboard {{0, 30}, …}` 与 `Dock room bottom 0`。另经用户同意打开一次独立版界面、`screencapture -x` 截一张图 → 网格底下只剩页点与 30 点间隙，不再有一条空着的壁纸带；截图后 `pkill -x Launchpad` 收起。打开界面属于交互操作，用户没同意就只做自检那一半并写明。
-   - 证据：
+   - 证据：MacBook 27.2.1 独立版自检写出 `Self-check (standalone): Dock bottom 79.000000, notch 0.000000` 与 `Self-check: springboard {{0, 30}, {1920, 1050}}, page 1510×933, cell 215×186, icon 128, 4 page(s), Dock room bottom 0, notch 0`
+     截图：Dock 被盖住，页点离底边约 55 点，下面只有壁纸，没有空着的 Dock 带；图标 128 点（格子 186 高，按公式可到 138，被 15 的上限截住）
 
 ## 实测结果
 
@@ -234,3 +235,4 @@ C1. **检查点：测试 MacBook 上独立版的网格铺到底边** —— 依�
 | 2026-12-20 | 用户批准，开始实现；交给同仓库另一个会话实现，与拆开关并行，用测试 MacBook 前互相知会 | 简报看过后批准 |
 | 2026-12-20 | 实现方式：在当前会话里做，带验收；功能分支从本地 `main` 切出 | 交给本会话时就定了；本地 `main` 领先远端的提交都等正式收尾，不推送 |
 | 2026-12-20 | 分离宿主的 `reservesDockRoom` 做成测试可改、默认 `true`，另加一条经控制器的测试 | 打开、自检、预取都经 `metrics(onDisplay:)`，只测便利构造守不住这处接线 |
+| 2026-12-20 | 1920×1080 上图标按实测写成 128 点，不是推算的 136 | 推算漏了 15 的图标上限 `maximumIconSide`（128）；格子 186 高时公式给 138，被截到 128 |
