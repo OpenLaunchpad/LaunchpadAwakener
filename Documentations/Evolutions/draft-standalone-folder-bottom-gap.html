@@ -394,15 +394,19 @@ if folderY &gt; 30, metrics.input.reservesDockRoom || stretchedBottom &gt;= Spri
     </li>
   </ol>
   <div class="callout callout-note">
-    <p class="callout-title">C1. 检查点：测试 MacBook 上独立版满 5 行的 15 式文件夹留出底边 —— 依赖：步骤 1</p>
+    <p class="callout-title">C1. 检查点：测试 MacBook 上独立版满 5 行的 15 式文件夹留出底边（已完成） —— 依赖：步骤 1</p>
     <p>验收：照 CLAUDE.md 部署独立版；备份独立版布局库，临时删掉 <code>springboard-style</code>，把一个 App 拖进 28 个 App 的「其他」凑满 5 行，打开它 <code>screencapture -x</code> 截图；然后结束独立版、从备份还原布局库（核对 md5）、把 <code>springboard-style</code> 设回 <code>ios</code> → 截图里面板下沿离屏幕底边约 30 点、圆角完整可见。测试机与另一个会话共用，用前先知会。</p>
-    <p>证据：（实现时填）</p>
+    <p>证据：MacBook 27.2.1 独立版，「其他」凑满 29 个 App：截图里面板下沿离屏幕底边约 32 点，四个圆角都完整可见，最后一行只有 Bob；改前同样的操作面板铺到底边、下沿圆角被屏幕边切掉。之后布局库按 md5 还原，<code>springboard-style</code> 设回 <code>ios</code></p>
   </div>
 </section>
 
 <section id="results">
   <h2>实测结果</h2>
-  <p>实现后填写。</p>
+  <ul>
+    <li><strong>完整验证</strong>：<code>queued-build swift test</code>（全量 967 个）退出码 0；两个 scheme 的 <code>RunScript.sh</code> 退出码 0，daemon 与 payload 切片 <code>x86_64 arm64 arm64e</code>。</li>
+    <li><strong>测试机</strong>（MacBook 27.2.1，1920×1080，Dock 在下方、默认大小）：满 5 行的「其他」面板下沿离屏幕底边约 32 点（公式算 31），圆角完整；行距比主页略紧，与公式算的每行 180 对 186 一致。</li>
+    <li><strong>没做的验证</strong>：拖进这样的面板时落点的偏差没在真机上试（与侧边 Dock 时相同，记在复刻实现说明的已知降级里）；26 虚拟机没跑。</li>
+  </ul>
 </section>
 
 <section id="log">

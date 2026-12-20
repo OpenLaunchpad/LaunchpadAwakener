@@ -156,13 +156,15 @@ if folderY > 30, metrics.input.reservesDockRoom || stretchedBottom >= Springboar
    - 证据：四条 `swift test --filter` → 退出码 0；改前只有 `standaloneFullFolderStopsAboveTheBottomEdge` 失败，另三条是守护，分别在「只看 30 点」「只看留没留位置」「留了位置反而不伸」三种临时改坏下失败
      全量 `swift test`（967 个）退出码 0；两个 scheme 的 `RunScript.sh` 退出码 0，切片 `x86_64 arm64 arm64e`
 
-C1. **检查点：测试 MacBook 上独立版满 5 行的 15 式文件夹留出底边** —— 依赖：步骤 1
+C1. **检查点：测试 MacBook 上独立版满 5 行的 15 式文件夹留出底边**（已完成） —— 依赖：步骤 1
    - 验收：照 CLAUDE.md 部署独立版；备份独立版布局库，临时删掉 `springboard-style`，把一个 App 拖进 28 个 App 的「其他」凑满 5 行，打开它 `screencapture -x` 截图；然后结束独立版、从备份还原布局库（核对 md5）、把 `springboard-style` 设回 `ios` → 截图里面板下沿离屏幕底边约 30 点、圆角完整可见。测试机与另一个会话共用，用前先知会。
-   - 证据：（实现时填）
+   - 证据：MacBook 27.2.1 独立版，「其他」凑满 29 个 App：截图里面板下沿离屏幕底边约 32 点，四个圆角都完整可见，最后一行只有 Bob；改前同样的操作面板铺到底边、下沿圆角被屏幕边切掉。之后布局库按 md5 还原，`springboard-style` 设回 `ios`
 
 ## 实测结果
 
-实现后填写。
+- **完整验证**：`queued-build swift test`（全量 967 个）退出码 0；两个 scheme 的 `RunScript.sh` 退出码 0，daemon 与 payload 切片 `x86_64 arm64 arm64e`。
+- **测试机**（MacBook 27.2.1，1920×1080，Dock 在下方、默认大小）：满 5 行的「其他」面板下沿离屏幕底边约 32 点（公式算 31），圆角完整；行距比主页略紧，与公式算的每行 180 对 186 一致。
+- **没做的验证**：拖进这样的面板时落点的偏差没在真机上试（与侧边 Dock 时相同，记在复刻实现说明的已知降级里）；26 虚拟机没跑。
 
 ## 决策日志
 
