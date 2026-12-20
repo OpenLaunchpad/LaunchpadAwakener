@@ -82,7 +82,7 @@
 | [补上 macOS 15 的 App 角标与日历、时钟的实时图标](../Evolutions/0017-badges-and-live-icons.md) | Implemented | 第 2 阶段：15 的角标与实时图标，以及它们的 iOS 外观 |
 | [iOS 式文件夹](../Evolutions/0018-ios-style-folders.md) | Implemented | 第 3 阶段：3×3 玻璃面板与放大动画 |
 | [把「iOS 风格」拆成四个独立开关](../Evolutions/0019-split-ios-style-switches.md) | Implemented | 把第 1 阶段的单个开关拆成打开动画、文件夹、玻璃、角标与秒针四项，可任意组合 |
-| [飞入动画的参数可在运行时调](../Evolutions/draft-fly-in-tuning-keys.md) | Accepted | 「iOS 打开动画」的参数集中成一份配置，并能用 `springboard-fly-in-*` 键在运行时覆盖，方便调手感 |
+| [飞入动画的参数可在运行时调](../Evolutions/draft-fly-in-tuning-keys.md) | In Progress | 「iOS 打开动画」的参数集中成一份配置，并能用 `springboard-fly-in-*` 键在运行时覆盖，方便调手感 |
 
 ---
 

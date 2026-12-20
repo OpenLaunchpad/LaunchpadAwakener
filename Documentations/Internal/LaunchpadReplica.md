@@ -219,11 +219,11 @@ payload 注入 macOS 26.0 到 27.2 的 Dock，接管所有「打开 Apps」的�
 
 **开着「iOS 打开动画」时图标飞入、收起时飞出，动画只加在网格不设的属性上。** 照 iOS 27.2 解锁那一套（`SBCoverSheetIconFlyInAnimator`），不用开机进主屏的 center zoom。`SpringboardFlyIn` 算数、挂动画，`SpringboardInterface` 的 `animateEntrance`、`animateExit` 与 `setVisibility` 只问 `style.contains(.iOSOpeningAnimation)`，与另外三项无关；开着的文件夹面板挡不挡住主页由面板自己的 `hidesMainPages` 回答（15 的通栏面板为真，iOS 面板为假），飞不飞、缩放谁都按它定（`fliesMainPages`、`scalingLayers`）：
 
-- **两段弹簧**：当前页每个图标挂一段叠加的 `transform.translation`，从 (P − C)·0.7 弹到 0（[散开值](../Glossary.md#spread散开值)的弹簧，阻尼比 1、response 0.36 秒）；再挂一段叠加的 `zPosition`，从视点距离的 2/3（约 3388，透视画成三倍大处，`SpringboardFlyIn.startZPosition`；SpringBoard 是 10000，见下文「从三倍大开始」）弹到 0，阻尼比 0.82，response = 0.42 + (min(d/R, 1))³/1.4。P 是图标中心，C 是图标区中心往上 16 点，d 是两者的距离；R 在 iPad 13 寸（长边 1376 点）上是 666，这里按屏幕长边等比换算。外圈的纵深弹簧更慢，所以晚到。response 与阻尼比换成 `CASpringAnimation` 的 mass 1、stiffness (2π/response)²、damping 4π·阻尼比/response，`duration` 取 `settlingDuration`，否则默认的 0.25 秒会把弹簧截断。
+- **两段弹簧**：当前页每个图标挂一段叠加的 `transform.translation`，从 (P − C)·0.7 弹到 0（[散开值](../Glossary.md#spread散开值)的弹簧，阻尼比 1、response 0.36 秒）；再挂一段叠加的 `zPosition`，从视点距离的 2/3（约 3388，透视画成三倍大处，`SpringboardFlyIn.Configuration` 的 `depth(forScale: startScale)`；SpringBoard 是 10000，见下文「从三倍大开始」）弹到 0，阻尼比 0.82，response = 0.42 + (min(d/R, 1))³/1.4。P 是图标中心，C 是图标区中心往上 16 点，d 是两者的距离；R 在 iPad 13 寸（长边 1376 点）上是 666，这里按屏幕长边等比换算。外圈的纵深弹簧更慢，所以晚到。response 与阻尼比换成 `CASpringAnimation` 的 mass 1、stiffness (2π/response)²、damping 4π·阻尼比/response，`duration` 取 `settlingDuration`，否则默认的 0.25 秒会把弹簧截断。
 - **为什么是这两个属性**：注入版用 Dock 的 `ECGridLayer`，独立版用等价图层，都在关掉动画的事务里直接设每个图标的 position 与 bounds，动画 frame 会被下一次排版覆盖。图标自己的 `transform` 留给悬停放大、拖动与文件夹动画，抖动在 `jitterLayer` 上。两段都是叠加动画，模型值始终是单位变换与 0（只有捏合途中例外，见下），飞入的终值为 0、结束即移除，不留任何残余，之后的抖动、悬停与拖动照旧。飞入途中（约 0.4 秒）就被拖起的图标，`beginDrag` 按键撤掉它身上的这两段动画（`SpringboardFlyIn.stopFlying`），否则它要等弹簧停下才跟上指针；页上其余图标照样飞完。图标的格位中心按 `position`、`anchorPoint` 与 bounds 算，不用 `frame`：捏合途中图标带着平移，`frame` 跟着它走。
 - **透视放在图标的直接父图层上**：普通 `CALayer` 会把子图层压平到 z = 0，透视只对直接子图层的 `zPosition` 起作用。图标和 `mainPages.scrollLayer` 之间隔着网格的两层（网格本身、它的裁剪层与条目层），放在那么外面纵深就被压平了，所以透视放在当前页图标的 `superlayer`（Dock 的网格与等价图层都是条目层）的 `sublayerTransform` 上，m34 = −1/5082.2，消失点按那一层的锚点换算到它 bounds 的中心。图标本身不缩放，由大缩到正常全靠透视。
-- **从三倍大开始，不从视点之后飞来**：SpringBoard 的纵深起点是 10000，在视点（约 5082）之后，图标要越过视点才画得出来，越过后的第一帧被透视画成好几倍乃至上百倍大；透视放得越大，其余图标被推得越远、出了屏幕，所以那一帧只剩离中心最近、纵深弹簧最快的那一个，满页时大到盖满整个屏幕。iOS 上这一刻被锁屏那层盖着，Launchpad 直接盖在桌面上，于是每次打开都闪一下（2026-12-20 在 Ultra 与测试 MacBook 上的 1.3 都录到了）。所以纵深从透视把图标画成三倍大的地方起跳（视点距离的 2/3，`SpringboardFlyIn.startZPosition`，`startScale` 为 3），弹簧的参数不变：第一帧起每个图标都在，随 15 原有的整体淡入一起显出来，由外往里、由三倍大缩回原大，外圈的照样到得晚。试过的别的做法都只是把越过视点后的那几帧藏起来：1.3.1 藏到两倍以内再淡入，闪没了，可每个图标由大缩小的过程只剩两倍到一倍，外圈的像在原地出现；四倍起按大小渐显，图标出现时是半透明的；只藏六倍以上，开头仍是正中间几个四到六倍的大图标先冒出来，还是像闪。症结在越过视点那一下本身，藏哪一段都绕不开，所以改了起点。
-- **模糊**：当前页的网格图层上临时加一个低质量的高斯模糊（`kCAFilterGaussianBlur`，`inputQuality` 为 `low`），滤镜另起专用的名字 `springboardFlyInBlur`（`SpringboardFlyIn.blurFilterName`），半径经键路径 `filters.springboardFlyInBlur.inputRadius` 跟散开值同一个弹簧从 6 降到 0。不用高斯模糊按类型得来的默认名 `gaussianBlur`：网格若本来就带一个高斯模糊，按默认名找会把它当成自己的拿来动画、结束时再把它撤掉。所有弹簧结束后撤掉透视与模糊；这时若已有别的动画挂上（飞出、再次飞入）或捏合正在用，就不撤。
+- **从三倍大开始，不从视点之后飞来**：SpringBoard 的纵深起点是 10000，在视点（约 5082）之后，图标要越过视点才画得出来，越过后的第一帧被透视画成好几倍乃至上百倍大；透视放得越大，其余图标被推得越远、出了屏幕，所以那一帧只剩离中心最近、纵深弹簧最快的那一个，满页时大到盖满整个屏幕。iOS 上这一刻被锁屏那层盖着，Launchpad 直接盖在桌面上，于是每次打开都闪一下（2026-12-20 在 Ultra 与测试 MacBook 上的 1.3 都录到了）。所以纵深从透视把图标画成三倍大的地方起跳（视点距离的 2/3，`SpringboardFlyIn.Configuration` 的 `startScale` 为 3），弹簧的参数不变：第一帧起每个图标都在，随 15 原有的整体淡入一起显出来，由外往里、由三倍大缩回原大，外圈的照样到得晚。试过的别的做法都只是把越过视点后的那几帧藏起来：1.3.1 藏到两倍以内再淡入，闪没了，可每个图标由大缩小的过程只剩两倍到一倍，外圈的像在原地出现；四倍起按大小渐显，图标出现时是半透明的；只藏六倍以上，开头仍是正中间几个四到六倍的大图标先冒出来，还是像闪。症结在越过视点那一下本身，藏哪一段都绕不开，所以改了起点。
+- **模糊**：当前页的网格图层上临时加一个低质量的高斯模糊（`kCAFilterGaussianBlur`，`inputQuality` 为 `low`），滤镜另起专用的名字 `springboardFlyInBlur`（`SpringboardFlyIn.blurFilterName`），半径经键路径 `filters.springboardFlyInBlur.inputRadius` 跟散开值同样快地从 6 降到 0，但阻尼比固定为 1：散开弹簧调成会回弹时，半径若跟着回弹就会冲成负数。不用高斯模糊按类型得来的默认名 `gaussianBlur`：网格若本来就带一个高斯模糊，按默认名找会把它当成自己的拿来动画、结束时再把它撤掉。所有弹簧结束后撤掉透视与模糊；这时若已有别的动画挂上（飞出、再次飞入）或捏合正在用，就不撤。
 - **背景照 15 淡入**：`containerLayer` 的不透明度照旧 easeIn、`springboard-show-duration` 的时长从 0 到 1；页面不再从 1.05 缩小。
 - **只动当前页**：别的页看不见，不挂动画、不加透视与模糊。
 - **再打开到开着的文件夹**：面板总是照 15 从 1.05 缩到 1 并淡入、收起时放大到 1.05 并淡出，主页怎么动看面板挡不挡住它：
@@ -232,10 +232,36 @@ payload 注入 macOS 26.0 到 27.2 的 Dock，接管所有「打开 Apps」的�
 - **先提交起点**：界面每次打开都是新建的，所以先在关掉动画的事务里摆好起点（页面的缩放复原、透视与模糊挂上），`CATransaction.flush()` 之后才挂动画。单元测试同理：图层要先交给离屏的 `CARenderer` 提交一次，否则没有渲染上下文的图层一提交，显式动画就被当作已经结束而移除，测试里看不到它们。
 - **减少动态效果**：只淡入淡出，捏合也只改容器的不透明度，与 15 相同。`animateEntrance`、`animateExit` 与 `setVisibility` 都可以传入 `reducesMotion`，测试靠它。
 - **打开动画关着时照 15**：打开时页面 1.05 缩到 1 并淡入，收起时放大到 1.05 并淡出，捏合时整体淡入淡出加缩放，没有任何逐个图标的动画；文件夹、玻璃、角标几项开着也一样。
-- **收起时飞出**：反过来。散开值从 1 弹回 0：平移从当前值弹到 (P − C)·0.7，同一个弹簧；`zPosition` 从当前值弹到视点距离的一半（5082.2 / 2 ≈ 2541，`SpringboardFlyIn.exitZPosition`），阻尼比 0.82，response = 0.42 − (min(d/R, 1))³/1.4、至少 0.12 秒，所以外圈先走；当前页网格的模糊弹到 10。网格的不透明度按散开值的平方降：弹簧画不出平方，于是用一段 `CAKeyframeAnimation` 按散开值弹簧的解析式（阻尼比 1，s(t) = 终值 + (起值 − 终值)·(1 + ωt)·e^(−ωt)，ω = 2π/0.36）取 40 步，时长取弹簧的 `settlingDuration`。背景照 15 以 `springboard-hide-duration` easeOut 淡出，页面不再放大到 1.05；开着的文件夹照 15 放大。飞出的动画停在终点（`fillMode` 为 forwards、结束不移除），模型值仍是静止的值，直到界面被拆掉。纵深终点不照 SpringBoard 的 10000：透视把视点放在 z ≈ 5082，越过它的图标在视点之后、不再画出，越过之前会被放大到盖满整个屏幕。飞出的 response 只有 0.12–0.42 秒，弹到 10000 时外圈约 34 毫秒、中心约 100 毫秒就越过视点，测试 MacBook 的录屏里整个 Launchpad 两三帧就没了，只看到一帧淡而散开的图标。iOS 的飞出发生在锁屏界面（Cover Sheet）底下，越过视点的图标被它遮住；Launchpad 收起时露出的是桌面，所以终点改在视点前一半处，图标最多放大到 2 倍，边放大边按 s² 淡出。`SpringboardFlyOutVisibilityTests` 用离屏 `CARenderer` 定格时钟逐帧画，确认 0.05 与 0.1 秒时没有图标越过视点、屏幕上还看得见图标。
+- **收起时飞出**：反过来。散开值从 1 弹回 0：平移从当前值弹到 (P − C)·0.7，同一个弹簧；`zPosition` 从当前值弹到视点距离的一半（5082.2 / 2 ≈ 2541，`Configuration` 的 `exitScale` 为 2），阻尼比 0.82，response = 0.42 − (min(d/R, 1))³/1.4、至少 0.12 秒，所以外圈先走；当前页网格的模糊弹到 10。网格的不透明度按散开值的平方降：弹簧画不出平方，于是用一段 `CAKeyframeAnimation` 按散开值弹簧的解析式取 40 步（阻尼比为 1 时 s(t) = 终值 + (起值 − 终值)·(1 + ωt)·e^(−ωt)；`spread-damping-ratio` 调到 1 以下时用欠阻尼的解，(1 + ωt) 换成 cos ω_d t + ζω/ω_d·sin ω_d t、指数换成 e^(−ζωt)；ω = 2π/response，ω_d = ω√(1 − ζ²)），平方之前把散开值截在 0 到 1，免得冲过头时页面又显出来；时长取弹簧的 `settlingDuration`。背景照 15 以 `springboard-hide-duration` easeOut 淡出，页面不再放大到 1.05；开着的文件夹照 15 放大。飞出的动画停在终点（`fillMode` 为 forwards、结束不移除），模型值仍是静止的值，直到界面被拆掉。纵深终点不照 SpringBoard 的 10000：透视把视点放在 z ≈ 5082，越过它的图标在视点之后、不再画出，越过之前会被放大到盖满整个屏幕。飞出的 response 只有 0.12–0.42 秒，弹到 10000 时外圈约 34 毫秒、中心约 100 毫秒就越过视点，测试 MacBook 的录屏里整个 Launchpad 两三帧就没了，只看到一帧淡而散开的图标。iOS 的飞出发生在锁屏界面（Cover Sheet）底下，越过视点的图标被它遮住；Launchpad 收起时露出的是桌面，所以终点改在视点前一半处，图标最多放大到 2 倍，边放大边按 s² 淡出。`SpringboardFlyOutVisibilityTests` 用离屏 `CARenderer` 定格时钟逐帧画，确认 0.05 与 0.1 秒时没有图标越过视点、屏幕上还看得见图标。
 - **收尾时刻**：与 15 一样，背景淡完（`springboard-hide-duration`，默认 0.25 秒）就调完成回调让控制器 `finishHiding`，不等弹簧停下。那时整个容器已经全透明，还在走的弹簧什么也看不见；再等下去，一扇看不见的全屏窗口会多挡住点击最多约 0.35 秒。飞出时不用事务的完成回调，延时经界面的 `scheduleExitFinish` 排上主队列，测试换掉它、自己决定何时执行；测「掉头」时把根图层的 `speed` 设为 0、用 `timeOffset` 拨时间，动画停在指定时刻，不靠睡眠——整套测试并行跑时主线程很忙，睡 80 毫秒醒来弹簧可能早已结束。
-- **中途掉头**：每段弹簧都从图层此刻显示的值（`presentation()`）出发，所以飞入途中收起、飞出途中再打开，都从当时的位置、纵深、模糊与不透明度掉头，同一个键的动画直接替换掉另一方向的，不留残余；网格上的模糊滤镜按它的专用名字复用，不会叠出第二个。界面记着 `isExiting`：飞出途中再调 `animateEntrance` 就不先把一切归零，容器的淡入也从此刻的不透明度开始；每次进出都递增一个代号，掉过头的飞出到点后不再调完成回调。只有刚建好的界面才从散开的起点（平移 (P − C)·0.7、纵深 `startZPosition`、模糊 6）飞入。目前控制器在收起途中再打开时会拆掉旧界面、另建一个，所以「飞出途中再打开」只在界面层成立，日常走得到的是「飞入途中收起」与捏合接着飞出。
+- **中途掉头**：每段弹簧都从图层此刻显示的值（`presentation()`）出发，所以飞入途中收起、飞出途中再打开，都从当时的位置、纵深、模糊与不透明度掉头，同一个键的动画直接替换掉另一方向的，不留残余；网格上的模糊滤镜按它的专用名字复用，不会叠出第二个。界面记着 `isExiting`：飞出途中再调 `animateEntrance` 就不先把一切归零，容器的淡入也从此刻的不透明度开始；每次进出都递增一个代号，掉过头的飞出到点后不再调完成回调。只有刚建好的界面才从散开的起点（平移 (P − C)·0.7、纵深为 `startScale` 倍大处、模糊 6）飞入。目前控制器在收起途中再打开时会拆掉旧界面、另建一个，所以「飞出途中再打开」只在界面层成立，日常走得到的是「飞入途中收起」与捏合接着飞出。
 - **捏合**：手指逐帧调 `setVisibility(v)`，松手后 15 的 60 Hz 弹簧接着逐帧调，这时不挂弹簧，散开值直接取 v（截在 0 到 1）：图标的模型 `transform` 直接设成平移 (P − C)·0.7·(1 − v)，网格的模糊半径设成 10·(1 − v)、不透明度设成 v²，与飞出的规则一致，只是 `zPosition` 不动、保持 0；容器的不透明度照 15 设成 v，页面不缩放，开着的文件夹照 15 缩放；15 的通栏面板挡住主页时只缩放面板，主页不散开。飞入途中开始捏合时，平移、模糊与不透明度的弹簧让位给手指，纵深的弹簧自己落回 0。v 到 1 时一切回到静止的值并撤掉模糊（纵深弹簧也已结束时连透视一起撤）。捏合到一半松手又放弃、转而飞出时，飞出从捏合设下的值出发。飞入结束后撤透视与模糊之前，先确认网格的不透明度是 1，免得撤掉捏合正在用的模糊。
+
+**飞入的手感可以在运行时调。** 上面这些数都收在 `SpringboardFlyIn.Configuration` 里，`standard` 就是现在的手感；每个数都能用 `com.apple.dock` 里的 `springboard-fly-in-<名字>` 覆盖（`SpringboardPreferences.flyInConfiguration`），两版都认。`SpringboardController.show` 每次打开读一次、交给新建的界面，所以改了值关掉再开一次 Launchpad 就生效，不用重编、不用重启 Dock；显示期间改键不影响这一次。`-float`、`-int` 与能读成数的字符串都收；越界、不是有限数、类型不对的那一项被忽略，其余照常，日志为每个被忽略的键写一句原因（如 `Ignored springboard-fly-in-start-scale: 0.5 is outside 1…20; …`）。打开时的那条 `Shown …` 日志在末尾列出与 `standard` 不同的项（如 `, fly-in start-scale 2.5`）。键名、字段与范围是同一张表 `Configuration.parameters`，测试逐项核对：
+
+| 键（`springboard-fly-in-` 之后） | 默认 | 范围 | 管什么 |
+|---|---|---|---|
+| `start-scale` | 3 | 1 … 20 | 飞入时图标从几倍大缩回来。调大更有冲击力，但放大越多，透视把其他图标推得越远，开头越像只有正中间几个图标先冒出来（见上文「从三倍大开始」） |
+| `spread-factor` | 0.7 | 0 … 5 | 图标从比自己格位远多少倍的地方往里收：起点在 C + (P − C)·(1 + 这个数)。0 是原地缩放，不往里收 |
+| `center-raise` | 16 | −500 … 500 | 图标朝哪个点聚拢：图标区中心往上多少点 |
+| `eye-distance` | 5082.2 | 100 … 100000 | 透视的视点距离，m34 = −1/它。调小透视更强、远近大小变化更猛；起点与飞出终点按倍数换算，跟着它走 |
+| `spread-response` | 0.36 | 0.01 … 5 | 往里收（平移）与模糊散去的弹簧要多少秒，越小越快 |
+| `spread-damping-ratio` | 1 | 0.05 … 1 | 往里收的弹簧阻尼比；小于 1 会冲过格位再弹回来。模糊只跟它一样快、不跟着回弹 |
+| `depth-response` | 0.42 | 0.01 … 5 | 中心附近图标由大缩小的弹簧要多少秒，越小越快 |
+| `depth-response-growth` | 0.714 | 0 … 5 | 外圈比中心慢多少：响应 = depth-response + 它·(min(d/R, 1))³，0 是全部一起到 |
+| `depth-damping-ratio` | 0.82 | 0.05 … 1 | 由大缩小的弹簧阻尼比；越小缩到原大时回弹越明显 |
+| `minimum-exit-depth-response` | 0.12 | 0.01 … 5 | 收起时外圈先走，最快不快过这么多秒 |
+| `reference-radius` | 666 | 1 … 10000 | R：离中心多远以外的图标不再更慢（按屏幕长边 ÷ 1376 等比换算） |
+| `exit-scale` | 2 | 1 … 20 | 收起时图标最多长到几倍大。纵深弹簧会冲过头，调大又配上很低的 `depth-damping-ratio`（比如 20 配 0.5、5 配 0.1）时会冲过视点，外圈图标收起时闪出巨大的一帧；单项范围挡不住这种组合 |
+| `entrance-blur` | 6 | 0 … 100 | 飞入开始时图标区的模糊半径 |
+| `exit-blur` | 10 | 0 … 100 | 飞出结束时图标区的模糊半径 |
+
+```bash
+defaults write com.apple.dock springboard-fly-in-start-scale -float 2.5   # 关掉再开一次 Launchpad 就生效
+/usr/bin/log show --info --last 2m --predicate 'subsystem == "com.MxIris.LaunchpadAwakener"' | grep -E 'fly-in|Ignored'
+defaults delete com.apple.dock springboard-fly-in-start-scale              # 回到默认
+for key in $(defaults read com.apple.dock | grep -o 'springboard-fly-in-[a-z-]*' | sort -u); do defaults delete com.apple.dock "$key"; done   # 全部回到默认
+```
 
 **iOS 文件夹面板：iPhone 的 3×3 公式，格子用主网格的。** `SpringboardIOSFolderMetrics`（`SpringboardCore/Interface/`，纯计算）照 iOS 27.2 的 `configureFloatyFolderConfiguration:`（`0x1C4CA1544`）算面板，只是每格换成主网格的格子，面板里的图标与主页上的一样大。设主网格格宽 w、格高 h、图标边长 i，列间距 s = w − i：
 

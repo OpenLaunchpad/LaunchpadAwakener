@@ -1,6 +1,6 @@
 # Draft - 飞入动画的参数可在运行时调
 
-- **状态**: Accepted
+- **状态**: In Progress
 - **作者**: JH
 - **创建日期**: 2026-12-20
 - **最后更新**: 2026-12-20
@@ -124,18 +124,20 @@ extension SpringboardFlyIn {
 
 ## 落地步骤
 
-1. **配置值，行为不变**：新增 `Configuration` 与 `standard`，`SpringboardFlyIn` 与 `SpringboardInterface` 改为带配置，删掉被取代的常量。
+1. **配置值，行为不变**（已完成）：新增 `Configuration` 与 `standard`，`SpringboardFlyIn` 与 `SpringboardInterface` 改为带配置，删掉被取代的常量。
    - 行为：`standard` 的每个字段等于 1.3.2 的值；用 `standard` 飞入、飞出、捏合时挂的动画与改动前逐项相同（现有测试改用 `standard` 后全过）。
    - 行为：换一份配置（如起始 2 倍、散开 0.5、深度响应 0.6），飞入挂的纵深起点、平移起点、弹簧参数都跟着变。
-2. **偏好覆盖与日志**：`SpringboardPreferences.flyInConfiguration`、`SpringboardController.show` 读取与传递、日志。
+2. **偏好覆盖与日志**（已完成）：`SpringboardPreferences.flyInConfiguration`、`SpringboardController.show` 读取与传递、日志。
    - 行为：没有任何键时得到 `standard`；设了某个键，只有那一项变。
    - 行为：越界、NaN、类型不对的值被忽略，其余照常生效，日志写明忽略了哪个键。
    - 行为：显示期间改键不影响这一次，关掉再开才用新值。
-3. **文档与实机**：实现说明加参数表；在测试 MacBook 上设一个键（如 `springboard-fly-in-start-scale -float 2`），打开一次，日志里看到生效的配置，录屏看到图标从 2 倍起飞；删掉键后恢复。
+3. **文档与实机**（已完成）：实现说明加参数表；在测试 MacBook 上设一个键（如 `springboard-fly-in-start-scale -float 2`），打开一次，日志里看到生效的配置，录屏看到图标从 2 倍起飞；删掉键后恢复。
 
 ## 实测结果
 
-实现后填写。
+- **测试 MacBook（27.2.1，注入版开发构建，2026-12-20）**：设 `springboard-fly-in-start-scale -float 2` 与越界的 `springboard-fly-in-depth-damping-ratio -float 3`，打开一次。日志一条 `Ignored springboard-fly-in-depth-damping-ratio: 3 is outside 0.05…1; the fly-in keeps its standard value`，`Shown …` 那条末尾是 `…, iOS badges on, fly-in start-scale 2`；录屏里图标从约两倍大缩回（默认是三倍）。删掉两个键再开一次，`Shown …` 末尾不再列任何 `fly-in` 项。不用重启 Dock。
+- **单元测试**：`SpringboardPreferencesTests` 19 个、`SpringboardFlyInTests` 与 `SpringboardFlyOutVisibilityTests` 33 个全过（含自审补的 `keepsBlurAtOrAboveZeroWithBouncySpread`）；参数表与本提案详细设计的表逐项核对；整包测试全过。
+- **没做的验证**：独立版没有在实机上设键再打开。它经 `UserDefaults(suiteName: "com.apple.dock")` 读同一个域，路径与四个样式开关相同，样式开关在独立版上实测过。
 
 ## 决策日志
 
@@ -146,3 +148,11 @@ extension SpringboardFlyIn {
 | 2026-12-20 | 每次打开读一次，不做显示期间实时生效 | 与样式开关一致，改值后开一下就能看到，实现简单 |
 | 2026-12-20 | 可选工序：不带验收，没做独立方案对比与小实验 | 前两步是纯代码与单元测试，第三步在测试 MacBook 上设一个键、看日志与录屏确认一次即可；读偏好、传配置的路径与样式开关相同，没有要先摸清的技术未知 |
 | 2026-12-20 | 用户批准，开始实现 | |
+| 2026-12-20 | 第 1 步：`SpringboardFlyIn` 的 `init`、`animate`、`setSpread` 都必须显式传配置，只有 `SpringboardInterface` 的构造参数默认 `.standard` | 调用方不会漏传；界面在第 2 步改由控制器传入读到的配置 |
+| 2026-12-20 | 第 1 步：散开曲线 `spread(atTime:…)` 改为按传入的响应与阻尼比算，阻尼比小于 1 时用欠阻尼的解析解，淡出关键帧在平方前把散开值限制在 0 到 1 | 散开弹簧的阻尼比可调到 1 以下后，原来只对临界阻尼成立的公式会与弹簧对不上，冲过头时页面还会再显出来 |
+| 2026-12-20 | 第 1 步：被配置取代的 `static let`（`startZPosition`、`exitZPosition`、`eyeDistance`、`perspective` 等）全部删掉，只留 `referenceScreenLongerSide`；配置另有 `perspective` 与 `depth(forScale:)` 两个计算值 | 一个数只在一处；1376 是 iPad 13 寸的长边，不随手感调 |
+| 2026-12-20 | 第 2 步：键名、字段与范围放在一张表 `SpringboardFlyIn.Configuration.parameters` 里，偏好读取与测试都照它走；测试逐项核对它与本提案详细设计的表一致 | 一处定义，不会漏改 |
+| 2026-12-20 | 第 2 步：`SpringboardPreferences.flyInConfiguration` 一次返回配置与被忽略的键及原因；布尔值算类型不对，字符串去掉首尾空白再解析，`nan`、`inf` 按非有限数忽略；不论「iOS 打开动画」开没开都读、都记日志 | 控制器只读一遍；日志让用户在测试机上确认改动被读到 |
+| 2026-12-20 | 自审后：图标区的模糊只跟散开弹簧一样快，阻尼比固定为 1，不跟着回弹 | 散开阻尼比调到 1 以下时，模糊半径跟着回弹会冲成负数（0.3 时约 −2），交给高斯模糊的是负半径；图标的平移仍按设定回弹 |
+| 2026-12-20 | 自审后：`exit-scale` 调大又配很低的 `depth-damping-ratio` 时飞出会冲过视点，不做跨参数校验，参数表写明后果，记进已裁决清单 | 只在两项都调到极端时出现，这些键给开发者调手感用 |
+| 2026-12-21 | 实现完成，待用户看过后收尾 | 三步都已完成；整体自审三轮（最后一轮无发现），整包测试只剩负载高时偶发超时的「sixteen discoveries at once all finish」，单独重跑通过，main 上同样偶发 |
