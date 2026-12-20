@@ -1,0 +1,942 @@
+<!DOCTYPE html>
+<html lang="zh-Hans">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Draft - 把「iOS 风格」拆成四个独立开关</title>
+<style id="proposal-page-style">
+/* Evolution proposal page, shared style (style A, "Apple documentation").
+   The source is ProposalPage.css next to the proposals. Pages do not link it: Quick Look
+   previews run sandboxed and read only the previewed file, so each page carries a copy in
+   <style id="proposal-page-style">, written by sync_proposal_styles.py (evolution skill).
+   Edit ProposalPage.css, then run the script; never edit the copy inside a page.
+   Page-specific rules go in a separate <style> block in the page, never here. */
+:root {
+  --background: #ffffff; --foreground: #1d1d1f; --secondary: #6e6e73; --separator: #d2d2d7;
+  --panel: #f5f5f7; --code-background: #f2f2f4; --accent: #0071e3;
+  --added: #1f8a4c; --added-fill: #e3f5ea;
+  --changed: #b26a00; --changed-fill: #fdf0db;
+  --removed: #c62828; --removed-fill: #fbe4e4;
+  --moved: #0066cc; --moved-fill: #e5f0fc;
+  --kept: #6e6e73; --kept-fill: #ececef;
+  --token-keyword: #ad3da4; --token-type: #3900a0; --token-string: #c41a16; --token-number: #1c00cf;
+  --token-comment: #707f8c; --token-macro: #643820;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --background: #1c1c1e; --foreground: #f2f2f7; --secondary: #a1a1a6; --separator: #3a3a3c;
+    --panel: #2c2c2e; --code-background: #2a2a2d; --accent: #4ea1ff;
+    --added: #4cd281; --added-fill: #183826;
+    --changed: #ffb340; --changed-fill: #3d2c10;
+    --removed: #ff6b6b; --removed-fill: #3d1a1a;
+    --moved: #5aa9ff; --moved-fill: #142b45;
+    --kept: #b0b0b5; --kept-fill: #333336;
+    --token-keyword: #fc5fa3; --token-type: #d0a8ff; --token-string: #fc6a5d; --token-number: #d0bf69;
+    --token-comment: #7f8c98; --token-macro: #fd8f3f;
+  }
+}
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--background); color: var(--foreground);
+  font: 15px/1.65 -apple-system, BlinkMacSystemFont, "PingFang SC", "Helvetica Neue", sans-serif;
+  -webkit-font-smoothing: antialiased; }
+.page { max-width: 1080px; margin: 0 auto; padding: 28px 24px 72px; }
+.svg-definitions { position: absolute; width: 0; height: 0; overflow: hidden; }
+
+/* Header */
+.eyebrow { margin: 0 0 6px; font-size: 13px; color: var(--secondary); }
+.crumb + .crumb::before { content: " / "; }
+h1 { font-size: 28px; line-height: 1.3; letter-spacing: -0.01em; margin: 0 0 12px; }
+h1 code { font-size: 0.8em; }
+.proposal-number { color: var(--secondary); margin-right: 4px; }
+.meta { display: flex; flex-wrap: wrap; gap: 6px 20px; margin: 0; font-size: 13px; color: var(--secondary); }
+.meta div { display: flex; gap: 6px; align-items: baseline; }
+.meta dd { margin: 0; color: var(--foreground); }
+.meta dd code { font-size: 12px; }
+.status { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; color: var(--kept); background: var(--kept-fill); }
+.status-accepted { color: var(--moved); background: var(--moved-fill); }
+.status-in-progress { color: var(--changed); background: var(--changed-fill); }
+.status-implemented { color: var(--added); background: var(--added-fill); }
+.status-rejected, .status-withdrawn { color: var(--removed); background: var(--removed-fill); }
+
+/* Table of contents */
+.toc { margin: 22px 0 8px; padding: 8px 10px; background: var(--panel); border-radius: 12px; }
+.toc ol { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 2px 4px; }
+.toc li { margin: 0; }
+.toc a { display: inline-block; padding: 3px 11px; border-radius: 999px; color: var(--accent); text-decoration: none; font-size: 14px; }
+.toc a:hover { background: var(--background); }
+
+/* Text */
+section { scroll-margin-top: 16px; }
+h2 { font-size: 21px; margin: 40px 0 12px; padding-bottom: 8px; border-bottom: 1px solid var(--separator); }
+h3 { font-size: 16px; margin: 22px 0 8px; }
+h4 { font-size: 15px; margin: 18px 0 6px; }
+p { margin: 10px 0; }
+a { color: var(--accent); }
+ul, ol { padding-left: 22px; }
+li { margin: 4px 0; }
+blockquote { margin: 12px 0; padding: 2px 14px; border-left: 3px solid var(--separator); color: var(--secondary); }
+hr { border: none; border-top: 1px solid var(--separator); margin: 24px 0; }
+
+/* Code */
+code { font: 0.86em/1.4 ui-monospace, "SF Mono", Menlo, monospace; background: var(--code-background); padding: 1px 5px; border-radius: 5px; }
+pre { background: var(--code-background); border-radius: 10px; padding: 14px 16px; overflow-x: auto; -webkit-overflow-scrolling: touch; font: 12.5px/1.6 ui-monospace, "SF Mono", Menlo, monospace; }
+pre code { font: inherit; background: none; padding: 0; border-radius: 0; }
+.token-keyword { color: var(--token-keyword); font-weight: 600; }
+.token-type { color: var(--token-type); }
+.token-string { color: var(--token-string); }
+.token-number { color: var(--token-number); }
+.token-comment { color: var(--token-comment); }
+.token-macro { color: var(--token-macro); }
+
+/* Callouts */
+.callout { background: var(--panel); border-left: 4px solid var(--accent); border-radius: 10px; padding: 12px 16px; margin: 14px 0; }
+.callout-note { border-left-color: var(--secondary); }
+.callout-warning { border-left-color: var(--changed); }
+.callout-title { margin: 0 0 6px; font-weight: 600; }
+.callout > :last-child { margin-bottom: 0; }
+.callout ol, .callout ul { margin: 6px 0 0; }
+
+/* Diagrams */
+.legend { list-style: none; padding: 0; margin: 8px 0 12px; display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 13px; color: var(--secondary); }
+.legend li { margin: 0; }
+.swatch { display: inline-block; width: 14px; height: 14px; border-radius: 4px; border: 1.5px solid; vertical-align: -2px; margin-right: 6px; }
+.swatch-added { background: var(--added-fill); border-color: var(--added); }
+.swatch-changed { background: var(--changed-fill); border-color: var(--changed); }
+.swatch-removed { background: var(--removed-fill); border-color: var(--removed); border-style: dashed; }
+.swatch-moved { background: var(--moved-fill); border-color: var(--moved); }
+.swatch-kept { background: var(--kept-fill); border-color: var(--kept); }
+.figure { overflow-x: auto; -webkit-overflow-scrolling: touch; border: 1px solid var(--separator); border-radius: 12px; padding: 12px; margin: 12px 0; }
+.figure svg { display: block; width: 100%; min-width: 760px; height: auto; }
+.figure-narrow svg { min-width: 0; max-width: 640px; margin: 0 auto; }
+.figure-caption { font-size: 13px; color: var(--secondary); margin-top: 8px; }
+svg text { font: 12px ui-monospace, "SF Mono", Menlo, monospace; fill: var(--foreground); }
+svg .group-label { font-size: 13px; font-weight: 700; }
+svg .caption { font-size: 10.5px; fill: var(--secondary); }
+svg .strike { text-decoration: line-through; }
+svg .group { fill: none; stroke: var(--separator); stroke-width: 1.5; stroke-dasharray: 5 4; }
+svg .box-added { fill: var(--added-fill); stroke: var(--added); stroke-width: 1.5; }
+svg .box-changed { fill: var(--changed-fill); stroke: var(--changed); stroke-width: 1.5; }
+svg .box-removed { fill: var(--removed-fill); stroke: var(--removed); stroke-width: 1.5; stroke-dasharray: 4 3; }
+svg .box-moved { fill: var(--moved-fill); stroke: var(--moved); stroke-width: 1.5; }
+svg .box-kept { fill: var(--kept-fill); stroke: var(--kept); stroke-width: 1.2; }
+svg .arrow { fill: none; stroke: var(--secondary); stroke-width: 1.4; marker-end: url(#arrowhead); }
+svg .arrow-weak { stroke-dasharray: 4 3; }
+svg .arrow-removed { stroke: var(--removed); stroke-dasharray: 4 3; }
+svg .arrowhead { fill: var(--secondary); }
+
+/* Hierarchy trees: nested ul/li drawn with connector lines; never a text tree in a pre */
+.tree { overflow-x: auto; -webkit-overflow-scrolling: touch; border: 1px solid var(--separator); border-radius: 12px; padding: 10px 14px; margin: 12px 0;
+  font: 12.5px/1.5 ui-monospace, "SF Mono", Menlo, monospace; }
+.tree ul { list-style: none; margin: 0; padding: 0; }
+.tree li { position: relative; margin: 0; padding: 3px 0; }
+.tree li li { padding-left: 24px; }
+.tree li li::before { content: ""; position: absolute; left: 8px; top: 0; bottom: 0; border-left: 1px solid var(--kept); }
+.tree li li:last-child::before { bottom: auto; height: 15px; }
+.tree li li::after { content: ""; position: absolute; left: 8px; top: 15px; width: 12px; border-top: 1px solid var(--kept); }
+.tree .node { display: inline-block; white-space: nowrap; padding: 1px 8px; border-radius: 6px; border: 1.2px solid var(--kept); background: var(--kept-fill); }
+.tree .node-added { border: 1.5px solid var(--added); background: var(--added-fill); }
+.tree .node-changed { border: 1.5px solid var(--changed); background: var(--changed-fill); }
+.tree .node-removed { border: 1.5px dashed var(--removed); background: var(--removed-fill); text-decoration: line-through; }
+.tree .node-moved { border: 1.5px solid var(--moved); background: var(--moved-fill); }
+.tree .type { color: var(--secondary); }
+.tree .note { margin-left: 10px; font-size: 11.5px; color: var(--secondary); overflow-wrap: anywhere; }
+
+/* Tables */
+.table-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; margin: 10px 0; }
+table { border-collapse: collapse; width: 100%; font-size: 13.5px; }
+th, td { border: 1px solid var(--separator); padding: 7px 9px; text-align: left; vertical-align: top; }
+th { background: var(--panel); font-weight: 600; }
+.numeric { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.tag { display: inline-block; white-space: nowrap; padding: 0 7px; border-radius: 5px; font-size: 12px; font-weight: 600; color: var(--kept); background: var(--kept-fill); }
+.tag-added { color: var(--added); background: var(--added-fill); }
+.tag-changed { color: var(--changed); background: var(--changed-fill); }
+.tag-removed { color: var(--removed); background: var(--removed-fill); }
+.tag-moved { color: var(--moved); background: var(--moved-fill); }
+
+/* Collapsible sections */
+details { border: 1px solid var(--separator); border-radius: 12px; margin: 12px 0; overflow: hidden; }
+summary { cursor: pointer; list-style: none; padding: 11px 16px; font-weight: 600; background: var(--panel); }
+summary::-webkit-details-marker { display: none; }
+summary::before { content: "›"; display: inline-block; width: 1em; color: var(--secondary); -webkit-transition: -webkit-transform 0.15s; transition: transform 0.15s; }
+details[open] > summary::before { -webkit-transform: rotate(90deg); transform: rotate(90deg); }
+details[open] > summary { border-bottom: 1px solid var(--separator); }
+.details-body { padding: 4px 16px 12px; }
+
+@media (max-width: 640px) {
+  .page { padding: 20px 16px 56px; }
+  h1 { font-size: 23px; }
+}
+</style>
+</head>
+<body>
+<svg class="svg-definitions" aria-hidden="true" focusable="false">
+  <defs><marker id="arrowhead" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="arrowhead" d="M 0 0 L 10 5 L 0 10 z"/></marker></defs>
+</svg>
+<div class="page">
+
+<header class="doc-header">
+  <p class="eyebrow"><span class="crumb">LaunchpadAwakener</span><span class="crumb">Evolutions</span><span class="crumb">Draft</span></p>
+  <h1>把「iOS 风格」拆成四个独立开关</h1>
+  <dl class="meta">
+    <div><dt>状态</dt><dd><span class="status status-accepted">Accepted</span></dd></div>
+    <div><dt>最后更新</dt><dd>2026-12-20</dd></div>
+    <div><dt>创建日期</dt><dd>2026-12-20</dd></div>
+    <div><dt>作者</dt><dd>JH</dd></div>
+    <div><dt>项目类型</dt><dd>App</dd></div>
+    <div><dt>原文</dt><dd><code>draft-split-ios-style-switches.md</code></dd></div>
+  </dl>
+  <dl class="meta">
+    <div><dt>所属愿景</dt><dd><a href="../Visions/IOSStyleLaunchpad.md">iOS 风格的 Launchpad</a></dd></div>
+    <div><dt>关联提案</dt><dd><a href="draft-ios-style-foundation.md">iOS 风格开关、液态玻璃、搜索胶囊与飞入动画</a>（拆它的开关；它的玻璃、胶囊与飞入飞出不变）、<a href="draft-badges-and-live-icons.md">补上 macOS 15 的 App 角标与日历、时钟的实时图标</a>（iOS 角标与秒针改由第四个开关决定）、<a href="draft-ios-style-folders.md">iOS 式文件夹</a>（文件夹改由第二个开关决定，玻璃与它脱钩）</dd></div>
+    <div><dt>实现分支 / PR</dt><dd><code>feature/split-ios-style-switches</code></dd></div>
+    <div><dt>配套文档</dt><dd>待定 —— 落地时登记实现说明的链接</dd></div>
+  </dl>
+</header>
+
+<nav class="toc" aria-label="目录">
+  <ol>
+    <li><a href="#summary">摘要</a></li>
+    <li><a href="#architecture">架构图</a></li>
+    <li><a href="#interface">界面原型图</a></li>
+    <li><a href="#map">改动地图</a></li>
+    <li><a href="#motivation">动机</a></li>
+    <li><a href="#research">前期调研</a></li>
+    <li><a href="#proposal">提议方案</a></li>
+    <li><a href="#design">详细设计</a></li>
+    <li><a href="#impact">影响</a></li>
+    <li><a href="#steps">落地步骤</a></li>
+    <li><a href="#results">实测结果</a></li>
+    <li><a href="#log">决策日志</a></li>
+  </ol>
+</nav>
+
+<main class="content">
+
+<section id="summary">
+  <h2>摘要</h2>
+  <p>两个 App 设置里的「iOS 风格」一行换成四个各自独立的开关，默认都关（即 macOS 15 的样子）：</p>
+  <ul>
+    <li><strong>iOS 打开动画</strong>、<strong>iOS 文件夹</strong>、<strong>玻璃</strong>、<strong>iOS 角标与秒针</strong>，四个可以任意组合，每种组合都画得通。</li>
+    <li>和现在一样，改了开关下次打开 Launchpad 生效。已经打开「iOS 风格」的用户升级后看到四个都开着，样子不变。</li>
+  </ul>
+</section>
+
+<section id="architecture">
+  <h2>架构图</h2>
+  <h3>改了什么</h3>
+  <ul class="legend">
+    <li><i class="swatch swatch-added"></i>新增</li>
+    <li><i class="swatch swatch-changed"></i>修改</li>
+  </ul>
+  <div class="figure">
+  <svg viewBox="0 0 1000 720" role="img" aria-label="Changed modules and types">
+    <rect class="group" x="10" y="10" width="470" height="110" rx="10"/>
+    <text class="group-label" x="22" y="30">LaunchpadAwakenerShared</text>
+    <rect class="box-changed" x="25" y="40" width="440" height="74" rx="6"/><text x="35" y="58">LaunchpadStyleIdentity</text>
+    <text class="caption" x="35" y="74">+ 4 keys: springboard-ios-opening-animation, -ios-folders,</text>
+    <text class="caption" x="35" y="88">  springboard-glass, -ios-badges</text>
+    <text class="caption" x="35" y="104">springboard-style = "ios": legacy, read while a new key is absent</text>
+
+    <rect class="group" x="510" y="10" width="480" height="110" rx="10"/>
+    <text class="group-label" x="522" y="30">LaunchpadAwakenerSharedUI</text>
+    <rect class="box-changed" x="525" y="42" width="450" height="66" rx="6"/><text x="535" y="60">LaunchpadStyleSetting</text>
+    <text class="caption" x="535" y="78">four switches, migration on first write</text>
+    <text class="caption" x="535" y="94">refresh() kept</text>
+
+    <rect class="group" x="10" y="160" width="470" height="110" rx="10"/>
+    <text class="group-label" x="22" y="180">LaunchpadAwakenerAppUI</text>
+    <rect class="box-changed" x="25" y="192" width="440" height="66" rx="6"/><text x="35" y="210">ControlPanelViewController</text>
+    <text class="caption" x="35" y="228">- "iOS style" row</text>
+    <text class="caption" x="35" y="244">+ 4 switch rows</text>
+
+    <rect class="group" x="510" y="160" width="480" height="110" rx="10"/>
+    <text class="group-label" x="522" y="180">LaunchpadAwakenerStandaloneCore</text>
+    <rect class="box-changed" x="525" y="192" width="450" height="66" rx="6"/><text x="535" y="210">StandaloneSettingsViewController</text>
+    <text class="caption" x="535" y="228">- "iOS Style:" row</text>
+    <text class="caption" x="535" y="244">+ 4 switch rows</text>
+
+    <path class="arrow" d="M 245 192 L 245 140 L 700 140 L 700 108"/>
+    <path class="arrow" d="M 850 192 L 850 108"/>
+
+    <rect class="group" x="10" y="300" width="980" height="410" rx="10"/>
+    <text class="group-label" x="22" y="320">LaunchpadAwakenerSpringboardCore</text>
+    <rect class="group" x="25" y="332" width="950" height="282" rx="8"/>
+    <text class="group-label" x="37" y="350">Interface/</text>
+    <rect class="box-changed" x="40" y="362" width="455" height="58" rx="6"/><text x="50" y="380">SpringboardStyle</text>
+    <text class="caption" x="50" y="396">enum { launchpad15, ios } → OptionSet</text>
+    <text class="caption" x="50" y="411">[.iOSOpeningAnimation, .iOSFolders, .glass, .iOSBadges]</text>
+    <rect class="box-changed" x="505" y="362" width="455" height="58" rx="6"/><text x="515" y="380">SpringboardPreferences.style</text>
+    <text class="caption" x="515" y="396">four keys + legacy fallback</text>
+    <rect class="box-changed" x="40" y="428" width="455" height="44" rx="6"/><text x="50" y="446">SpringboardInterface</text>
+    <text class="caption" x="50" y="463">each decision point asks for one option</text>
+    <rect class="box-changed" x="505" y="428" width="455" height="44" rx="6"/><text x="515" y="446">SpringboardOpenFolder</text>
+    <text class="caption" x="515" y="463">+ hidesMainPages</text>
+    <rect class="box-changed" x="40" y="480" width="455" height="44" rx="6"/><text x="50" y="498">SpringboardFolderPanel</text>
+    <text class="caption" x="50" y="515">+ glassLayer : SpringboardGlassLayer (when .glass)</text>
+    <rect class="box-changed" x="505" y="480" width="455" height="44" rx="6"/><text x="515" y="498">SpringboardIOSFolderPanel</text>
+    <text class="caption" x="515" y="515">background: glass or deliberate blur</text>
+    <rect class="box-changed" x="40" y="532" width="455" height="44" rx="6"/><text x="50" y="550">SpringboardItemLayer</text>
+    <text class="caption" x="50" y="567">plate follows .glass, not the folder style</text>
+    <rect class="box-changed" x="505" y="532" width="455" height="44" rx="6"/><text x="515" y="550">SpringboardPosition</text>
+    <text class="caption" x="515" y="567">page index conversion by .iOSFolders only</text>
+
+    <rect class="group" x="25" y="626" width="950" height="74" rx="8"/>
+    <text class="group-label" x="37" y="644">System/</text>
+    <rect class="box-changed" x="40" y="652" width="920" height="40" rx="6"/><text x="50" y="670">SpringboardGlassLayer</text>
+    <text class="caption" x="50" y="685">+ build the blur fallback on purpose (no failure log)</text>
+  </svg>
+  </div>
+  <p class="figure-caption">虚线框是模块与目录；箭头表示两个 App 的设置界面都经 <code>LaunchpadStyleSetting</code> 读写四个开关。</p>
+
+  <h3>开关从四个键流到界面的决策点</h3>
+  <ul class="legend">
+    <li><i class="swatch swatch-added"></i>新增</li>
+    <li><i class="swatch swatch-changed"></i>修改</li>
+    <li><i class="swatch swatch-kept"></i>不变</li>
+  </ul>
+  <div class="figure">
+  <svg viewBox="0 0 1000 640" role="img" aria-label="From four preference keys to the interface's decision points">
+    <rect class="group" x="10" y="10" width="330" height="200" rx="10"/>
+    <text class="group-label" x="22" y="30">com.apple.dock</text>
+    <rect class="box-added" x="25" y="42" width="300" height="30" rx="6"/><text x="35" y="62">springboard-ios-opening-animation</text>
+    <rect class="box-added" x="25" y="78" width="300" height="30" rx="6"/><text x="35" y="98">springboard-ios-folders</text>
+    <rect class="box-added" x="25" y="114" width="300" height="30" rx="6"/><text x="35" y="134">springboard-glass</text>
+    <rect class="box-added" x="25" y="150" width="300" height="30" rx="6"/><text x="35" y="170">springboard-ios-badges</text>
+    <text class="caption" x="25" y="200">absent key → springboard-style == "ios"</text>
+
+    <path class="arrow" d="M 340 110 L 378 110"/>
+    <rect class="box-changed" x="380" y="88" width="260" height="44" rx="6"/><text x="390" y="106">SpringboardPreferences.style</text><text class="caption" x="390" y="123">read once per show</text>
+    <path class="arrow" d="M 640 110 L 678 110"/>
+    <rect class="box-changed" x="680" y="88" width="310" height="44" rx="6"/><text x="690" y="106">SpringboardInterface.style</text><text class="caption" x="690" y="123">SpringboardStyle (OptionSet)</text>
+
+    <path class="arrow" d="M 835 132 L 835 160 L 60 160 L 60 620"/>
+    <path class="arrow" d="M 60 270 L 98 270"/>
+    <path class="arrow" d="M 60 380 L 98 380"/>
+    <path class="arrow" d="M 60 490 L 98 490"/>
+    <path class="arrow" d="M 60 590 L 98 590"/>
+
+    <rect class="group" x="100" y="225" width="890" height="95" rx="10"/>
+    <text class="group-label" x="112" y="245">.iOSOpeningAnimation</text>
+    <rect class="box-changed" x="115" y="255" width="420" height="55" rx="6"/><text x="125" y="273">setVisibility / animateEntrance / animateExit</text><text class="caption" x="125" y="290">on: SpringboardFlyIn · off: 1.05 zoom</text>
+    <rect class="box-changed" x="550" y="255" width="425" height="55" rx="6"/><text x="560" y="273">scales the open panel</text><text class="caption" x="560" y="290">main pages too when !hidesMainPages</text>
+
+    <rect class="group" x="100" y="335" width="890" height="95" rx="10"/>
+    <text class="group-label" x="112" y="355">.iOSFolders</text>
+    <rect class="box-changed" x="115" y="365" width="280" height="55" rx="6"/><text x="125" y="383">makeFolderPanel</text><text class="caption" x="125" y="400">iOS panel vs 15 panel</text>
+    <rect class="box-changed" x="405" y="365" width="270" height="55" rx="6"/><text x="415" y="383">position / restore</text><text class="caption" x="415" y="400">display pages vs stored pages</text>
+    <rect class="box-changed" x="685" y="365" width="290" height="55" rx="6"/><text x="695" y="383">Dragging (4 rules)</text><text class="caption" x="695" y="400">+ press on main-page icon</text>
+
+    <rect class="group" x="100" y="445" width="890" height="95" rx="10"/>
+    <text class="group-label" x="112" y="465">.glass</text>
+    <rect class="box-changed" x="115" y="475" width="280" height="55" rx="6"/><text x="125" y="493">panel background</text><text class="caption" x="125" y="510">glass vs 15 tint / blur fallback</text>
+    <rect class="box-changed" x="405" y="475" width="270" height="55" rx="6"/><text x="415" y="493">SpringboardItemLayer plate</text><text class="caption" x="415" y="510">glass vs white 97 % α 0.5</text>
+    <rect class="box-changed" x="685" y="475" width="290" height="55" rx="6"/><text x="695" y="493">search field</text><text class="caption" x="695" y="510">capsule vs 15 textured field</text>
+
+    <rect class="group" x="100" y="555" width="890" height="80" rx="10"/>
+    <text class="group-label" x="112" y="575">.iOSBadges</text>
+    <rect class="box-changed" x="115" y="583" width="420" height="44" rx="6"/><text x="125" y="601">putBadge / setStatusLabel</text><text class="caption" x="125" y="618">SpringboardBadgeLayer vs host badge</text>
+    <rect class="box-changed" x="550" y="583" width="425" height="44" rx="6"/><text x="560" y="601">putClockSecondHand / startLiveIcons</text><text class="caption" x="560" y="618">sweeping hand vs plug-in preference</text>
+  </svg>
+  </div>
+  <p class="figure-caption">四个键在每次打开时读成一份 <code>SpringboardStyle</code>；界面里每个决策点只问它自己那一项。</p>
+</section>
+
+<section id="interface">
+  <h2>界面原型图</h2>
+  <p>两个设置界面都只是一行换成四行，排布不变。</p>
+  <ul class="legend">
+    <li><i class="swatch swatch-added"></i>新增</li>
+    <li><i class="swatch swatch-changed"></i>修改</li>
+    <li><i class="swatch swatch-kept"></i>不变</li>
+  </ul>
+  <h3>控制面板「Launchpad」一节</h3>
+  <p>SIP 关着时的样子；SIP 开着时这一节只有四行开关。</p>
+  <div class="figure">
+  <svg viewBox="0 0 1000 560" role="img" aria-label="Control panel, Launchpad section with four switch rows">
+    <rect class="group" x="10" y="10" width="980" height="540" rx="10"/>
+    <text class="group-label" x="22" y="30">ControlPanelViewController : XiblessViewController</text>
+    <rect class="box-kept" x="25" y="42" width="950" height="36" rx="6"/><text x="35" y="65">ReadinessBannerView</text>
+    <rect class="group" x="25" y="88" width="950" height="450" rx="8"/>
+    <text class="group-label" x="37" y="106">FormView (in NSScrollViewController)</text>
+    <rect class="box-kept" x="40" y="116" width="920" height="30" rx="6"/><text x="50" y="136">FormSectionView "General" …</text>
+    <rect class="group" x="40" y="156" width="920" height="330" rx="8"/>
+    <text class="group-label" x="52" y="174">~ FormSectionView "Launchpad"</text>
+    <rect class="box-kept" x="55" y="184" width="890" height="28" rx="6"/><text x="65" y="203">Open the system's Apps instead</text><text class="caption" x="860" y="203">NSSwitch</text>
+    <rect class="box-kept" x="55" y="216" width="890" height="28" rx="6"/><text x="65" y="235">Use the Launchpad icon for Apps</text><text class="caption" x="860" y="235">NSSwitch</text>
+    <rect class="box-added" x="55" y="248" width="890" height="44" rx="6"/><text x="65" y="266">iOS opening animation</text><text class="caption" x="65" y="283">Icons fly in and out. Takes effect the next time Launchpad opens.</text><text class="caption" x="860" y="266">NSSwitch</text>
+    <rect class="box-added" x="55" y="296" width="890" height="44" rx="6"/><text x="65" y="314">iOS folders</text><text class="caption" x="65" y="331">3 × 3 folders that spring open. Takes effect the next time …</text><text class="caption" x="860" y="314">NSSwitch</text>
+    <rect class="box-added" x="55" y="344" width="890" height="44" rx="6"/><text x="65" y="362">Glass</text><text class="caption" x="65" y="379">Glass folders and search field. Takes effect the next time …</text><text class="caption" x="860" y="362">NSSwitch</text>
+    <rect class="box-added" x="55" y="392" width="890" height="44" rx="6"/><text x="65" y="410">iOS badges and second hand</text><text class="caption" x="65" y="427">iOS badges, Clock's sweeping hand. Takes effect the next time …</text><text class="caption" x="860" y="410">NSSwitch</text>
+    <rect class="box-kept" x="55" y="440" width="890" height="18" rx="4"/><text class="caption" x="65" y="453">Dock build · StatusIndicatorView</text>
+    <rect class="box-kept" x="55" y="462" width="890" height="18" rx="4"/><text class="caption" x="65" y="475">Layout · Organize…</text>
+    <rect class="box-kept" x="40" y="496" width="450" height="30" rx="6"/><text x="50" y="516">FormSectionView "Dock Injection"</text>
+    <rect class="box-kept" x="510" y="496" width="450" height="30" rx="6"/><text x="520" y="516">FormSectionView "Last Error"</text>
+  </svg>
+  </div>
+  <p class="figure-caption">四行开关在原来「iOS style」一行的位置，副标题都以「Takes effect the next time Launchpad opens.」结尾（图里截短）。</p>
+
+  <div class="tree">
+  <ul>
+    <li><span class="node">ControlPanelViewController <span class="type">: XiblessViewController&lt;XiblessView&gt;</span></span>
+      <ul>
+        <li><span class="node">bannerContainer <span class="type">: XiblessView</span></span>
+          <ul><li><span class="node">bannerView <span class="type">: ReadinessBannerView</span></span></li></ul>
+        </li>
+        <li><span class="node">formScrollController <span class="type">: NSScrollViewController</span></span>
+          <ul>
+            <li><span class="node">formView <span class="type">: FormView</span></span>
+              <ul>
+                <li><span class="node">FormSectionView "General"</span></li>
+                <li><span class="node node-changed">FormSectionView "Launchpad"</span>
+                  <ul>
+                    <li><span class="node">killSwitchRow <span class="type">: FormRowView</span></span><span class="note">action: killSwitchController.setEngaged(_:)</span></li>
+                    <li><span class="node">dockAppsIconRow <span class="type">: FormRowView</span></span><span class="note">action: dockAppsIconController.setEnabled(_:)</span></li>
+                    <li><span class="node node-removed">launchpadStyleRow <span class="type">: FormRowView</span></span><span class="note">"iOS style"</span>
+                      <ul><li><span class="node node-removed">launchpadStyleSwitch <span class="type">: NSSwitch</span></span><span class="note">action: launchpadStyleSetting.setIOSStyle(_:)</span></li></ul>
+                    </li>
+                    <li><span class="node node-added">openingAnimationRow <span class="type">: FormRowView</span></span><span class="note">"iOS opening animation"</span>
+                      <ul><li><span class="node node-added">openingAnimationSwitch <span class="type">: NSSwitch</span></span><span class="note">action: launchpadStyleSetting.setEnabled(_:for: .iOSOpeningAnimation) · value: launchpadStyleSetting.options.contains(.iOSOpeningAnimation)</span></li></ul>
+                    </li>
+                    <li><span class="node node-added">foldersRow <span class="type">: FormRowView</span></span><span class="note">"iOS folders"</span>
+                      <ul><li><span class="node node-added">foldersSwitch <span class="type">: NSSwitch</span></span><span class="note">action / value: .iOSFolders</span></li></ul>
+                    </li>
+                    <li><span class="node node-added">glassRow <span class="type">: FormRowView</span></span><span class="note">"Glass"</span>
+                      <ul><li><span class="node node-added">glassSwitch <span class="type">: NSSwitch</span></span><span class="note">action / value: .glass</span></li></ul>
+                    </li>
+                    <li><span class="node node-added">badgesRow <span class="type">: FormRowView</span></span><span class="note">"iOS badges and second hand"</span>
+                      <ul><li><span class="node node-added">badgesSwitch <span class="type">: NSSwitch</span></span><span class="note">action / value: .iOSBadges</span></li></ul>
+                    </li>
+                    <li><span class="node">dockBuildRow <span class="type">: FormRowView</span></span><span class="note">value: StatusLine.dockBuild(reportedBy:)</span></li>
+                    <li><span class="node">layoutRow <span class="type">: FormRowView</span></span><span class="note">action: showOrganizer()</span></li>
+                  </ul>
+                </li>
+                <li><span class="node">FormSectionView "Dock Injection"</span></li>
+                <li><span class="node">errorSection <span class="type">: FormSectionView "Last Error"</span></span></li>
+              </ul>
+            </li>
+          </ul>
+        </li>
+      </ul>
+    </li>
+  </ul>
+  </div>
+
+  <h3>独立版设置窗口</h3>
+  <div class="figure figure-narrow">
+  <svg viewBox="0 0 640 330" role="img" aria-label="Standalone settings window with four switch rows">
+    <rect class="group" x="10" y="10" width="620" height="310" rx="10"/>
+    <text class="group-label" x="22" y="30">StandaloneSettingsWindowController · NSWindow (380 wide)</text>
+    <rect class="group" x="25" y="42" width="590" height="264" rx="8"/>
+    <text class="group-label" x="37" y="60">~ FormSectionView (one section)</text>
+    <rect class="box-kept" x="40" y="70" width="560" height="26" rx="6"/><text x="50" y="88">Show Launchpad:</text><text class="caption" x="430" y="88">RecorderCocoa</text>
+    <rect class="box-kept" x="40" y="100" width="560" height="26" rx="6"/><text x="50" y="118">Open at Login</text><text class="caption" x="430" y="118">NSSwitch</text>
+    <rect class="box-added" x="40" y="130" width="560" height="26" rx="6"/><text x="50" y="148">iOS Opening Animation:</text><text class="caption" x="430" y="148">NSSwitch</text>
+    <rect class="box-added" x="40" y="160" width="560" height="26" rx="6"/><text x="50" y="178">iOS Folders:</text><text class="caption" x="430" y="178">NSSwitch</text>
+    <rect class="box-added" x="40" y="190" width="560" height="26" rx="6"/><text x="50" y="208">Glass:</text><text class="caption" x="430" y="208">NSSwitch</text>
+    <rect class="box-added" x="40" y="220" width="560" height="26" rx="6"/><text x="50" y="238">iOS Badges and Second Hand:</text><text class="caption" x="430" y="238">NSSwitch</text>
+    <rect class="box-kept" x="40" y="250" width="560" height="22" rx="6"/><text class="caption" x="50" y="265">Check for Updates Automatically: · NSSwitch</text>
+    <rect class="box-kept" x="40" y="276" width="560" height="22" rx="6"/><text class="caption" x="50" y="291">Updates: · Check Now</text>
+  </svg>
+  </div>
+  <p class="figure-caption">标题带冒号、没有副标题，说明与「下次打开生效」写在悬停提示里。窗口按内容定高，多三行后自动变高。</p>
+
+  <div class="tree">
+  <ul>
+    <li><span class="node">StandaloneSettingsViewController <span class="type">: XiblessViewController&lt;XiblessView&gt;</span></span>
+      <ul>
+        <li><span class="node">formView <span class="type">: FormView</span></span>
+          <ul>
+            <li><span class="node node-changed">FormSectionView</span>
+              <ul>
+                <li><span class="node">FormRowView "Show Launchpad:"</span><span class="note">KeyboardShortcuts.RecorderCocoa(.toggleLaunchpad)</span></li>
+                <li><span class="node">FormRowView "Open at Login"</span><span class="note">openAtLoginSwitch : NSSwitch · action: StandaloneLoginItem.setOpensAtLogin(_:)</span></li>
+                <li><span class="node node-removed">launchpadStyleRow <span class="type">: FormRowView "iOS Style:"</span></span>
+                  <ul><li><span class="node node-removed">launchpadStyleSwitch <span class="type">: NSSwitch</span></span><span class="note">action: launchpadStyleSetting.setIOSStyle(_:)</span></li></ul>
+                </li>
+                <li><span class="node node-added">FormRowView "iOS Opening Animation:" <span class="type">NSSwitch</span></span><span class="note">action / value: launchpadStyleSetting, .iOSOpeningAnimation</span></li>
+                <li><span class="node node-added">FormRowView "iOS Folders:" <span class="type">NSSwitch</span></span><span class="note">action / value: .iOSFolders</span></li>
+                <li><span class="node node-added">FormRowView "Glass:" <span class="type">NSSwitch</span></span><span class="note">action / value: .glass</span></li>
+                <li><span class="node node-added">FormRowView "iOS Badges and Second Hand:" <span class="type">NSSwitch</span></span><span class="note">action / value: .iOSBadges</span></li>
+                <li><span class="node">FormRowView "Check for Updates Automatically:"</span><span class="note">automaticUpdatesSwitch : NSSwitch</span></li>
+                <li><span class="node">updatesRow <span class="type">: FormRowView "Updates:"</span></span><span class="note">checkForUpdatesButton · action: updater.checkForUpdates()</span></li>
+              </ul>
+            </li>
+          </ul>
+        </li>
+      </ul>
+    </li>
+  </ul>
+  </div>
+</section>
+
+<section id="map">
+  <h2>改动地图</h2>
+  <p>路径省略前缀 <code>LaunchpadAwakenerPackage/</code>。</p>
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th>文件 / 类型</th><th>动作</th><th>改什么</th><th>为什么</th><th>步骤</th></tr></thead>
+    <tbody>
+      <tr><td><code>Sources/LaunchpadAwakenerShared/LaunchpadStyleIdentity.swift</code> · <code>LaunchpadStyleIdentity</code></td><td><span class="tag tag-changed">修改</span></td><td>加四个新键名；旧键改名为 <code>legacyKey</code> / <code>legacyIOSValue</code>，只留作迁移</td><td>App 与界面层共用一处定义</td><td class="numeric">1</td></tr>
+      <tr><td><code>Sources/LaunchpadAwakenerSpringboardCore/Interface/SpringboardPreferences.swift</code> · <code>SpringboardStyle</code>、<code>SpringboardPreferences.style</code> / <code>style(in:)</code></td><td><span class="tag tag-changed">修改</span></td><td><code>SpringboardStyle</code> 改成 <code>OptionSet</code>；按四个键加迁移读；<code>description</code> 写出四项</td><td>模型与读取</td><td class="numeric">1</td></tr>
+      <tr><td><code>Sources/LaunchpadAwakenerSpringboardCore/Interface/SpringboardSelfCheck.swift</code>、<code>SpringboardController.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>自检与「Shown」日志写出四项</td><td>测试机上确认读到了什么</td><td class="numeric">1</td></tr>
+      <tr><td><code>Sources/LaunchpadAwakenerSpringboardCore/Interface/SpringboardInterface.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>第 1 步所有分支先改成「四项全开」的判断，行为不变；之后各步把各自的分支改成只问自己那一项</td><td>每步都能单独构建、行为可验证</td><td class="numeric">1–5</td></tr>
+      <tr><td><code>Tests/LaunchpadAwakenerSpringboardCoreTests/SpringboardPreferencesTests.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>四个键、迁移、新键优先、<code>.launchpad15</code> 与 <code>.ios</code> 的含义</td><td>第 1 步的行为</td><td class="numeric">1</td></tr>
+      <tr><td><code>SpringboardInterface.swift</code>（<code>setVisibility</code>、<code>animateEntrance</code>、<code>animateExit</code>）</td><td><span class="tag tag-changed">修改</span></td><td>只问 <code>.iOSOpeningAnimation</code>；15 打开动画下 iOS 面板开着时主页一起缩放；15 面板挡住主页时不飞</td><td>iOS 打开动画单独成立</td><td class="numeric">2</td></tr>
+      <tr><td><code>Sources/LaunchpadAwakenerSpringboardCore/Interface/SpringboardOpenFolder.swift</code> · <code>SpringboardOpenFolder</code></td><td><span class="tag tag-changed">修改</span></td><td>加 <code>hidesMainPages</code>（15 面板为真，iOS 面板为假）</td><td>进退场按它决定缩放谁、飞不飞</td><td class="numeric">2</td></tr>
+      <tr><td><code>Tests/…/SpringboardFlyInTests.swift</code>、<code>SpringboardFlyOutVisibilityTests.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>打开动画与文件夹样式的两种交叉组合</td><td>第 2 步的行为</td><td class="numeric">2</td></tr>
+      <tr><td><code>SpringboardInterface.swift</code>（<code>makeFolderPanel</code>、<code>position</code>、<code>restore</code>、<code>:1580</code> 的按压规则）</td><td><span class="tag tag-changed">修改</span></td><td>面板选型只问 <code>.iOSFolders</code>，面板材质另传玻璃项</td><td>iOS 文件夹与玻璃脱钩</td><td class="numeric">3</td></tr>
+      <tr><td><code>Sources/LaunchpadAwakenerSpringboardCore/Interface/SpringboardInterface+Dragging.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>四处拖动规则只问 <code>.iOSFolders</code></td><td>同上</td><td class="numeric">3</td></tr>
+      <tr><td><code>Sources/LaunchpadAwakenerSpringboardCore/Interface/SpringboardPosition.swift</code> · <code>OpenFolder.pageStyle</code>、<code>resolved(in:style:)</code></td><td><span class="tag tag-changed">修改</span></td><td>换算只看两边的 <code>.iOSFolders</code></td><td>只改玻璃等其他项时页码不跳</td><td class="numeric">3</td></tr>
+      <tr><td><code>Sources/LaunchpadAwakenerSpringboardCore/Interface/SpringboardIOSFolderPanel.swift</code> · <code>SpringboardIOSFolderPanel</code></td><td><span class="tag tag-changed">修改</span></td><td>构造时收「用不用玻璃」，不用时背景直接建成退回</td><td>iOS 面板配玻璃关</td><td class="numeric">3</td></tr>
+      <tr><td><code>Sources/LaunchpadAwakenerSpringboardCore/System/SpringboardGlassLayer.swift</code> · <code>SpringboardGlassLayer</code></td><td><span class="tag tag-changed">修改</span></td><td>加一个直接建退回模糊的入口，故意选的不记「建不出玻璃」日志</td><td>玻璃关时的 iOS 面板</td><td class="numeric">3</td></tr>
+      <tr><td><code>Sources/LaunchpadAwakenerSpringboardCore/Interface/SpringboardItemLayer.swift</code> · <code>folderStyle</code>、<code>makeFolderPlate</code></td><td><span class="tag tag-changed">修改</span></td><td>底板只看 <code>.glass</code>；<code>didSet</code> 只在玻璃项变了才重建</td><td>底板跟玻璃走</td><td class="numeric">3</td></tr>
+      <tr><td><code>SpringboardPagedGrids.swift</code>、<code>SpringboardPageGrid.swift</code></td><td><span class="tag tag-changed">修改</span></td><td><code>folderStyle</code> 照旧透传整份样式，只更新注释</td><td>底板跟玻璃走</td><td class="numeric">3</td></tr>
+      <tr><td><code>Tests/…/SpringboardIOSFolderAnimationTests.swift</code>、<code>SpringboardIOSFolderDraggingTests.swift</code>、<code>SpringboardIOSFolderRenamingTests.swift</code>、<code>SpringboardPositionTests.swift</code>、<code>SpringboardGlassLayerTests.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>iOS 文件夹单开、配玻璃关；底板跟玻璃；页码换算只看文件夹项；故意的退回</td><td>第 3 步的行为</td><td class="numeric">3</td></tr>
+      <tr><td><code>Sources/LaunchpadAwakenerSpringboardCore/Interface/SpringboardFolderPanel.swift</code> · <code>SpringboardFolderPanel</code></td><td><span class="tag tag-changed">修改</span></td><td>构造时收「用不用玻璃」；用时在 <code>maskContainerLayer</code> 之下加 <code>glassLayer</code>，开合时与 <code>maskLayer</code> 在同一事务里设形状，<code>tintLayer</code> 不加</td><td>15 面板配玻璃开</td><td class="numeric">4</td></tr>
+      <tr><td><code>SpringboardInterface.swift</code>（搜索框的建法、几何、托管文字区、<code>searchFieldDescription</code>）</td><td><span class="tag tag-changed">修改</span></td><td>只问 <code>.glass</code></td><td>胶囊与贴图框跟玻璃走</td><td class="numeric">4</td></tr>
+      <tr><td><code>Tests/…/SpringboardFolderAnimationTests.swift</code>、<code>SpringboardSearchCapsuleTests.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>15 面板的玻璃随隐式事务；搜索框只看玻璃</td><td>第 4 步的行为</td><td class="numeric">4</td></tr>
+      <tr><td><code>SpringboardInterface.swift</code>（<code>putClockSecondHand</code>、<code>startLiveIcons</code>、<code>putBadge</code>）、<code>SpringboardPreferences.showsClockSecondHand(style:in:)</code>、<code>SpringboardItemLayer.setStatusLabel(style:)</code></td><td><span class="tag tag-changed">修改</span></td><td>只问 <code>.iOSBadges</code></td><td>角标与秒针单独成立</td><td class="numeric">5</td></tr>
+      <tr><td><code>Tests/…/SpringboardBadgeLayerTests.swift</code>、<code>LiveIconRendererTests.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>角标与秒针只看第四项</td><td>第 5 步的行为</td><td class="numeric">5</td></tr>
+      <tr><td><code>Sources/LaunchpadAwakenerSharedUI/LaunchpadStyleSetting.swift</code> · <code>LaunchpadStyleSetting</code></td><td><span class="tag tag-changed">修改</span></td><td>四个开关的读（带迁移）与写（第一次写全四个键、删旧键），保留 <code>refresh()</code></td><td>两个 App 共用</td><td class="numeric">6</td></tr>
+      <tr><td><code>Tests/LaunchpadAwakenerSharedUITests/LaunchpadStyleSettingTests.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>读、迁移、写、读回</td><td>第 6 步的行为</td><td class="numeric">6</td></tr>
+      <tr><td><code>Sources/LaunchpadAwakenerAppUI/ControlPanel/ControlPanelViewController.swift</code> · <code>ControlPanelViewController</code></td><td><span class="tag tag-changed">修改</span></td><td>一行换四行：开关、行、副标题、悬停提示、动作、观察；SIP 开着时那一节也换成四行</td><td>注入版的入口</td><td class="numeric">6</td></tr>
+      <tr><td><code>Sources/LaunchpadAwakenerStandaloneCore/StandaloneSettings.swift</code> · <code>StandaloneSettingsViewController</code></td><td><span class="tag tag-changed">修改</span></td><td>一行换四行，悬停提示</td><td>独立版的入口</td><td class="numeric">6</td></tr>
+      <tr><td><code>Documentations/Visions/IOSStyleLaunchpad.md</code></td><td><span class="tag tag-changed">修改</span></td><td>「我们选的方向」第 1、4、5 条从一个开关改写为四个开关</td><td>文档与代码同批</td><td class="numeric">6</td></tr>
+      <tr><td><code>Documentations/Evolutions/draft-ios-style-foundation.md</code>、<code>draft-badges-and-live-icons.md</code>、<code>draft-ios-style-folders.md</code></td><td><span class="tag tag-changed">修改</span></td><td>提到「iOS 风格」那一个开关的地方改成现状写法并链接本提案</td><td>关联提案写现状</td><td class="numeric">6</td></tr>
+      <tr><td><code>Documentations/Internal/LaunchpadReplica.md</code></td><td><span class="tag tag-changed">修改</span></td><td>「样式开关每次打开读一次」改写成四个开关与迁移；玻璃、搜索胶囊、飞入飞出、iOS 文件夹各段、iOS 角标、秒针各段写明归哪一项；加「15 面板的玻璃」与组合规则</td><td>实现说明跟上</td><td class="numeric">1–6</td></tr>
+      <tr><td><code>Documentations/Internal/ControlPanel.md</code>（<code>:68</code>、<code>:86</code>）、<code>Documentations/Internal/StandaloneLaunchpad.md</code></td><td><span class="tag tag-changed">修改</span></td><td>四行开关、迁移的写法、测试</td><td>实现说明跟上</td><td class="numeric">6</td></tr>
+      <tr><td><code>Documentations/Glossary.md</code></td><td><span class="tag tag-changed">修改</span></td><td>「iOS 风格」条目改写成四个开关的总称，列出各自的键</td><td>术语跟上</td><td class="numeric">6</td></tr>
+      <tr><td><code>CLAUDE.md</code></td><td><span class="tag tag-changed">修改</span></td><td>「结构」表 SharedUI 一行把「iOS 风格」开关改成四个样式开关</td><td>项目指令跟上</td><td class="numeric">6</td></tr>
+    </tbody>
+  </table>
+  </div>
+</section>
+
+<section id="motivation">
+  <h2>动机</h2>
+  <details>
+    <summary>一个开关管全部，只能全要或全不要；玻璃被绑在文件夹样式上</summary>
+    <div class="details-body">
+      <p>完整动机见愿景《<a href="../Visions/IOSStyleLaunchpad.md">iOS 风格的 Launchpad</a>》。这一步特有的：</p>
+      <ul>
+        <li><strong>一个开关管全部，只能全要或全不要</strong>：<code>SpringboardStyle</code> 只有 <code>.launchpad15</code> 与 <code>.ios</code> 两个值（<code>LaunchpadAwakenerPackage/Sources/LaunchpadAwakenerSpringboardCore/Interface/SpringboardPreferences.swift:6-16</code>），由 <code>com.apple.dock</code> 的 <code>springboard-style</code> 一个键决定（<code>:93-101</code>）。界面层二十几处分支都问同一个问题「是不是 <code>.ios</code>」，所以飞入飞出、3×3 文件夹、玻璃、搜索胶囊、iOS 角标、扫动的秒针总是一起出现、一起消失。</li>
+        <li><strong>用户想分开选</strong>：比如要 iOS 的文件夹但保留 15 的打开动画，或者只要玻璃。现在做不到，只能在终端里也找不到对应的键。</li>
+        <li><strong>玻璃被绑在文件夹样式上</strong>：关着的文件夹图标底板按 <code>folderStyle</code> 选 15 的白色方块还是玻璃（<code>SpringboardItemLayer.swift:391-402</code>），iOS 面板永远是玻璃（<code>SpringboardIOSFolderPanel.swift:186-189</code>），搜索胶囊永远是玻璃（<code>SpringboardControlLayers.swift:384-405</code>），15 的通栏面板永远是白色半透明。「材质」与「形状和动画」是两件事，现在却分不开。</li>
+      </ul>
+    </div>
+  </details>
+</section>
+
+<section id="research">
+  <h2>前期调研</h2>
+  <details>
+    <summary>样式从哪来、在哪被读</summary>
+    <div class="details-body">
+      <ul>
+        <li><strong>读取</strong>：<code>SpringboardPreferences.style</code>（<code>SpringboardPreferences.swift:95</code>）经 <code>style(in:)</code>（<code>:99-101</code>）只认严格等于 <code>ios</code> 的字符串。<code>SpringboardController.show</code> 建界面时读一次（<code>SpringboardController.swift:114</code>），存进这次的 <code>SpringboardInterface.style</code>（<code>SpringboardInterface.swift:37</code>、<code>:215</code>）；显示期间改偏好不影响已开着的界面。离屏自检同样读一次（<code>SpringboardSelfCheck.swift:29</code>），并把 <code>style.description</code> 写进日志（<code>:42</code>）；「Shown」日志也写它（<code>SpringboardController.swift:153</code>）。</li>
+        <li><strong>只有界面层分支</strong>：所有分支都在 <code>LaunchpadAwakenerSpringboardCore/Interface/</code>。其他模块只经 <code>LaunchpadStyleSetting</code> 读写这个键（<code>LaunchpadAwakenerSharedUI/LaunchpadStyleSetting.swift:16-58</code>），键名与取值在 <code>LaunchpadAwakenerShared/LaunchpadStyleIdentity.swift:10-14</code>。</li>
+        <li><strong>宿主读哪个域</strong>：注入版读 Dock 进程的 <code>UserDefaults.standard</code>，即 <code>com.apple.dock</code>（<code>PayloadCore/Host/DockSpringboardHost.swift:20</code>）；独立版读 <code>StandaloneEnvironment.dockPreferences</code>（<code>StandaloneCore/StandaloneSpringboardHost.swift:20</code>），同一个域。</li>
+      </ul>
+    </div>
+  </details>
+  <details>
+    <summary>每处分支属于哪一项</summary>
+    <div class="details-body">
+      <div class="table-wrap">
+      <table>
+        <thead><tr><th>位置</th><th>现在问什么</th><th>拆开后归哪个开关</th></tr></thead>
+        <tbody>
+          <tr><td><code>SpringboardInterface.swift:217-220</code>、<code>:254</code>、<code>:1153-1181</code>、<code>searchFieldDescription</code>（<code>:1889</code>）</td><td>建 15 的搜索框还是玻璃胶囊，框与托管文字区的几何</td><td>玻璃</td></tr>
+          <tr><td><code>:225</code>（<code>SpringboardPagedGrids</code> 的 <code>folderStyle</code>）、<code>:508</code>（<code>putIcons</code> 设 <code>itemLayer.folderStyle</code>）</td><td>关着的文件夹图标底板</td><td>玻璃</td></tr>
+          <tr><td><code>:288</code>（<code>OpenFolder.pageStyle</code>）、<code>:295</code>（<code>position.resolved(in:style:)</code>）</td><td>文件夹页码是库里的页还是显示页</td><td>iOS 文件夹</td></tr>
+          <tr><td><code>:826-835</code> <code>makeFolderPanel</code></td><td>15 的通栏面板还是 iOS 面板</td><td>iOS 文件夹（面板材质另看玻璃）</td></tr>
+          <tr><td><code>:1580</code></td><td>按在主页图标上能不能关掉正在打开的文件夹</td><td>iOS 文件夹</td></tr>
+          <tr><td><code>:317-341</code> <code>setVisibility</code>、<code>:355</code>（<code>animateEntrance</code>）、<code>:403</code>（<code>animateExit</code>）</td><td>1.05 缩放还是飞入飞出</td><td>iOS 打开动画</td></tr>
+          <tr><td><code>:530-536</code> <code>putClockSecondHand</code>、<code>:567-576</code> <code>startLiveIcons</code>（经 <code>showsClockSecondHand(style:in:)</code>，<code>SpringboardPreferences.swift:118-120</code>）</td><td>扫动的秒针与插件自己的秒针偏好</td><td>iOS 角标与秒针</td></tr>
+          <tr><td><code>:743-757</code> <code>putBadge</code>、<code>SpringboardItemLayer.setStatusLabel(style:)</code>（<code>SpringboardItemLayer.swift:634-693</code>）</td><td>15 的宿主角标还是 <code>SpringboardBadgeLayer</code>；文件夹角标带不带千分位</td><td>iOS 角标与秒针</td></tr>
+          <tr><td><code>SpringboardInterface+Dragging.swift:564</code>、<code>:749</code>、<code>:776</code>、<code>:892-906</code></td><td>iOS 面板的悬停、空页与显示页换算</td><td>iOS 文件夹</td></tr>
+        </tbody>
+      </table>
+      </div>
+    </div>
+  </details>
+  <details>
+    <summary>文件夹与面板的材质</summary>
+    <div class="details-body">
+      <ul>
+        <li><strong>关着的文件夹图标</strong>：<code>folderStyle</code> 的 <code>didSet</code>（<code>SpringboardItemLayer.swift:232-242</code>）重建底板与缩略网格；<code>makeFolderPlate</code>（<code>:391-402</code>）15 用白 0.9686、α 0.5 的普通图层（<code>folderBackdropColor</code>，<code>:165</code>），iOS 用 <code>SpringboardGlassLayer</code>。按下变暗、布局、缩放（<code>:318</code>、<code>:405</code>、<code>:561</code>）已经按 <code>backdropLayer is SpringboardGlassLayer</code> 分支，不看样式。缩略网格两种样式的几何相同（<code>SpringboardIOSFolderAnimationTests</code> 约 <code>:985-995</code> 断言两者的图标框与九个缩略图框一致），所以底板材质可以单独跟玻璃走。</li>
+        <li><strong>15 的通栏面板</strong>（<code>SpringboardFolderPanel.swift</code>）：<code>folderLayer</code> 下是被 <code>maskLayer</code> 遮住的 <code>maskContainerLayer</code>，里面依次是白色 <code>tintLayer</code>（<code>:78</code>，同一个 <code>folderBackdropColor</code>）、页与页码点；开合时 <code>tintLayer</code> 与 <code>maskLayer</code> 在同一个 0.25 秒的隐式动画事务里从文件夹底板的矩形与圆角变到面板矩形与圆角 36（<code>animateOpen</code> <code>:217-308</code>、<code>animateClose</code> <code>:310-373</code>）。面板打开时主页淡到 0、缩到 0.95（<code>showOpen</code> <code>:195-205</code>），所以面板背后只剩背景。它的页 <code>folderStyle</code> 固定 <code>.launchpad15</code>（<code>:64</code>），里面只有 App，没有文件夹，不受影响。</li>
+        <li><strong>iOS 面板</strong>（<code>SpringboardIOSFolderPanel.swift</code>）：<code>backgroundLayer</code> 是 <code>SpringboardGlassLayer</code>（<code>:89</code>、<code>makeBackgroundLayer</code> <code>:186-189</code>），挂在 <code>folderLayer</code> 下、<code>maskContainerLayer</code> 之外；标题编辑器 <code>SpringboardTitleEditorLayer(appearance: .ios)</code>（<code>:94</code>）；页 <code>folderStyle: .ios</code>（<code>:140</code>）。打开时主页模糊 9、蒙 25% 暗色但仍可见。</li>
+        <li><strong>玻璃的退回</strong>：<code>SpringboardGlassLayer</code> 建不出玻璃时用 <code>makeFallback</code>（<code>System/SpringboardGlassLayer.swift:290-300</code>）：一个带 15 模糊 30 与饱和度 1.8（<code>QuartzCorePrivate.blurAndSaturationFilters()</code>）的 <code>CABackdropLayer</code>，同样的圆角；<code>animateShape(from:to:animation:)</code> 对它照样动 position、bounds、cornerRadius（<code>:350-380</code>）。测试替换 <code>Components</code>（<code>:47-60</code>）就能走到它，<code>SpringboardIOSFolderAnimationTests.fallsBackToBlurWhenGlassUnavailable</code>（约 <code>:998</code>）验证过 iOS 面板在退回时照常弹簧开合。退回时会记一条「建不出玻璃」的日志（<code>:136-145</code>）。</li>
+        <li><strong>玻璃形状随事务动画</strong>：<code>SpringboardGlassLayer</code> 的 <code>shapeFrame</code> 与 <code>shapeCornerRadius</code> 改动按当前事务做隐式动画（类注释，<code>:21-24</code>），所以它能跟 15 面板那种 0.25 秒的隐式事务。</li>
+      </ul>
+    </div>
+  </details>
+  <details>
+    <summary>设置界面</summary>
+    <div class="details-body">
+      <ul>
+        <li><strong>控制面板</strong>（<code>AppUI/ControlPanel/ControlPanelViewController.swift</code>）：<code>launchpadStyleSwitch</code> 与 <code>launchpadStyleRow</code>（<code>:89-90</code>，副标题「Glass search field and iOS animations. Takes effect the next time Launchpad opens.」）、悬停提示（<code>:226</code>）、SIP 开着时「Launchpad」一节只放这一行（<code>:234-243</code>）、正常时排在 <code>dockAppsIconRow</code> 与 <code>dockBuildRow</code> 之间（<code>:257-263</code>）、动作（<code>:324-326</code>）、观察（<code>:437-439</code>）、每次刷新读回（<code>:209</code>）。</li>
+        <li><strong>独立版设置</strong>（<code>StandaloneCore/StandaloneSettings.swift</code>）：<code>StandaloneSettingsViewController</code> 一个分组，行标题带冒号、没有副标题，「下次打开生效」写在悬停提示里（<code>:88-90</code>、<code>:100-101</code>、<code>:123-125</code>、<code>:144</code>）。</li>
+        <li><strong>两边的设置</strong>都持有一个 <code>LaunchpadStyleSetting</code>，经 swift-navigation 的 <code>observe</code> 把它的 <code>isIOSStyle</code> 同步到开关。</li>
+      </ul>
+    </div>
+  </details>
+  <details>
+    <summary>钉着样式的测试；推测，待验证</summary>
+    <div class="details-body">
+      <p><code>SpringboardPreferencesTests</code>、<code>LaunchpadStyleSettingTests</code>（SharedUI）、<code>SpringboardFlyInTests</code>、<code>SpringboardFlyOutVisibilityTests</code>、<code>SpringboardIOSFolderAnimationTests</code>、<code>SpringboardIOSFolderDraggingTests</code>、<code>SpringboardIOSFolderRenamingTests</code>、<code>SpringboardPositionTests</code>、<code>SpringboardSearchCapsuleTests</code>、<code>SpringboardBadgeLayerTests</code>、<code>LiveIconRendererTests</code>、<code>SpringboardGlassLayerTests</code>。它们大多用 <code>style: .ios</code> 或 <code>.launchpad15</code> 建界面，新模型里两者仍是「全开」与「全关」，读起来不变。</p>
+      <div class="callout callout-note">
+        <p><strong>推测，待验证</strong>：15 的通栏面板换成玻璃后，开合 0.25 秒内多一块几乎通栏的背板滤镜，帧率应与 iOS 面板（面积小得多）或整屏的 Dock 玻璃背景相当；C1 在测试 MacBook 上录屏看是否掉帧。</p>
+      </div>
+    </div>
+  </details>
+</section>
+
+<section id="proposal">
+  <h2>提议方案</h2>
+  <details open>
+    <summary>四个开关</summary>
+    <div class="details-body">
+      <ul>
+        <li><strong>iOS 打开动画</strong>：开时打开 Launchpad 图标飞入、收起时飞出，捏合时按可见度散开；关时是 15 的整体 1.05 → 1 缩放与淡入。</li>
+        <li><strong>iOS 文件夹</strong>：开时是 3×3 面板、每 9 个一页的显示页、弹簧开合、合上时文件夹图标从面板大小缩回、面板背后主页的模糊与暗色、iOS 的改名框与标题字体、窄面板上的页码点、iOS 的拖动规则、记位置时按显示页记；关时是 15 的通栏面板与它的拖动规则。</li>
+        <li><strong>玻璃</strong>：决定文件夹面板、关着的文件夹图标底板与搜索框三处的材质，与文件夹样式无关。
+          <ul>
+            <li>开：三处都是自搭玻璃（<code>SpringboardGlassLayer</code>），搜索框是 iOS 的玻璃胶囊。</li>
+            <li>关：三处都是 15 的材质：底板是 15 的白 97%、α 0.5，搜索框是 15 的贴图框。iOS 面板在 15 里没有对应物，玻璃关时用 <code>SpringboardGlassLayer</code> 现成的非玻璃退回：15 的模糊与饱和度、同样的圆角、跟着同样的形状动画。</li>
+            <li>15 的通栏面板在玻璃开时，白色的 <code>tintLayer</code> 换成一块 <code>SpringboardGlassLayer</code>，跟着面板原有的 0.25 秒隐式事务从底板形状长到面板形状、再缩回去。</li>
+            <li>现有的 <code>springboard-background</code>（整屏背景是模糊壁纸还是 Dock 的玻璃）不归这个开关，仍是另一项设置。</li>
+          </ul>
+        </li>
+        <li><strong>iOS 角标与秒针</strong>：开时是 iOS 的 <code>SpringboardBadgeLayer</code>（弹出、交叉淡化，文件夹角标带当前地区的千分位）与时钟上扫动的秒针；关时是宿主的 15 角标，时钟照插件自己的秒针偏好（<code>com.apple.clock.docktile.showSecondHand</code>）。</li>
+      </ul>
+    </div>
+  </details>
+  <details>
+    <summary>偏好与迁移</summary>
+    <div class="details-body">
+      <ul>
+        <li><strong>四个布尔键，都在 <code>com.apple.dock</code></strong>：<code>springboard-ios-opening-animation</code>、<code>springboard-ios-folders</code>、<code>springboard-glass</code>、<code>springboard-ios-badges</code>。和其他 <code>springboard-*</code> 键放在一起，两个宿主已经读这个域，不需要经 payload 通道。</li>
+        <li><strong>读法</strong>：每个开关单独看自己的键；键存在就按布尔值读。键不存在时，旧键 <code>springboard-style</code> 是 <code>ios</code> 则读作开，否则读作关。所以已开「iOS 风格」的用户什么都不用做，四项全开；在终端里只写了一个新键的，其余三项仍按旧键读。</li>
+        <li><strong>写法</strong>：任何一个 App 的设置里第一次改动任何一个开关，把四个键全部按当时显示的值写下，并删掉旧键。之后旧键不再存在，迁移只发生一次；没在设置里改过的用户，旧键一直留着、一直按它读，也不出错。</li>
+        <li><strong>每次打开读一次</strong>：四个开关在 <code>show</code> 时一起读，存进这次的界面；显示期间改开关只影响下一次打开。</li>
+      </ul>
+    </div>
+  </details>
+  <details open>
+    <summary>每种组合怎么画</summary>
+    <div class="details-body">
+      <p>每个界面部件只问它自己那一项，规则如下；没列出的部件只受一项控制，组合不影响它。</p>
+      <ul>
+        <li><strong>iOS 打开动画 + 15 文件夹</strong>：
+          <ul>
+            <li>打开时没有文件夹开着：主页图标飞入，与现在的 iOS 风格相同。</li>
+            <li>恢复上次开着的 15 面板时：15 面板打开时主页已淡到 0，飞入看不见，所以不挂飞入动画，只照 <code>setVisibility</code> 把面板从 1.05 缩到 1、淡入；收起时同理只放大淡出面板。</li>
+            <li>捏合：可见度同时驱动开着的面板的缩放与主页的散开（主页在 15 面板下不可见时只缩放面板）。</li>
+          </ul>
+        </li>
+        <li><strong>15 打开动画 + iOS 文件夹</strong>：iOS 面板背后主页仍可见，所以 <code>setVisibility</code> 与进退场把开着的 iOS 面板和主页一起从 1.05 缩到 1（各自绕自己的中心），不飞入；没有文件夹开着时与现在的 15 相同。</li>
+        <li><strong>iOS 文件夹 + 玻璃关</strong>：面板背景用 <code>SpringboardGlassLayer</code> 的退回（15 的模糊加同样圆角），开合弹簧、主页的模糊与暗色、标题与页码不变；底板是 15 的白色方块，合上时它照常从面板大小缩回，面板淡出、白色底板淡入。故意选的退回不记「建不出玻璃」的日志。</li>
+        <li><strong>15 文件夹 + 玻璃开</strong>：通栏面板的白色换成玻璃，形状在同一个隐式事务里从底板长到面板；底板是玻璃，打开时被面板盖住并隐藏，与现在相同。面板背后主页已淡出，玻璃折射的是背景（模糊壁纸或 Dock 玻璃）。</li>
+        <li><strong>搜索框只看玻璃</strong>：玻璃开就是胶囊，关就是 15 的贴图框，与另外三项无关。</li>
+        <li><strong>角标与秒针只看第四项</strong>：与文件夹样式无关，iOS 面板里的 App 角标也按这一项画。</li>
+      </ul>
+    </div>
+  </details>
+  <details>
+    <summary>两个 App 的设置；自检与日志</summary>
+    <div class="details-body">
+      <ul>
+        <li><strong>控制面板「Launchpad」一节</strong>：原来的「iOS style」一行换成四行 <code>NSSwitch</code>，标题「iOS opening animation」「iOS folders」「Glass」「iOS badges and second hand」，各带一行副标题，以「Takes effect the next time Launchpad opens.」结尾；放在原来那一行的位置，即「Use the Launchpad icon for Apps」之后、「Dock build」之前。SIP 开着时这一节仍只有这四行。</li>
+        <li><strong>独立版设置窗口</strong>：原来的「iOS Style:」一行换成四行，照这个表单的写法：标题带冒号（「iOS Opening Animation:」「iOS Folders:」「Glass:」「iOS Badges and Second Hand:」）、没有副标题，说明与「下次打开生效」写在悬停提示里。</li>
+        <li><strong>两边共用 <code>LaunchpadStyleSetting</code></strong>：它变成四个开关的设置，界面出现时与控制面板每次刷新时 <code>refresh()</code> 从偏好读回，终端里改的值也看得到。</li>
+        <li><strong>自检与日志</strong>：离屏自检与「Shown」日志写出四个开关各自开没开（取代现在的「macOS 15's / the iOS style」），测试机上不打开界面也能确认读到了什么。</li>
+      </ul>
+    </div>
+  </details>
+  <details open>
+    <summary>非目标</summary>
+    <div class="details-body">
+      <ul>
+        <li><strong>显示期间切换立即生效</strong>：和其他 <code>springboard-*</code> 键一样下次打开生效，界面层的「每次显示读一次」不变。</li>
+        <li><strong>改 <code>springboard-background</code></strong>：整屏背景是另一项设置，与玻璃开关无关，愿景也排除了把背景换成玻璃。</li>
+        <li><strong>上面没写到的新样子</strong>：只做四项的组合；比如「iOS 面板配 15 的白色」「15 面板配 iOS 的开合弹簧」这类新的混搭不做。</li>
+      </ul>
+    </div>
+  </details>
+</section>
+
+<section id="design">
+  <h2>详细设计</h2>
+  <details>
+    <summary>样式的形状</summary>
+    <div class="details-body">
+      <p>建议的形状，最终照 <code>apple-style-api-design</code> skill 在实现时定：</p>
+<pre><code><span class="token-comment">// LaunchpadAwakenerShared</span>
+<span class="token-keyword">public enum</span> LaunchpadStyleIdentity {
+    <span class="token-keyword">public static let</span> preferencesDomain = <span class="token-string">"com.apple.dock"</span>
+    <span class="token-keyword">public static let</span> iOSOpeningAnimationKey = <span class="token-string">"springboard-ios-opening-animation"</span>
+    <span class="token-keyword">public static let</span> iOSFoldersKey = <span class="token-string">"springboard-ios-folders"</span>
+    <span class="token-keyword">public static let</span> glassKey = <span class="token-string">"springboard-glass"</span>
+    <span class="token-keyword">public static let</span> iOSBadgesKey = <span class="token-string">"springboard-ios-badges"</span>
+    <span class="token-comment">/// The single switch before these four; read only while a new key is absent, removed on the first write.</span>
+    <span class="token-keyword">public static let</span> legacyKey = <span class="token-string">"springboard-style"</span>
+    <span class="token-keyword">public static let</span> legacyIOSValue = <span class="token-string">"ios"</span>
+}
+
+<span class="token-comment">// SpringboardCore</span>
+<span class="token-keyword">package struct</span> SpringboardStyle: <span class="token-type">OptionSet</span>, <span class="token-type">Sendable</span>, <span class="token-type">Hashable</span>, <span class="token-type">CustomStringConvertible</span> {
+    <span class="token-keyword">package let</span> rawValue: <span class="token-type">Int</span>
+    <span class="token-keyword">package init</span>(rawValue: <span class="token-type">Int</span>)
+
+    <span class="token-keyword">package static let</span> iOSOpeningAnimation = SpringboardStyle(rawValue: <span class="token-number">1</span> &lt;&lt; <span class="token-number">0</span>)
+    <span class="token-keyword">package static let</span> iOSFolders = SpringboardStyle(rawValue: <span class="token-number">1</span> &lt;&lt; <span class="token-number">1</span>)
+    <span class="token-keyword">package static let</span> glass = SpringboardStyle(rawValue: <span class="token-number">1</span> &lt;&lt; <span class="token-number">2</span>)
+    <span class="token-keyword">package static let</span> iOSBadges = SpringboardStyle(rawValue: <span class="token-number">1</span> &lt;&lt; <span class="token-number">3</span>)
+
+    <span class="token-comment">/// macOS 15's Launchpad: every option off.</span>
+    <span class="token-keyword">package static let</span> launchpad15: SpringboardStyle = []
+    <span class="token-comment">/// Every option on: what the single "iOS style" switch turned on.</span>
+    <span class="token-keyword">package static let</span> ios: SpringboardStyle = [.iOSOpeningAnimation, .iOSFolders, .glass, .iOSBadges]
+
+    <span class="token-comment">/// "iOS opening animation on, iOS folders off, glass on, iOS badges off", for the logs.</span>
+    <span class="token-keyword">package var</span> description: <span class="token-type">String</span> { <span class="token-keyword">get</span> }
+}
+
+<span class="token-keyword">extension</span> SpringboardPreferences {
+    <span class="token-keyword">package static var</span> style: SpringboardStyle { <span class="token-keyword">get</span> }
+    <span class="token-keyword">static func</span> style(in preferences: <span class="token-type">UserDefaults</span>) -&gt; SpringboardStyle
+}</code></pre>
+      <ul>
+        <li><code>.launchpad15</code> 与 <code>.ios</code> 留着，现有测试的 <code>style: .ios</code> / <code>.launchpad15</code> 读起来仍是「全开」与「全关」。</li>
+        <li>现在的 <code>switch style { case .launchpad15: … case .ios: … }</code> 都改成 <code>if style.contains(.&lt;那一项&gt;)</code>。</li>
+        <li><code>SpringboardItemLayer.folderStyle</code> 照旧收整份样式，只读 <code>.glass</code>；<code>didSet</code> 比较 <code>folderStyle.contains(.glass) != oldValue.contains(.glass)</code> 才重建底板。</li>
+        <li><code>SpringboardPosition.OpenFolder.pageStyle</code> 照旧存这次的整份样式；<code>folderPageIndex(of:in:style:)</code> 只比较两边的 <code>.iOSFolders</code>。只改了玻璃或角标时，页码原样保留。</li>
+      </ul>
+    </div>
+  </details>
+  <details>
+    <summary>读法与迁移</summary>
+    <div class="details-body">
+<pre><code><span class="token-keyword">static func</span> style(in preferences: <span class="token-type">UserDefaults</span>) -&gt; SpringboardStyle {
+    <span class="token-keyword">let</span> legacyIsIOS = preferences.string(forKey: LaunchpadStyleIdentity.legacyKey) == LaunchpadStyleIdentity.legacyIOSValue
+    <span class="token-keyword">func</span> isOn(_ key: <span class="token-type">String</span>) -&gt; <span class="token-type">Bool</span> {
+        preferences.object(forKey: key) == <span class="token-keyword">nil</span> ? legacyIsIOS : preferences.bool(forKey: key)
+    }
+    <span class="token-keyword">var</span> style: SpringboardStyle = []
+    <span class="token-keyword">if</span> isOn(LaunchpadStyleIdentity.iOSOpeningAnimationKey) { style.insert(.iOSOpeningAnimation) }
+    <span class="token-keyword">if</span> isOn(LaunchpadStyleIdentity.iOSFoldersKey) { style.insert(.iOSFolders) }
+    <span class="token-keyword">if</span> isOn(LaunchpadStyleIdentity.glassKey) { style.insert(.glass) }
+    <span class="token-keyword">if</span> isOn(LaunchpadStyleIdentity.iOSBadgesKey) { style.insert(.iOSBadges) }
+    <span class="token-keyword">return</span> style
+}</code></pre>
+      <ul>
+        <li>键存在时按 <code>bool(forKey:)</code> 读，终端里的 <code>-bool YES</code>、<code>-int 1</code>、字符串 <code>YES</code> 都算开。</li>
+        <li><code>LaunchpadStyleSetting</code> 用同一套规则读（经 <code>LaunchpadStyleIdentity</code> 的键，SharedUI 不依赖 SpringboardCore，规则写一份在 <code>LaunchpadStyleSetting</code> 里，两处由各自的测试钉住同一张真值表）。</li>
+      </ul>
+    </div>
+  </details>
+  <details>
+    <summary>设置的形状</summary>
+    <div class="details-body">
+<pre><code><span class="token-macro">@Observable</span> <span class="token-macro">@MainActor</span>
+<span class="token-keyword">public final class</span> LaunchpadStyleSetting {
+    <span class="token-keyword">public struct</span> Options: <span class="token-type">OptionSet</span>, <span class="token-type">Sendable</span>, <span class="token-type">Hashable</span> {
+        <span class="token-keyword">public static let</span> iOSOpeningAnimation, iOSFolders, glass, iOSBadges: Options
+    }
+    <span class="token-comment">/// What the springboard would read now, legacy key included.</span>
+    <span class="token-keyword">public private(set) var</span> options: Options
+    <span class="token-keyword">public init</span>(userDefaults: <span class="token-type">UserDefaults</span> = LaunchpadStyleSetting.dockPreferences)
+    <span class="token-comment">/// Writes all four keys as `options` with this change, and removes the legacy key.</span>
+    <span class="token-keyword">public func</span> setEnabled(_ isEnabled: <span class="token-type">Bool</span>, for option: Options)
+    <span class="token-keyword">public func</span> refresh()
+}</code></pre>
+      <ul>
+        <li><code>setEnabled(_:for:)</code> 先算出新的 <code>options</code>，再把四个键都按布尔值写下、删掉 <code>springboard-style</code>。四个都关时也写四个 <code>false</code>：旧键已删，写下的值就是用户的选择。</li>
+        <li><code>refresh()</code> 照旧只读不写，值没变时不改属性（<code>@Observable</code> 对相等的值也通知，控制面板每 3 秒刷新一次）。</li>
+      </ul>
+    </div>
+  </details>
+  <details>
+    <summary>进退场与开着的面板</summary>
+    <div class="details-body">
+<pre><code><span class="token-keyword">protocol</span> SpringboardOpenFolder {
+    <span class="token-comment">/// Whether the main pages are out of sight while this panel shows: macOS 15's panel fades them to 0.</span>
+    <span class="token-keyword">var</span> hidesMainPages: <span class="token-type">Bool</span> { <span class="token-keyword">get</span> }
+}</code></pre>
+      <ul>
+        <li><code>setVisibility(_:)</code>：
+          <ul>
+            <li><code>.iOSOpeningAnimation</code> 开：开着的面板照现在缩放；<code>hidesMainPages</code> 为假（或没有面板）时主页按可见度散开。</li>
+            <li>关：开着的面板缩放；没有面板或 <code>hidesMainPages</code> 为假时 <code>springboardLayer</code> 也缩放。</li>
+          </ul>
+        </li>
+        <li><code>animateEntrance</code> / <code>animateExit</code>：飞入飞出只在 <code>.iOSOpeningAnimation</code> 开、且没有挡住主页的面板时挂；被缩放的图层取法与 <code>setVisibility</code> 相同。</li>
+      </ul>
+    </div>
+  </details>
+  <details>
+    <summary>15 面板的玻璃；iOS 面板的故意退回</summary>
+    <div class="details-body">
+      <h3>15 面板的玻璃</h3>
+      <ul>
+        <li><code>SpringboardFolderPanel.init</code> 多一个 <code>usesGlass: Bool</code>（<code>makeFolderPanel</code> 传 <code>style.contains(.glass)</code>）。</li>
+        <li>用玻璃时：
+          <ul>
+            <li>建 <code>glassLayer = SpringboardGlassLayer(appearance: .system, groupName: SpringboardIOSFolderPanel.glassGroupName)</code>，frame 为 <code>folderLayer.bounds</code>，插在 <code>maskContainerLayer</code> 之下。玻璃的外缘与高光会越过形状，放在遮罩里会被剪掉，这一点与 iOS 面板的做法相同。</li>
+            <li><code>tintLayer</code> 不加进 <code>maskContainerLayer</code>。</li>
+          </ul>
+        </li>
+        <li>凡是现在 <code>for panelLayer in [tintLayer, maskLayer]</code> 设 frame 与圆角的地方（<code>init</code>、<code>animateOpen</code> 的起止、<code>animateClose</code>），同一事务里再设 <code>glassLayer.shapeFrame</code> 与 <code>shapeCornerRadius</code>。玻璃形状随事务做隐式动画，时长、曲线与遮罩一致；中途反转时也从呈现值出发，与遮罩相同。</li>
+        <li>「减少动态效果」时 <code>folderLayer.opacity = 0</code> 整体淡出，<code>folderLayer.allowsGroupOpacity</code> 已是 false，玻璃单独淡出，不离屏绘制。</li>
+      </ul>
+      <h3>iOS 面板的故意退回</h3>
+      <ul>
+        <li><code>SpringboardGlassLayer</code> 加一个入口，直接建退回的模糊。建议用一个静态工厂，或给 <code>Components</code> 加一个 <code>.blurOnly</code>。它与「建不出玻璃」走同一个 <code>makeFallback</code>，只是不调 <code>logFallback</code>。</li>
+        <li><code>SpringboardIOSFolderPanel.init</code> 多一个 <code>usesGlass: Bool</code>，<code>makeBackgroundLayer</code> 据此二选一。其余代码只认 <code>SpringboardGlassLayer</code> 的形状接口，不用改。</li>
+      </ul>
+    </div>
+  </details>
+</section>
+
+<section id="impact">
+  <h2>影响</h2>
+  <details>
+    <summary>用户可见变化、可发现性、数据与配置兼容、性能</summary>
+    <div class="details-body">
+      <h3>用户可见变化</h3>
+      <ul>
+        <li>两个 App 的设置里，「iOS style」/「iOS Style:」一行换成四行开关。</li>
+        <li>现在能单独要某一项：比如只开玻璃，文件夹仍是 15 的通栏面板但材质是玻璃、底板是玻璃、搜索框是玻璃胶囊，打开动画与角标仍是 15 的。</li>
+        <li>两种新样子：15 的通栏面板配玻璃，iOS 面板配 15 的模糊。其余每种组合都由已有的部件拼成。</li>
+        <li>四项全开与原来的「iOS 风格」完全相同，四项全关与原来的默认完全相同。</li>
+      </ul>
+      <h3>可发现性</h3>
+      <p>四行开关在原来那一行的位置。控制面板每行的副标题说明这一项管什么，且都写「下次打开生效」；独立版写在悬停提示里。四项默认都关：项目的定位是复刻 15。</p>
+      <h3>数据与配置兼容</h3>
+      <ul>
+        <li><strong>已开「iOS 风格」的用户</strong>：<code>springboard-style = ios</code> 还在，四个新键都没有，四项都读作开，样子不变。在任何一个 App 里第一次改开关时，四个键按当时的值写下，旧键删掉。</li>
+        <li><strong>没开过的用户</strong>：没有任何键，四项都关，与现在相同。</li>
+        <li><strong>回退到旧版 App</strong>：旧版只认 <code>springboard-style</code>。迁移前回退一切照旧；迁移后旧键已删，旧版显示 15 的样子，用户在旧版里重新打开「iOS 风格」即可。</li>
+        <li>布局库不变，切换任何一项都不改用户的布局。</li>
+      </ul>
+      <h3>性能（玻璃配 15 的通栏面板）</h3>
+      <p>15 面板几乎通栏，玻璃开时，开合的 0.25 秒内多一块大背板的 <code>glassBackground</code> 滤镜。玻璃参数按形状短边计算、在大尺寸处封顶，所以滤镜本身不随面积变复杂，代价主要在背板采样的面积上，与整屏的 Dock 玻璃背景是同一量级。面板打开后主页已淡出、静止不动，背板只在开合与翻页时重绘。C1 在测试 MacBook 上录屏核对开合时不掉帧；掉帧的话，先在决策日志记下实测，再决定是否在开合期间把玻璃换成退回的模糊。</p>
+    </div>
+  </details>
+</section>
+
+<section id="steps">
+  <h2>落地步骤</h2>
+  <details open>
+    <summary>6 步加 1 个检查点，带验收（证据实现时填）</summary>
+    <div class="details-body">
+      <ol>
+        <li><strong>样式模型、四个键、迁移与读取</strong> —— 改动地图 <code>LaunchpadStyleIdentity</code>、<code>SpringboardStyle</code> / <code>SpringboardPreferences</code>、<code>SpringboardSelfCheck</code> / <code>SpringboardController</code>、<code>SpringboardInterface</code>（判断改成「四项全开」）、<code>SpringboardPreferencesTests</code>
+          <ul>
+            <li>依赖：无</li>
+            <li>行为：<code>readsEveryOptionOffWhenNoKeyIsSet</code>；<code>readsEachOptionFromItsOwnKey</code>；<code>readsAbsentKeysAsOnWhileLegacyStyleIsIOS</code>；<code>prefersNewKeyOverLegacyStyle</code>；<code>ignoresLegacyValueOtherThanLowercaseIOS</code>；<code>launchpad15IsEmptyAndIOSHoldsAllFourOptions</code>；<code>describesEachOptionForTheLogs</code>；<code>readsStyleOncePerShow</code></li>
+            <li>验收：<code>queued-build swift test --filter SpringboardPreferencesTests</code> → 退出码 0；不带过滤的全量 <code>swift test</code> 退出码 0，证明界面行为不变（只有单元测试）</li>
+            <li>证据：</li>
+          </ul>
+        </li>
+        <li><strong>iOS 打开动画单独成立</strong> —— <code>SpringboardInterface</code>（<code>setVisibility</code>、<code>animateEntrance</code>、<code>animateExit</code>）、<code>SpringboardOpenFolder.hidesMainPages</code>、<code>SpringboardFlyInTests</code>、<code>SpringboardFlyOutVisibilityTests</code>
+          <ul>
+            <li>依赖：步骤 1</li>
+            <li>行为：<code>fliesInWithIOSOpeningAnimationAlone</code>；<code>zoomsFrom105WithoutIOSOpeningAnimationEvenWithIOSFolders</code>；<code>scalesOpenIOSPanelAndMainPagesTogetherInLaunchpad15Opening</code>；<code>scalesOpenLaunchpad15PanelInIOSOpening</code>；<code>skipsFlyInWhileLaunchpad15PanelHidesMainPages</code>；<code>pinchSpreadsMainPagesOnlyWhenTheyShow</code></li>
+            <li>验收：<code>queued-build swift test --filter "SpringboardFlyInTests|SpringboardFlyOutVisibilityTests"</code> → 退出码 0；全量退出码 0；测试机上的录屏并入 C1</li>
+            <li>证据：</li>
+          </ul>
+        </li>
+        <li><strong>iOS 文件夹与玻璃脱钩，底板跟玻璃，iOS 面板的退回</strong> —— <code>makeFolderPanel</code> / <code>position</code> / <code>restore</code> / 按压规则、<code>SpringboardInterface+Dragging</code>、<code>SpringboardPosition</code>、<code>SpringboardIOSFolderPanel</code>、<code>SpringboardGlassLayer</code>（故意的退回）、<code>SpringboardItemLayer</code>、<code>SpringboardPagedGrids</code> / <code>SpringboardPageGrid</code>、第 3 步的测试
+          <ul>
+            <li>依赖：步骤 1</li>
+            <li>行为：<code>buildsIOSPanelWithIOSFoldersAlone</code>；<code>iOSPanelUsesBlurFallbackWhenGlassIsOff</code>；<code>deliberateBlurDoesNotLogGlassFailure</code>；<code>iOSPanelBlurFallbackSpringsWithThePanel</code>；<code>folderPlateFollowsGlassNotFolderStyle</code>；<code>closingZoomLandsOnPlainPlateWhenGlassIsOff</code>；<code>keepsFolderPageIndexWhenOnlyGlassOrBadgesChanged</code>；<code>convertsFolderPageIndexWhenIOSFoldersChanged</code>；<code>dragRulesFollowIOSFoldersAlone</code>；<code>pressOnMainPageIconClosesOpeningIOSFolderWithIOSFoldersAlone</code></li>
+            <li>验收：<code>queued-build swift test --filter "SpringboardIOSFolder|SpringboardPositionTests|SpringboardGlassLayerTests"</code> → 退出码 0；全量退出码 0；测试机上的截图与录屏并入 C1</li>
+            <li>证据：</li>
+          </ul>
+        </li>
+        <li><strong>15 面板与底板的玻璃，胶囊与贴图框</strong> —— <code>SpringboardFolderPanel</code>（<code>glassLayer</code>）、<code>SpringboardInterface</code>（搜索框）、<code>SpringboardFolderAnimationTests</code>、<code>SpringboardSearchCapsuleTests</code>
+          <ul>
+            <li>依赖：步骤 3</li>
+            <li>行为：<code>launchpad15PanelUsesGlassWhenGlassIsOn</code>；<code>launchpad15PanelGlassGrowsFromPlateInTheSameTransactionAsTheMask</code>；<code>launchpad15PanelGlassTurnsBackWithACloseWhileOpening</code>；<code>launchpad15PanelKeepsWhiteTintWhenGlassIsOff</code>；<code>launchpad15PanelGlassSitsOutsideTheMask</code>；<code>searchFieldIsCapsuleOnlyWhenGlassIsOn</code>；<code>searchFieldIsLaunchpad15FieldWhenGlassIsOffWhateverElseIsOn</code>；<code>hostsSearchTextAtTheGeometryOfTheFieldShown</code></li>
+            <li>验收：<code>queued-build swift test --filter "SpringboardFolderAnimationTests|SpringboardSearchCapsuleTests"</code> → 退出码 0；全量退出码 0；独立版 <code>--self-check</code> 在测试 MacBook 上写出四项与搜索框（胶囊或 15 的框）并入 C1</li>
+            <li>证据：</li>
+          </ul>
+        </li>
+        <li><strong>角标与秒针的开关</strong> —— <code>putClockSecondHand</code> / <code>startLiveIcons</code> / <code>putBadge</code>、<code>showsClockSecondHand</code>、<code>setStatusLabel</code>、<code>SpringboardBadgeLayerTests</code>、<code>LiveIconRendererTests</code>
+          <ul>
+            <li>依赖：步骤 1</li>
+            <li>行为：<code>drawsIOSBadgeWithIOSBadgesAlone</code>；<code>drawsHostBadgeWhenIOSBadgesIsOffEvenWithIOSFolders</code>；<code>groupsFolderBadgeDigitsOnlyWithIOSBadges</code>；<code>sweepsSecondHandOnlyWithIOSBadges</code>；<code>honoursPluginSecondHandPreferenceWhenIOSBadgesIsOff</code></li>
+            <li>验收：<code>queued-build swift test --filter "SpringboardBadgeLayerTests|LiveIconRendererTests"</code> → 退出码 0；全量退出码 0；自检日志里的时钟出图与秒针并入 C1</li>
+            <li>证据：</li>
+          </ul>
+        </li>
+        <li><strong>两个 App 的四行开关与写入时迁移</strong> —— <code>LaunchpadStyleSetting</code>、<code>LaunchpadStyleSettingTests</code>、<code>ControlPanelViewController</code>、<code>StandaloneSettings</code>、文档各行
+          <ul>
+            <li>依赖：步骤 1</li>
+            <li>行为：<code>readsFourSwitchesFromTheirKeys</code>；<code>readsLegacyIOSValueAsAllFourOn</code>；<code>firstChangeWritesAllFourKeysAndRemovesLegacyKey</code>；<code>writesFalseForSwitchesTurnedOff</code>；<code>refreshReadsBackValuesChangedInTerminal</code>；<code>refreshDoesNotWrite</code></li>
+            <li>验收：<code>queued-build swift test --filter LaunchpadStyleSettingTests</code> → 退出码 0；两个 scheme 的 <code>queued-build ./RunScript.sh --no-launch</code> 退出码 0、切片校验通过；测试 MacBook 上 <code>defaults write com.apple.dock springboard-style ios</code> 后打开控制面板四项都开，切一项后 <code>defaults read com.apple.dock</code> 有四个新键、没有 <code>springboard-style</code>；要你看：两边四行开关的位置与文字</li>
+            <li>证据：</li>
+          </ul>
+        </li>
+      </ol>
+      <p><strong>C1. 检查点：四个开关在两版上各自成立、任意组合都画得通</strong> —— 依赖：步骤 2、3、4、5、6</p>
+      <ul>
+        <li>验收：
+          <ul>
+            <li>在测试 MacBook（macOS 27）上，注入版与独立版各做：每个开关单开一次、四项全开、四项全关，各打开一次 Launchpad；用 <code>screencapture -v</code> 录下文件夹的开与合、Launchpad 的打开与收起，或在关键帧截图。</li>
+            <li>看到什么算成功：四项全开与原「iOS 风格」相同，四项全关与 15 相同；单开玻璃时 15 通栏面板是玻璃、从底板长出，搜索框是胶囊；单开 iOS 文件夹时 iOS 面板是 15 的模糊、底板是白色，合上时缩回白色底板；单开打开动画时图标飞入、文件夹是 15 的；单开角标时角标与秒针是 iOS 的。录屏里 15 面板配玻璃开合不掉帧。</li>
+            <li>26 虚拟机：照「只换 payload」的做法换上新 payload，验四项全开（注入后签名全吻合、打开是 iOS 风格），测完还原。</li>
+          </ul>
+        </li>
+        <li>证据：</li>
+      </ul>
+    </div>
+  </details>
+</section>
+
+<section id="results">
+  <h2>实测结果</h2>
+  <p>实现后填写。</p>
+</section>
+
+<section id="log">
+  <h2>决策日志</h2>
+  <details>
+    <summary>16 条，最近一条：独立版四行照它表单的写法</summary>
+    <div class="details-body">
+      <div class="table-wrap">
+      <table>
+        <thead><tr><th>日期</th><th>变更</th><th>说明</th></tr></thead>
+        <tbody>
+          <tr><td class="numeric">2026-12-20</td><td>Created as Draft</td><td>一个「iOS 风格」开关只能全要或全不要，用户想分别选择打开动画、文件夹、玻璃、角标与秒针</td></tr>
+          <tr><td class="numeric">2026-12-20</td><td>拆成四个独立开关，默认都关</td><td>用户批准；四项各管一块互不重叠，默认关延续「复刻 15」的定位</td></tr>
+          <tr><td class="numeric">2026-12-20</td><td>玻璃单独成一项，管文件夹面板、文件夹底板与搜索框三处材质，与文件夹样式无关</td><td>用户批准；材质与形状、动画是两件事</td></tr>
+          <tr><td class="numeric">2026-12-20</td><td>iOS 面板在玻璃关时用 <code>SpringboardGlassLayer</code> 现成的模糊退回；15 面板在玻璃开时把白色换成跟着隐式事务的玻璃</td><td>用户批准；iOS 面板在 15 里没有对应物，退回已有测试覆盖</td></tr>
+          <tr><td class="numeric">2026-12-20</td><td><code>springboard-background</code> 仍是另一项设置</td><td>用户批准；整屏背景与部件材质无关</td></tr>
+          <tr><td class="numeric">2026-12-20</td><td>仍是每次打开读一次，下次打开生效</td><td>用户批准；与其他 <code>springboard-*</code> 键一致</td></tr>
+          <tr><td class="numeric">2026-12-20</td><td>四个布尔键放 <code>com.apple.dock</code>；新键缺失时旧键为 <code>ios</code> 即读作开；第一次在设置里改动写全四个键并删旧键</td><td>用户批准；老用户升级后样子不变，迁移只发生一次</td></tr>
+          <tr><td class="numeric">2026-12-20</td><td>建议 <code>SpringboardStyle</code> 改成 <code>OptionSet</code>，<code>.launchpad15</code> 为空、<code>.ios</code> 为全开，各分支只问自己那一项；最终形状实现时照 <code>apple-style-api-design</code> 定</td><td>用户批准；现有测试读起来不变</td></tr>
+          <tr><td class="numeric">2026-12-20</td><td>底板材质跟玻璃走，不跟文件夹样式</td><td>用户批准；两种文件夹样式的底板几何本来相同</td></tr>
+          <tr><td class="numeric">2026-12-20</td><td>控制面板与独立版各把一行换成四行开关，<code>LaunchpadStyleSetting</code> 变成四个开关的设置并保留 <code>refresh()</code>；SIP 开着时那一节只有这四行</td><td>用户批准</td></tr>
+          <tr><td class="numeric">2026-12-20</td><td>自检与「Shown」日志写出四项</td><td>用户批准；测试机上不打开界面也能确认读到了什么</td></tr>
+          <tr><td class="numeric">2026-12-20</td><td>可选工序：用了带验收，没用独立方案对比与做小实验</td><td>用户选了带验收；轻量档且没有技术未知，后两道没有问</td></tr>
+          <tr><td class="numeric">2026-12-20</td><td>15 打开动画下 iOS 面板开着时，面板与主页一起从 1.05 缩放；iOS 打开动画下 15 面板挡住主页时不挂飞入</td><td>起草时定：iOS 面板背后主页可见，只缩面板会让两者不一致；15 面板下主页已淡出，飞入看不见</td></tr>
+          <tr><td class="numeric">2026-12-20</td><td>15 面板的玻璃放在遮罩容器之外，不原地替换 <code>tintLayer</code></td><td>起草时定：玻璃的外缘与高光越过形状，放进遮罩会被剪掉；iOS 面板也是这样摆的</td></tr>
+          <tr><td class="numeric">2026-12-20</td><td>故意选的模糊退回不记「建不出玻璃」的日志</td><td>起草时定：那条日志用来发现系统上玻璃坏了，不能被正常设置刷屏</td></tr>
+          <tr><td class="numeric">2026-12-20</td><td>独立版四行照它表单的写法：标题带冒号、没有副标题，说明写在悬停提示里</td><td>起草时定：沿用 iOS 风格地基提案定下的独立版表单写法</td></tr>
+        </tbody>
+      </table>
+      </div>
+    </div>
+  </details>
+</section>
+
+</main>
+</div>
+</body>
+</html>

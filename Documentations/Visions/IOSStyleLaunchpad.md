@@ -81,6 +81,7 @@
 | [iOS 风格开关、液态玻璃、搜索胶囊与飞入动画](../Evolutions/draft-ios-style-foundation.md) | In Progress | 第 1 阶段：开关、共用玻璃、搜索胶囊、飞入飞出 |
 | [补上 macOS 15 的 App 角标与日历、时钟的实时图标](../Evolutions/draft-badges-and-live-icons.md) | In Progress | 第 2 阶段：15 的角标与实时图标，以及它们的 iOS 外观 |
 | [iOS 式文件夹](../Evolutions/draft-ios-style-folders.md) | In Progress | 第 3 阶段：3×3 玻璃面板与放大动画 |
+| [把「iOS 风格」拆成四个独立开关](../Evolutions/draft-split-ios-style-switches.md) | Accepted | 把第 1 阶段的单个开关拆成打开动画、文件夹、玻璃、角标与秒针四项，可任意组合 |
 
 ---
 
