@@ -27,8 +27,9 @@ final class SpringboardLiveIcons {
     private let showsSecondHand: () -> Bool
     private let iconsMayHaveChanged: @MainActor (Change) -> Void
     private var observers: [(center: NotificationCenter, observer: any NSObjectProtocol)] = []
-    private var dayBoundaryTimer: DispatchSourceTimer?
-    private var clockTimer: DispatchSourceTimer?
+    private let scheduleTimer: TimerScheduler
+    private var cancelDayBoundaryTimer: (@MainActor () -> Void)?
+    private var cancelClockTimer: (@MainActor () -> Void)?
     /// How long the clock's timer was set to wait when it was last scheduled; nil while stopped.
     private(set) var nextClockTickDelay: TimeInterval?
 
@@ -56,7 +57,17 @@ final class SpringboardLiveIcons {
     /// How long after a new minute or second the clock's timer wakes, so the time read then is already the new one.
     static let clockTickMargin: TimeInterval = 0.05
 
+    /// Sets a one-shot timer that calls `handler` `delay` from now, and returns what cancels it.
+    typealias TimerScheduler = @MainActor (
+        _ delay: TimeInterval,
+        _ leeway: DispatchTimeInterval,
+        _ handler: @escaping @MainActor () -> Void
+    ) -> @MainActor () -> Void
+
     /// - Parameters:
+    ///   - scheduleTimer: Sets the day's and the clock's timers: wall-clock timers on the main queue
+    ///     (``scheduleWallClockTimer(after:leeway:handler:)``). A test passes one it fires by hand, so that what a
+    ///     tick does is not left to when a busy machine gets round to it.
     ///   - showsSecondHand: Whether the Clock's second hand shows, asked each time the clock's timer is set: it
     ///     then wakes each second instead of each minute.
     ///   - iconsMayHaveChanged: Called on the main thread whenever the live icons may show something else.
@@ -66,6 +77,7 @@ final class SpringboardLiveIcons {
         currentCalendar: @escaping () -> Calendar = { Calendar.current },
         now: @escaping () -> Date = { Date() },
         showsSecondHand: @escaping () -> Bool = { false },
+        scheduleTimer: @escaping TimerScheduler = SpringboardLiveIcons.scheduleWallClockTimer,
         iconsMayHaveChanged: @escaping @MainActor (Change) -> Void
     ) {
         self.notificationCenter = notificationCenter
@@ -73,6 +85,7 @@ final class SpringboardLiveIcons {
         self.currentCalendar = currentCalendar
         self.now = now
         self.showsSecondHand = showsSecondHand
+        self.scheduleTimer = scheduleTimer
         self.iconsMayHaveChanged = iconsMayHaveChanged
     }
 
@@ -114,10 +127,10 @@ final class SpringboardLiveIcons {
             center.removeObserver(observer)
         }
         observers = []
-        dayBoundaryTimer?.cancel()
-        dayBoundaryTimer = nil
-        clockTimer?.cancel()
-        clockTimer = nil
+        cancelDayBoundaryTimer?()
+        cancelDayBoundaryTimer = nil
+        cancelClockTimer?()
+        cancelClockTimer = nil
         nextClockTickDelay = nil
     }
 
@@ -154,26 +167,26 @@ final class SpringboardLiveIcons {
     }
 
     private func scheduleDayBoundaryTimer() {
-        dayBoundaryTimer?.cancel()
-        dayBoundaryTimer = Self.makeWallClockTimer(after: Self.delayUntilNextDay(after: now(), in: currentCalendar()), leeway: .seconds(1)) { [weak self] in
+        cancelDayBoundaryTimer?()
+        cancelDayBoundaryTimer = scheduleTimer(Self.delayUntilNextDay(after: now(), in: currentCalendar()), .seconds(1)) { [weak self] in
             self?.reportTimeChange(isTimeZoneChange: false)
         }
     }
 
     private func scheduleClockTimer() {
-        clockTimer?.cancel()
+        cancelClockTimer?()
         let delay = Self.delayUntilNextTick(after: now(), interval: showsSecondHand() ? 1 : 60)
         nextClockTickDelay = delay
-        clockTimer = Self.makeWallClockTimer(after: delay, leeway: .milliseconds(20)) { [weak self] in
+        cancelClockTimer = scheduleTimer(delay, .milliseconds(20)) { [weak self] in
             guard let self, isRunning else { return }
             scheduleClockTimer()
             iconsMayHaveChanged(.time)
         }
     }
 
-    /// A timer that fires once, `delay` from now on the wall clock: it counts the time asleep, which an uptime
-    /// deadline would not.
-    private static func makeWallClockTimer(after delay: TimeInterval, leeway: DispatchTimeInterval, handler: @escaping @MainActor () -> Void) -> DispatchSourceTimer {
+    /// A timer on the main queue that fires once, `delay` from now on the wall clock: it counts the time asleep,
+    /// which an uptime deadline would not. Returns what cancels it.
+    static func scheduleWallClockTimer(after delay: TimeInterval, leeway: DispatchTimeInterval, handler: @escaping @MainActor () -> Void) -> @MainActor () -> Void {
         let timer = DispatchSource.makeTimerSource(queue: .main)
         timer.schedule(wallDeadline: .now() + delay, leeway: leeway)
         timer.setEventHandler {
@@ -182,6 +195,6 @@ final class SpringboardLiveIcons {
             }
         }
         timer.resume()
-        return timer
+        return { timer.cancel() }
     }
 }
