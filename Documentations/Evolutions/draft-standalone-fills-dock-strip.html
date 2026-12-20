@@ -180,10 +180,11 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
   <p class="eyebrow"><span class="crumb">LaunchpadAwakener</span><span class="crumb">Evolutions</span><span class="crumb">Draft</span></p>
   <h1><span class="proposal-number">Draft</span> 独立版不再给 Dock 留位置，网格铺到屏幕底边</h1>
   <dl class="meta">
-    <div><dt>状态</dt><dd><span class="status status-accepted">Accepted</span></dd></div>
+    <div><dt>状态</dt><dd><span class="status status-in-progress">In Progress</span></dd></div>
     <div><dt>最后更新</dt><dd>2026-12-20</dd></div>
     <div><dt>项目类型</dt><dd>App</dd></div>
     <div><dt>关联提案</dt><dd><code>0002-standalone-launchpad.md</code></dd></div>
+    <div><dt>配套文档</dt><dd><code>Internal/StandaloneLaunchpad.md</code></dd></div>
     <div><dt>原文</dt><dd><code>draft-standalone-fills-dock-strip.md</code></dd></div>
   </dl>
 </header>
@@ -233,7 +234,7 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
     <rect class="group" x="10" y="10" width="360" height="270" rx="10"/>
     <text class="group-label" x="22" y="30">Hosts</text>
     <rect class="box-changed" x="25" y="44" width="330" height="58" rx="6"/><text x="35" y="64">DockSpringboardHost</text><text class="caption" x="35" y="82">reservesDockRoom = true</text><text class="caption" x="35" y="96">Dock shows over the strip</text>
-    <rect class="box-changed" x="25" y="112" width="330" height="58" rx="6"/><text x="35" y="132">DetachedSpringboardHost</text><text class="caption" x="35" y="150">reservesDockRoom = true</text><text class="caption" x="35" y="164">unit tests keep 15's grid</text>
+    <rect class="box-changed" x="25" y="112" width="330" height="58" rx="6"/><text x="35" y="132">DetachedSpringboardHost</text><text class="caption" x="35" y="150">reservesDockRoom = true (a test may set false)</text><text class="caption" x="35" y="164">unit tests keep 15's grid</text>
     <rect class="box-changed" x="25" y="180" width="330" height="58" rx="6"/><text x="35" y="200">StandaloneSpringboardHost</text><text class="caption" x="35" y="218">reservesDockRoom = false</text><text class="caption" x="35" y="232">window covers the Dock</text>
     <text class="caption" x="25" y="264">dockGeometry stays the real Dock</text>
 
@@ -289,7 +290,7 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
     <rect class="group" x="520" y="20" width="470" height="300" rx="8"/>
     <text class="group-label" x="532" y="40">After · StandaloneSpringboardWindow (level 27)</text>
     <rect class="box-kept" x="685" y="52" width="140" height="20" rx="4"/><text class="caption" x="725" y="66">search field</text>
-    <rect class="box-changed" x="570" y="80" width="370" height="180" rx="6"/><text x="580" y="100">page grid</text><text class="caption" x="580" y="118">1510 × 933 · cells 215 × 186 · icons 136</text>
+    <rect class="box-changed" x="570" y="80" width="370" height="180" rx="6"/><text x="580" y="100">page grid</text><text class="caption" x="580" y="118">1510 × 933 · cells 215 × 186 · icons 128</text>
     <text class="caption" x="715" y="280">· · ● · ·  page dots</text>
     <text class="caption" x="540" y="306">30 pt gap to the screen's bottom edge</text>
   </svg>
@@ -300,7 +301,7 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
 <section id="proposal">
   <h2>提议方案</h2>
   <ul>
-    <li>宿主接口加一项「界面要不要给 Dock 留位置」。注入版与单元测试用的 <code>DetachedSpringboardHost</code> 回答要，独立版回答不要。</li>
+    <li>宿主接口加一项「界面要不要给 Dock 留位置」。注入版与单元测试用的 <code>DetachedSpringboardHost</code> 回答要（后者可由测试改成不要），独立版回答不要。</li>
     <li>控制器组 metrics 输入时看这一项：要留就照旧把宿主给的方向与厚度填进去；不留就填「Dock 在下方、厚度 0」，刘海高度照旧。</li>
     <li>填「在下方、厚度 0」而不是保留真实方向，是因为方向在 metrics 里只用来决定往哪边扣厚度、要不要把放大系数减 0.1；后者的理由是侧边 Dock 让网格变窄，Dock 不占地方时这个理由不存在。这样 Dock 在哪一边，独立版的网格都一样。</li>
     <li>宿主的 <code>dockGeometry(onDisplay:)</code> 仍交出真实的方向与厚度，独立版自检照旧打印它；只有 metrics 输入换成了留出的那一条。</li>
@@ -322,7 +323,7 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
     <thead><tr><th>文件 / 类型</th><th>动作</th><th>改什么</th><th>为什么</th><th>步骤</th></tr></thead>
     <tbody>
       <tr><td><code>SpringboardCore/Hosting/SpringboardHost.swift</code> · <code>SpringboardHost</code></td><td><span class="tag tag-changed">修改</span></td><td>加 <code>var reservesDockRoom: Bool { get }</code></td><td>宿主说清界面要不要给 Dock 留位置</td><td class="numeric">1</td></tr>
-      <tr><td>同上 · <code>DetachedSpringboardHost</code></td><td><span class="tag tag-changed">修改</span></td><td>实现为 <code>true</code></td><td>单元测试照旧得到 15 的网格</td><td class="numeric">1</td></tr>
+      <tr><td>同上 · <code>DetachedSpringboardHost</code></td><td><span class="tag tag-changed">修改</span></td><td>实现为测试可改的 <code>testReservesDockRoom</code>，默认 <code>true</code></td><td>单元测试照旧得到 15 的网格；控制器的接线要有测试能把它设成 <code>false</code></td><td class="numeric">1</td></tr>
       <tr><td>同上 · <code>SpringboardDockGeometry</code></td><td><span class="tag tag-changed">修改</span></td><td>加 <code>withoutRoom</code>（在下方、厚度 0、刘海照旧）；<code>thickness</code> 的注释改为「宿主交出的真实厚度」</td><td>给不留位置的情况一个有名字的值</td><td class="numeric">1</td></tr>
       <tr><td><code>SpringboardCore/Interface/SpringboardMetrics.swift</code> · <code>SpringboardMetrics.Input</code></td><td><span class="tag tag-changed">修改</span></td><td>加便利构造 <code>init(screenSize:dockGeometry:reservesDockRoom:rowCount:columnCount:zoomStyle:labelLineHeight:)</code>；<code>dockOrientation</code>、<code>dockThickness</code> 的注释改为「给 Dock 留的位置」</td><td>选几何的规则放在可单测的地方</td><td class="numeric">1</td></tr>
       <tr><td><code>SpringboardCore/Interface/SpringboardController.swift</code> · <code>metrics(onDisplay:)</code></td><td><span class="tag tag-changed">修改</span></td><td>改用上面的便利构造，传 <code>host.reservesDockRoom</code></td><td>打开、自检、预取三处同时生效</td><td class="numeric">1</td></tr>
@@ -332,8 +333,9 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
       <tr><td><code>StandaloneCore/StandaloneEnvironment.swift</code> · <code>dockGeometry(onDisplay:)</code></td><td><span class="tag tag-changed">修改</span></td><td>只改注释：这是 Dock 的真实几何，界面不再按它留位置</td><td>注释现在说「网格与 15 一致」，不再成立</td><td class="numeric">1</td></tr>
       <tr><td><code>Tests/…SpringboardCoreTests/SpringboardMetricsTests.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>加步骤 1 的几何用例</td><td>行为清单</td><td class="numeric">1</td></tr>
       <tr><td><code>Tests/…StandaloneCoreTests/StandaloneHostTests.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>加「独立版的宿主不给 Dock 留位置」；<code>defaultDockRoom</code> 原样保留</td><td>行为清单</td><td class="numeric">1</td></tr>
+      <tr><td><code>Tests/…SpringboardCoreTests/SpringboardDockRoomTests.swift</code></td><td><span class="tag tag-added">新增</span></td><td>一条用例：经分离宿主驱动控制器各显示一次，宿主说留与不留时网格分别从 109 与 30 点处开始</td><td>打开、自检、预取都经 <code>metrics(onDisplay:)</code>，接线要有测试守着</td><td class="numeric">1</td></tr>
       <tr><td><code>Tests/…PayloadCoreTests/DockSpringboardHostTests.swift</code></td><td><span class="tag tag-added">新增</span></td><td>一条用例：「Dock 的宿主给 Dock 留位置」</td><td>注入版不变要有测试守着</td><td class="numeric">1</td></tr>
-      <tr><td><code>Documentations/Internal/StandaloneLaunchpad.md</code></td><td><span class="tag tag-changed">修改</span></td><td>「窗口盖住一切」补一句网格不给 Dock 留位置及理由；「验证」里「默认 Dock 留 79 点」改成真实厚度 79、网格不留，补本次自检与截图</td><td>文档与代码同批</td><td class="numeric">1、C1</td></tr>
+      <tr><td><code>Documentations/Internal/StandaloneLaunchpad.md</code></td><td><span class="tag tag-changed">修改</span></td><td>「窗口盖住一切」后加一段「网格不给 Dock 留位置」及理由；「与提案的差异」加一条；「验证」里「默认 Dock 留 79 点」改成真实厚度 79、网格不留，补本次自检与截图；「已知降级」里 Dock 格子被缩小只影响自检报的厚度</td><td>文档与代码同批</td><td class="numeric">1、C1</td></tr>
     </tbody>
   </table>
   </div>
@@ -388,8 +390,8 @@ extension SpringboardMetrics.Input {
     }
 }</code></pre>
       <p><code>SpringboardMetrics.init</code> 不改：厚度为 0、在下方时它算出的 <code>springboardFrame</code> 就是 <code>{{0, 30}, {宽, 高 − 30}}</code>，左右边距只剩 <code>sideMargin</code> 加放大的那部分。</p>
-      <p><code>geometryDescription</code> 的新格式（数字是推算值）：</p>
-<pre><code>springboard {{0, 30}, {1920, 1050}}, page 1510×933, cell 215×186, icon 136, 4 page(s), Dock room bottom 0, notch 0</code></pre>
+      <p><code>geometryDescription</code> 的新格式（数字是测试 MacBook 上 C1 自检写出的）：</p>
+<pre><code>springboard {{0, 30}, {1920, 1050}}, page 1510×933, cell 215×186, icon 128, 4 page(s), Dock room bottom 0, notch 0</code></pre>
     </div>
   </details>
 </section>
@@ -415,7 +417,7 @@ extension SpringboardMetrics.Input {
   <h2>影响</h2>
   <h3>用户可见变化</h3>
   <ul>
-    <li>独立版的网格往下铺满原来空着的那一条：同一块屏上行距变大，图标在不少屏幕上大一档（1920×1080 推算从 120 到 136 点）；Dock 在左右两侧时，网格也不再往那一侧让。</li>
+    <li>独立版的网格往下铺满原来空着的那一条：同一块屏上行距变大，图标在不少屏幕上大一档（1920×1080 上从 120 点到 15 的上限 128 点）；Dock 在左右两侧时，网格也不再往那一侧让。</li>
     <li>5 行的 15 式文件夹面板随网格居中，比原来低约 40 点；原来它的底边对着 Dock 那条线，那条线在独立版里本来就看不见。</li>
     <li>注入版没有任何变化。没有失效的操作习惯。</li>
   </ul>
@@ -426,7 +428,7 @@ extension SpringboardMetrics.Input {
 <section id="steps">
   <h2>落地步骤</h2>
   <ol>
-    <li><strong>宿主说明要不要给 Dock 留位置，独立版不留</strong> —— 改动地图里步骤 1 的各行
+    <li><strong>宿主说明要不要给 Dock 留位置，独立版不留</strong>（已完成） —— 改动地图里步骤 1 的各行
       <ul>
         <li>依赖：无</li>
         <li>行为：
@@ -437,23 +439,29 @@ extension SpringboardMetrics.Input {
             <li><code>withoutRoomKeepsTheNotch</code>：<code>withoutRoom</code> 保留刘海高度</li>
             <li><code>standaloneHostLeavesTheDockNoRoom</code>：<code>StandaloneSpringboardHost.shared.reservesDockRoom == false</code>，<code>dockGeometry</code> 仍报真实厚度（默认 79）</li>
             <li><code>dockHostLeavesTheDockItsRoom</code>：<code>DockSpringboardHost</code> 的 <code>reservesDockRoom == true</code></li>
+            <li><code>controllerLeavesTheDockTheRoomTheHostAsksFor</code>：分离宿主说留时，控制器显示的界面里 <code>springboardFrame.minY == 79 + 30</code>；说不留时为 30、厚度 0、方向在下方</li>
           </ul>
         </li>
-        <li>验收：<code>queued-build swift test --scratch-path /Volumes/DerivedData/Agents.noindex/&lt;agent&gt;/SwiftPM/LaunchpadAwakener</code>（只有单元测试）→ 退出码 0，上面六条通过，<code>SpringboardReplicaLayerTests</code> 与 <code>defaultDockRoom</code> 照旧通过</li>
-        <li>证据：（实现时填）</li>
+        <li>验收：<code>queued-build swift test --scratch-path /Volumes/DerivedData/Agents.noindex/&lt;agent&gt;/SwiftPM/LaunchpadAwakener</code>（只有单元测试）→ 退出码 0，上面七条通过，<code>SpringboardReplicaLayerTests</code> 与 <code>defaultDockRoom</code> 照旧通过</li>
+        <li>证据：七条 <code>swift test --filter</code> → 退出码 0；接口先保留旧行为时其中五条失败，守注入版不变的两条在临时改坏实现（Dock 宿主答不留、便利构造一律不留）后失败。全量 <code>swift test</code>（963 个）退出码 0（负载高时的两条偶发失败见实测结果）；两个 scheme 的 <code>RunScript.sh</code> 退出码 0，切片 <code>x86_64 arm64 arm64e</code></li>
       </ul>
     </li>
   </ol>
   <div class="callout callout-note">
-    <p class="callout-title">C1. 检查点：测试 MacBook 上独立版的网格铺到底边 —— 依赖：步骤 1</p>
+    <p class="callout-title">C1. 检查点：测试 MacBook 上独立版的网格铺到底边（已完成） —— 依赖：步骤 1</p>
     <p>验收：照 CLAUDE.md 部署独立版，<code>open -n /Applications/Launchpad.app --args --self-check</code>，再用 <code>/usr/bin/log show --info --last 2m --predicate 'subsystem == "com.MxIris.LaunchpadAwakener"'</code> 读日志 → 自检一行写着 <code>Dock bottom 79</code>（真实几何），共用自检一行写着 <code>springboard {{0, 30}, …}</code> 与 <code>Dock room bottom 0</code>。另经用户同意打开一次独立版界面、<code>screencapture -x</code> 截一张图 → 网格底下只剩页点与 30 点间隙，不再有一条空着的壁纸带；截图后 <code>pkill -x Launchpad</code> 收起。打开界面属于交互操作，用户没同意就只做自检那一半并写明。</p>
-    <p>证据：（实现时填）</p>
+    <p>证据：MacBook 27.2.1 独立版自检写出 <code>Self-check (standalone): Dock bottom 79.000000, notch 0.000000</code> 与 <code>Self-check: springboard {{0, 30}, {1920, 1050}}, page 1510×933, cell 215×186, icon 128, 4 page(s), Dock room bottom 0, notch 0</code>。截图：Dock 被盖住，页点离底边约 55 点，下面只有壁纸，没有空着的 Dock 带；图标 128 点（格子 186 高，按公式可到 138，被 15 的上限截住）</p>
   </div>
 </section>
 
 <section id="results">
   <h2>实测结果</h2>
-  <p>实现后填写。</p>
+  <ul>
+    <li><strong>完整验证</strong>：<code>queued-build swift test</code>（全量 963 个）退出码 0；两个 scheme 的 <code>RunScript.sh</code> 退出码 0，daemon 与 payload 切片 <code>x86_64 arm64 arm64e</code>，注入版包里有独立版。</li>
+    <li><strong>测试机</strong>（MacBook 27.2.1，1920×1080，Dock 在下方、默认大小）：网格从离底边 109 点改为 30 点处开始，页高 871 → 933、格子高 174 → 186（改前的数按公式算），图标 120 → 128 点（15 的上限）；截图里页点离底边约 55 点，下面没有空着的 Dock 带。</li>
+    <li><strong>偶发失败</strong>：此前两次全量在机器负载高时各有一条失败——<code>sixteen discoveries at once all finish</code>（30 秒超时）与 <code>an executable that cannot run puts the cannot-open slash across the icon</code>，都是别的提案后续项里登记过的，所在代码本分支没动；单跑重跑都过，基线全量那次也都过。</li>
+    <li><strong>没做的验证</strong>：Dock 在左右两侧、带刘海的屏、多显示器没在真机上看（侧边 Dock 与刘海有单元测试）；26 虚拟机没跑；铺开后只看了主页一张截图，没打开文件夹、没点搜索。</li>
+  </ul>
 </section>
 
 <section id="log">

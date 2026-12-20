@@ -7,7 +7,7 @@
 - **所属愿景**: 无
 - **关联提案**: [不注入 Dock 的独立版 Launchpad](0002-standalone-launchpad.md)
 - **实现分支 / PR**: `feature/standalone-fills-dock-strip`
-- **配套文档**: 待定 —— 落地时登记实现说明 / 使用指南的链接
+- **配套文档**: 实现说明 [独立版](../Internal/StandaloneLaunchpad.md)（「网格不给 Dock 留位置」、「与提案的差异」、「验证」）
 - **网页版**: 同目录同名的 `.html`
 
 ## 摘要
@@ -34,7 +34,7 @@
 
 ## 提议方案
 
-- 宿主接口加一项「界面要不要给 Dock 留位置」。注入版与单元测试用的 `DetachedSpringboardHost` 回答要，独立版回答不要。
+- 宿主接口加一项「界面要不要给 Dock 留位置」。注入版与单元测试用的 `DetachedSpringboardHost` 回答要（后者可由测试改成不要），独立版回答不要。
 - 控制器组 metrics 输入时看这一项：要留就照旧把宿主给的方向与厚度填进去；不留就填「Dock 在下方、厚度 0」，刘海高度照旧。
 - 填「在下方、厚度 0」而不是保留真实方向，是因为方向在 metrics 里只用来决定往哪边扣厚度、要不要把放大系数减 0.1；后者的理由是侧边 Dock 让网格变窄，Dock 不占地方时这个理由不存在。这样 Dock 在哪一边，独立版的网格都一样：底边留 30 点间隙，左右边距只有公式本身的那部分。
 - 宿主的 `dockGeometry(onDisplay:)` 仍交出真实的方向与厚度，独立版自检照旧打印它；只有 metrics 输入换成了留出的那一条。
@@ -64,7 +64,7 @@
 | `Tests/LaunchpadAwakenerStandaloneCoreTests/StandaloneHostTests.swift` | 修改 | 加「独立版的宿主不给 Dock 留位置」；`defaultDockRoom` 原样保留（真实厚度仍是 79） | 行为清单 | 1 |
 | `Tests/LaunchpadAwakenerSpringboardCoreTests/SpringboardDockRoomTests.swift` | 新增 | 一条用例：经分离宿主驱动控制器各显示一次，宿主说留与不留时网格分别从 109 与 30 点处开始 | 打开、自检、预取都经 `metrics(onDisplay:)`，接线要有测试守着 | 1 |
 | `Tests/LaunchpadAwakenerPayloadCoreTests/DockSpringboardHostTests.swift` | 新增 | 一条用例：「Dock 的宿主给 Dock 留位置」（这个测试目标里还没有宿主的测试文件） | 注入版不变要有测试守着 | 1 |
-| `Documentations/Internal/StandaloneLaunchpad.md` | 修改 | 「窗口盖住一切」补一句网格不给 Dock 留位置及理由；「验证」里「默认 Dock 留 79 点」改成真实厚度 79、网格不留，补本次自检与截图 | 文档与代码同批 | 1、C1 |
+| `Documentations/Internal/StandaloneLaunchpad.md` | 修改 | 「窗口盖住一切」后加一段「网格不给 Dock 留位置」及理由；「与提案的差异」加一条；「验证」里「默认 Dock 留 79 点」改成真实厚度 79、网格不留，补本次自检与截图；「已知降级」里 Dock 格子被缩小只影响自检报的厚度 | 文档与代码同批 | 1、C1 |
 
 `SpringboardReplicaLayerTests` 不改：它按 79 点的 metrics 对照 27.2 Dock 自己的 `ECGridLayer`，属于注入版的几何，仍然成立。其余三十来个测试直接构造 `SpringboardMetrics.Input`，不经宿主，也不受影响。
 
@@ -83,7 +83,7 @@ SpringboardController.metrics(onDisplay:)
 
 Hosts
   DockSpringboardHost         reservesDockRoom = true    (Dock shows over the strip)
-  DetachedSpringboardHost     reservesDockRoom = true    (unit tests keep 15's grid)
+  DetachedSpringboardHost     reservesDockRoom = true    (unit tests keep 15's grid; a test may set false)
   StandaloneSpringboardHost   reservesDockRoom = false   (window covers the Dock)
 
 Unchanged, never read the thickness
@@ -212,7 +212,7 @@ springboard {{0, 30}, {1920, 1050}}, page 1510×933, cell 215×186, icon 128, 4 
      - `controllerLeavesTheDockTheRoomTheHostAsksFor`：分离宿主说留时，控制器显示的界面里 `springboardFrame.minY == 79 + 30`；说不留时为 30、厚度 0、方向在下方
    - 验收：`queued-build swift test --scratch-path /Volumes/DerivedData/Agents.noindex/<agent>/SwiftPM/LaunchpadAwakener`（只有单元测试）→ 退出码 0，上面七条通过，`SpringboardReplicaLayerTests` 与 `defaultDockRoom` 照旧通过
    - 证据：七条 `swift test --filter` → 退出码 0；接口先保留旧行为时其中五条失败，守注入版不变的两条在临时改坏实现（Dock 宿主答不留、便利构造一律不留）后失败
-     全量 `swift test` 唯一失败的是角标提案后续项里登记过、会偶发超时的 `sixteen discoveries at once all finish`（与两个构建并发时），单跑三次都过；两个 scheme 的 `RunScript.sh` 退出码 0，切片 `x86_64 arm64 arm64e`
+     全量 `swift test`（963 个）退出码 0（负载高时的两条偶发失败见实测结果）；两个 scheme 的 `RunScript.sh` 退出码 0，切片 `x86_64 arm64 arm64e`
 
 C1. **检查点：测试 MacBook 上独立版的网格铺到底边**（已完成） —— 依赖：步骤 1
    - 验收：照 CLAUDE.md 部署独立版，`open -n /Applications/Launchpad.app --args --self-check`，再用 `/usr/bin/log show --info --last 2m --predicate 'subsystem == "com.MxIris.LaunchpadAwakener"'` 读日志 → 自检一行写着 `Dock bottom 79`（真实几何），共用自检一行写着 `springboard {{0, 30}, …}` 与 `Dock room bottom 0`。另经用户同意打开一次独立版界面、`screencapture -x` 截一张图 → 网格底下只剩页点与 30 点间隙，不再有一条空着的壁纸带；截图后 `pkill -x Launchpad` 收起。打开界面属于交互操作，用户没同意就只做自检那一半并写明。
@@ -221,7 +221,10 @@ C1. **检查点：测试 MacBook 上独立版的网格铺到底边**（已完成
 
 ## 实测结果
 
-实现后填写。
+- **完整验证**：`queued-build swift test`（全量 963 个）退出码 0；两个 scheme 的 `RunScript.sh` 退出码 0，daemon 与 payload 切片 `x86_64 arm64 arm64e`，注入版包里有独立版。
+- **测试机**（MacBook 27.2.1，1920×1080，Dock 在下方、默认大小）：网格从离底边 109 点改为 30 点处开始，页高 871 → 933、格子高 174 → 186（改前的数按公式算），图标 120 → 128 点（15 的上限）；截图里页点离底边约 55 点，下面没有空着的 Dock 带。
+- **偶发失败**：此前两次全量在机器负载高时各有一条失败——`sixteen discoveries at once all finish`（30 秒超时）与 `an executable that cannot run puts the cannot-open slash across the icon`，都是别的提案后续项里登记过的，所在代码本分支没动；单跑重跑都过，基线全量那次也都过。
+- **没做的验证**：Dock 在左右两侧、带刘海的屏、多显示器没在真机上看（侧边 Dock 与刘海有单元测试）；26 虚拟机没跑；铺开后只看了主页一张截图，没打开文件夹、没点搜索。
 
 ## 决策日志
 
