@@ -259,6 +259,32 @@ struct SpringboardFlyInTests {
         }
     }
 
+    @Test("a bouncy spread still clears the icon area's blur without going below nothing")
+    func keepsBlurAtOrAboveZeroWithBouncySpread() throws {
+        var configuration = SpringboardFlyIn.Configuration.standard
+        configuration.spreadDampingRatio = 0.3
+        let (rootLayer, renderer) = try Self.makeCommittedRootLayer()
+        let interface = Self.makeInterface(rootLayer: rootLayer, flyInConfiguration: configuration)
+        defer { interface.tearDown() }
+        Self.setClock(of: rootLayer, to: 100, committing: renderer)
+        interface.animateEntrance(duration: 0.25, reducesMotion: false)
+        Self.commit(renderer)
+        let pageGrid = try #require(interface.mainPages.currentPageGrid)
+
+        var negativeRadii: [String] = []
+        for frame in 1 ... 60 {
+            Self.setClock(of: rootLayer, to: 100 + Double(frame) / 60, committing: renderer)
+            let shownPage = pageGrid.gridLayer.presentation() ?? pageGrid.gridLayer
+            if let radius = Self.blurRadius(of: shownPage), radius < -0.000_1 {
+                negativeRadii.append("\(String(format: "%.2f", radius)) in frame \(frame)")
+            }
+        }
+        #expect(negativeRadii.isEmpty, "\(negativeRadii.prefix(4))")
+        // The icons themselves still bounce: their translation keeps the spread's own damping.
+        let translation = try #require(pageGrid.itemLayers.first.flatMap(Self.translationAnimation(of:)))
+        #expect(abs(translation.damping - 4 * .pi * 0.3 / 0.36) < 1e-9)
+    }
+
     @Test("a response and a damping ratio become Core Animation's mass 1, stiffness (2π / response)², damping 4π · ratio / response")
     func convertsResponseAndDampingToCoreAnimationSpring() {
         let spread = SpringboardFlyIn.springAnimation(keyPath: "transform.translation", response: 0.36, dampingRatio: 1)
@@ -1315,7 +1341,8 @@ struct SpringboardFlyInTests {
         let blur = try #require(Self.blurAnimation(of: pageGrid.gridLayer))
         #expect(blur.fromValue as? CGFloat == 3)
         #expect(blur.toValue as? CGFloat == 0)
-        Self.expectSpring(blur, response: 0.5, dampingRatio: 0.8)
+        // The blur keeps the spread's pace but not its bounce.
+        Self.expectSpring(blur, response: 0.5, dampingRatio: 1)
     }
 
     @Test("a configuration of its own sets how far and how fast the icons fly out, the blur they go to and the fade's curve")
@@ -1357,12 +1384,12 @@ struct SpringboardFlyInTests {
         let blur = try #require(Self.blurAnimation(of: pageGrid.gridLayer))
         #expect(blur.fromValue as? CGFloat == 0)
         #expect(blur.toValue as? CGFloat == 20)
-        Self.expectSpring(blur, response: 0.5, dampingRatio: 0.8)
+        Self.expectSpring(blur, response: 0.5, dampingRatio: 1)
 
         // The page fades by the square of this spread spring — which overshoots, and the page is hidden
         // whenever the spread is past 0.
         let fade = try #require(Self.opacityAnimation(of: pageGrid.gridLayer))
-        #expect(fade.duration == blur.duration)
+        #expect(abs(fade.duration - SpringboardFlyIn.springAnimation(keyPath: "opacity", response: 0.5, dampingRatio: 0.8).settlingDuration) < 1e-9)
         let values = try #require(fade.values as? [CGFloat])
         let keyTimes = try #require(fade.keyTimes).map(\.doubleValue)
         #expect(values.count == keyTimes.count)

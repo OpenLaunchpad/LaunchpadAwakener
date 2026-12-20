@@ -478,7 +478,9 @@ extension SpringboardFlyIn {
         }
 
         if hasBlur {
-            let blur = springAnimation(keyPath: blurRadiusKeyPath, response: configuration.spreadResponse, dampingRatio: configuration.spreadDampingRatio)
+            // The blur keeps the spread's pace but never its bounce: a radius springing past 0 would
+            // hand the filter a negative one.
+            let blur = springAnimation(keyPath: blurRadiusKeyPath, response: configuration.spreadResponse, dampingRatio: 1)
             blur.fromValue = startBlurRadius
             blur.toValue = endBlurRadius
             if !isEntering {
