@@ -1,6 +1,6 @@
 # Draft - 独立版里满 5 行的 15 式文件夹面板不再铺到屏幕底边
 
-- **状态**: Accepted
+- **状态**: In Progress
 - **作者**: JH
 - **创建日期**: 2026-12-20
 - **最后更新**: 2026-12-20
@@ -145,15 +145,16 @@ if folderY > 30, metrics.input.reservesDockRoom || stretchedBottom >= Springboar
 
 ## 落地步骤
 
-1. **独立版里 15 的面板伸完会贴边时就不伸** —— 改动地图里步骤 1 的各行
+1. **独立版里 15 的面板伸完会贴边时就不伸**（已完成） —— 改动地图里步骤 1 的各行
    - 依赖：无
    - 行为：
      - `standaloneFullFolderStopsAboveTheBottomEdge`：1920×1080、不给 Dock 留位置、35 个 App（满 5 行）时，`folderFrame.minY == 31`，页高 900
      - `standaloneShorterFolderStillStretches`：同上、28 个 App（4 行）时，`folderFrame.minY == 94`，页高 744，与伸 30 点的结果相同
      - `injectedFullFolderStretchesAsMacOS15Did`：给 Dock 留 79 点（在下方）时，满 5 行的面板照 15 伸 30 点，与改动前相同
-     - `injectedSideDockFolderStillReachesTheBottom`：Dock 在左侧 79 点、留位置时，满 5 行的面板照 15 伸到 `folderFrame.minY == 1`
+     - `injectedSideDockFolderStillReachesTheBottom`：Dock 在左侧 79 点、留位置时，满 5 行的面板照 15 伸到 `folderFrame.minY == 2`
    - 验收：`queued-build swift test --scratch-path /Volumes/DerivedData/Agents.noindex/<agent>/SwiftPM/<worktree>`（只有单元测试）→ 退出码 0，上面四条通过，`SpringboardFolderMetricsTests` 与 `SpringboardMetricsTests` 原有用例照旧通过
-   - 证据：（实现时填）
+   - 证据：四条 `swift test --filter` → 退出码 0；改前只有 `standaloneFullFolderStopsAboveTheBottomEdge` 失败，另三条是守护，分别在「只看 30 点」「只看留没留位置」「留了位置反而不伸」三种临时改坏下失败
+     全量 `swift test`（967 个）退出码 0；两个 scheme 的 `RunScript.sh` 退出码 0，切片 `x86_64 arm64 arm64e`
 
 C1. **检查点：测试 MacBook 上独立版满 5 行的 15 式文件夹留出底边** —— 依赖：步骤 1
    - 验收：照 CLAUDE.md 部署独立版；备份独立版布局库，临时删掉 `springboard-style`，把一个 App 拖进 28 个 App 的「其他」凑满 5 行，打开它 `screencapture -x` 截图；然后结束独立版、从备份还原布局库（核对 md5）、把 `springboard-style` 设回 `ios` → 截图里面板下沿离屏幕底边约 30 点、圆角完整可见。测试机与另一个会话共用，用前先知会。

@@ -32,6 +32,10 @@ package struct SpringboardMetrics: Sendable, Equatable {
         package var zoomStyle: Int
         /// `ceil(ascent + descent + leading)` of the label font.
         package var labelLineHeight: CGFloat
+        /// Whether the springboard leaves the Dock its room (the host's ``SpringboardHost/reservesDockRoom``).
+        /// macOS 15's folder panel stretches into the gap above that room; without the room it must not run off
+        /// the screen's edge (``SpringboardFolderMetrics``).
+        package var reservesDockRoom: Bool
 
         package init(
             screenSize: CGSize,
@@ -41,7 +45,8 @@ package struct SpringboardMetrics: Sendable, Equatable {
             rowCount: Int,
             columnCount: Int,
             zoomStyle: Int,
-            labelLineHeight: CGFloat
+            labelLineHeight: CGFloat,
+            reservesDockRoom: Bool = true
         ) {
             self.screenSize = screenSize
             self.dockOrientation = dockOrientation
@@ -51,6 +56,7 @@ package struct SpringboardMetrics: Sendable, Equatable {
             self.columnCount = columnCount
             self.zoomStyle = zoomStyle
             self.labelLineHeight = labelLineHeight
+            self.reservesDockRoom = reservesDockRoom
         }
 
         /// The input for a display whose Dock the host reports as `dockGeometry`: the Dock's own room where the
@@ -73,7 +79,8 @@ package struct SpringboardMetrics: Sendable, Equatable {
                 rowCount: rowCount,
                 columnCount: columnCount,
                 zoomStyle: zoomStyle,
-                labelLineHeight: labelLineHeight
+                labelLineHeight: labelLineHeight,
+                reservesDockRoom: reservesDockRoom
             )
         }
     }

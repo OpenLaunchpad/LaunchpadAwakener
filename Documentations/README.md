@@ -7,7 +7,7 @@
 - [Evolutions/draft-ios-style-folders.md](Evolutions/draft-ios-style-folders.md) —— iOS 式文件夹：3×3 玻璃面板从图标放大、显示时分页、库不变（Accepted）
 - [Evolutions/draft-split-ios-style-switches.md](Evolutions/draft-split-ios-style-switches.md) —— 把「iOS 风格」拆成四个独立开关：iOS 打开动画、iOS 文件夹、玻璃、iOS 角标与秒针，任意组合，老用户迁移后样子不变（Accepted）
 - [Evolutions/draft-standalone-fills-dock-strip.md](Evolutions/draft-standalone-fills-dock-strip.md) —— 独立版不再给 Dock 留位置：窗口盖住了 Dock，网格铺到屏幕底边，注入版不变（In Progress）
-- [Evolutions/draft-standalone-folder-bottom-gap.md](Evolutions/draft-standalone-folder-bottom-gap.md) —— 独立版里满 5 行的 15 式文件夹面板不再铺到屏幕底边：伸完会贴边时不伸，注入版不变（Accepted）
+- [Evolutions/draft-standalone-folder-bottom-gap.md](Evolutions/draft-standalone-folder-bottom-gap.md) —— 独立版里满 5 行的 15 式文件夹面板不再铺到屏幕底边：伸完会贴边时不伸，注入版不变（In Progress）
 - [Evolutions/0015-automatic-updates.md](Evolutions/0015-automatic-updates.md) —— 两个 App 用 Sparkle 自动更新：各有一个挂在 GitHub Release 上的更新源，后台 App 的温和提醒，注入版更新后重启一次 Dock（Implemented）
 - [Evolutions/0014-dock-icon-dragging.md](Evolutions/0014-dock-icon-dragging.md) —— Launchpad 开着时拖动 Dock 栏里的图标：Dock 上开始的手势整段归 Dock，拖出去的图标落在 Launchpad 上照样移除（Implemented）
 - [Evolutions/0013-dock-apps-icon.md](Evolutions/0013-dock-apps-icon.md) —— 注入成功后把 Dock 的 Apps 图标换成 Launchpad 的图标，配置 App 的图标加齿轮标志区分（Implemented）
