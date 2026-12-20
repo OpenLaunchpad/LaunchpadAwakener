@@ -2,7 +2,7 @@
 
 macOS 15's Launchpad, back on macOS 26 and macOS 27.
 
-macOS 26 replaced Launchpad with the Apps view in Spotlight, and macOS 27 removed Launchpad's code from the Dock altogether. LaunchpadAwakener rebuilds macOS 15's Launchpad in Swift — the pages of icons, folders, search, drag-to-arrange, jiggle-to-delete and the animations — and picks up the layout macOS 15 left on your disk, so your pages and folders come back the way you had them. Four optional switches give it the feel of the iPhone's Home Screen instead.
+macOS 26 replaced Launchpad with the Apps view in Spotlight, and macOS 27 removed Launchpad's code from the Dock altogether. LaunchpadAwakener rebuilds macOS 15's Launchpad in Swift — the pages of icons, folders, search, drag-to-arrange, jiggle-to-delete and the animations — and picks up the layout macOS 15 left on your disk, so your pages and folders come back the way you had them. Optional switches give it the feel of the iPhone's Home Screen, and glass folders and search.
 
 It comes in two forms that share the same Launchpad code:
 
@@ -19,11 +19,11 @@ LaunchpadAwakener carries the standalone app inside it. On a Mac with SIP turned
 ## Features
 
 - **Looks and behaves like macOS 15.** Grid sizes, paging, folder animations, search and the open and close transitions were compared frame by frame against a real macOS 15.5. The `springboard-rows`, `springboard-columns` and other `springboard-*` defaults in `com.apple.dock` still apply.
-- **Optional iOS style**, as four independent switches, all off by default:
+- **Optional iOS style**, as three independent switches, all off by default:
   - **iOS opening animation** — icons fly in as Launchpad opens and out as it closes. With Reduce Motion on, it only fades.
   - **iOS folders** — folders open as 3 × 3 panels with pages of nine apps.
-  - **Glass** — glass folders, folder icons and search field.
   - **iOS badges and second hand** — badges and Clock's second hand look as they do on the iPhone.
+- **Optional glass**, a switch of its own, off by default: glass folders, folder icons and search field, with either folder style.
 - **Badges.** Apps show their notification badges, as in the Dock; a folder shows the sum of its apps' numeric badges.
 - **Live Calendar and Clock icons** that show today's date and the current time.
 - **Icon styles.** Icons follow the system's Light, Dark, Clear and Tinted icon styles.
@@ -59,14 +59,14 @@ Download `LaunchpadAwakener-<version>.zip` from [Releases](https://github.com/Op
 3. Allow its background item in **System Settings › General › Login Items & Extensions**. This installs the privileged helper that does the injection and cannot be skipped.
 4. Press the Launchpad key, click Apps in the Dock, or use a hot corner.
 
-The app injects the Dock again every time the Dock restarts. Its window and menu also have **Restart Dock**, **Organize Launchpad**, and **Open the system's Apps instead** for going back to the system's Apps without quitting. The four iOS style switches are in its window too.
+The app injects the Dock again every time the Dock restarts. Its window and menu also have **Restart Dock**, **Organize Launchpad**, and **Open the system's Apps instead** for going back to the system's Apps without quitting. The iOS style and Glass switches are in its window too.
 
 ### Standalone version
 
 On a Mac with SIP on, open LaunchpadAwakener and click **Install Launchpad**: it copies the standalone app it carries into `/Applications` and opens it. A source build also produces `Launchpad.app` on its own, to copy to `/Applications` yourself.
 
 - Click its Dock icon to show Launchpad again. Its window covers the whole display, including where the Dock is.
-- Its settings (**Settings…** in the Dock icon's menu) set a global shortcut, **Open at Login** and the four iOS style switches.
+- Its settings (**Settings…** in the Dock icon's menu) set a global shortcut, **Open at Login**, the iOS style switches and **Glass**.
 - It never asks for screen recording permission; without it the blurred background is drawn from the desktop picture file.
 
 ### Updates
@@ -77,7 +77,7 @@ Both apps check for updates once a day and install one only after you confirm it
 
 Launchpad reads macOS 15's `springboard-*` defaults from `com.apple.dock`, such as `springboard-rows` and `springboard-columns`; both versions read them.
 
-The four iOS style switches are stored there too and can be set from Terminal as well; they take effect the next time Launchpad opens:
+The iOS style switches and Glass are stored there too and can be set from Terminal as well; they take effect the next time Launchpad opens:
 
 ```bash
 defaults write com.apple.dock springboard-ios-opening-animation -bool YES
