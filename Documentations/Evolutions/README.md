@@ -23,5 +23,6 @@
 | draft | [iOS 风格开关、液态玻璃、搜索胶囊与飞入动画](draft-ios-style-foundation.md) | In Progress |
 | draft | [补上 macOS 15 的 App 角标与日历、时钟的实时图标](draft-badges-and-live-icons.md) | In Progress |
 | draft | [iOS 式文件夹](draft-ios-style-folders.md) | In Progress |
-| draft | [独立版不再给 Dock 留位置，网格铺到屏幕底边](draft-standalone-fills-dock-strip.md) | Accepted |
+| draft | [独立版不再给 Dock 留位置，网格铺到屏幕底边](draft-standalone-fills-dock-strip.md) | In Progress |
+| draft | [独立版里满 5 行的 15 式文件夹面板不再铺到屏幕底边](draft-standalone-folder-bottom-gap.md) | Accepted |
 | draft | [把「iOS 风格」拆成四个独立开关](draft-split-ios-style-switches.md) | Accepted |

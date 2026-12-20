@@ -1,0 +1,433 @@
+<!DOCTYPE html>
+<html lang="zh-Hans">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Draft · 独立版里满 5 行的 15 式文件夹面板不再铺到屏幕底边</title>
+<style id="proposal-page-style">
+/* Evolution proposal page, shared style (style A, "Apple documentation").
+   The source is ProposalPage.css next to the proposals. Pages do not link it: Quick Look
+   previews run sandboxed and read only the previewed file, so each page carries a copy in
+   <style id="proposal-page-style">, written by sync_proposal_styles.py (evolution skill).
+   Edit ProposalPage.css, then run the script; never edit the copy inside a page.
+   Page-specific rules go in a separate <style> block in the page, never here. */
+:root {
+  --background: #ffffff; --foreground: #1d1d1f; --secondary: #6e6e73; --separator: #d2d2d7;
+  --panel: #f5f5f7; --code-background: #f2f2f4; --accent: #0071e3;
+  --added: #1f8a4c; --added-fill: #e3f5ea;
+  --changed: #b26a00; --changed-fill: #fdf0db;
+  --removed: #c62828; --removed-fill: #fbe4e4;
+  --moved: #0066cc; --moved-fill: #e5f0fc;
+  --kept: #6e6e73; --kept-fill: #ececef;
+  --token-keyword: #ad3da4; --token-type: #3900a0; --token-string: #c41a16; --token-number: #1c00cf;
+  --token-comment: #707f8c; --token-macro: #643820;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --background: #1c1c1e; --foreground: #f2f2f7; --secondary: #a1a1a6; --separator: #3a3a3c;
+    --panel: #2c2c2e; --code-background: #2a2a2d; --accent: #4ea1ff;
+    --added: #4cd281; --added-fill: #183826;
+    --changed: #ffb340; --changed-fill: #3d2c10;
+    --removed: #ff6b6b; --removed-fill: #3d1a1a;
+    --moved: #5aa9ff; --moved-fill: #142b45;
+    --kept: #b0b0b5; --kept-fill: #333336;
+    --token-keyword: #fc5fa3; --token-type: #d0a8ff; --token-string: #fc6a5d; --token-number: #d0bf69;
+    --token-comment: #7f8c98; --token-macro: #fd8f3f;
+  }
+}
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--background); color: var(--foreground);
+  font: 15px/1.65 -apple-system, BlinkMacSystemFont, "PingFang SC", "Helvetica Neue", sans-serif;
+  -webkit-font-smoothing: antialiased; }
+.page { max-width: 1080px; margin: 0 auto; padding: 28px 24px 72px; }
+.svg-definitions { position: absolute; width: 0; height: 0; overflow: hidden; }
+
+/* Header */
+.eyebrow { margin: 0 0 6px; font-size: 13px; color: var(--secondary); }
+.crumb + .crumb::before { content: " / "; }
+h1 { font-size: 28px; line-height: 1.3; letter-spacing: -0.01em; margin: 0 0 12px; }
+h1 code { font-size: 0.8em; }
+.proposal-number { color: var(--secondary); margin-right: 4px; }
+.meta { display: flex; flex-wrap: wrap; gap: 6px 20px; margin: 0; font-size: 13px; color: var(--secondary); }
+.meta div { display: flex; gap: 6px; align-items: baseline; }
+.meta dd { margin: 0; color: var(--foreground); }
+.meta dd code { font-size: 12px; }
+.status { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; color: var(--kept); background: var(--kept-fill); }
+.status-accepted { color: var(--moved); background: var(--moved-fill); }
+.status-in-progress { color: var(--changed); background: var(--changed-fill); }
+.status-implemented { color: var(--added); background: var(--added-fill); }
+.status-rejected, .status-withdrawn { color: var(--removed); background: var(--removed-fill); }
+
+/* Table of contents */
+.toc { margin: 22px 0 8px; padding: 8px 10px; background: var(--panel); border-radius: 12px; }
+.toc ol { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 2px 4px; }
+.toc li { margin: 0; }
+.toc a { display: inline-block; padding: 3px 11px; border-radius: 999px; color: var(--accent); text-decoration: none; font-size: 14px; }
+.toc a:hover { background: var(--background); }
+
+/* Text */
+section { scroll-margin-top: 16px; }
+h2 { font-size: 21px; margin: 40px 0 12px; padding-bottom: 8px; border-bottom: 1px solid var(--separator); }
+h3 { font-size: 16px; margin: 22px 0 8px; }
+h4 { font-size: 15px; margin: 18px 0 6px; }
+p { margin: 10px 0; }
+a { color: var(--accent); }
+ul, ol { padding-left: 22px; }
+li { margin: 4px 0; }
+blockquote { margin: 12px 0; padding: 2px 14px; border-left: 3px solid var(--separator); color: var(--secondary); }
+hr { border: none; border-top: 1px solid var(--separator); margin: 24px 0; }
+
+/* Code */
+code { font: 0.86em/1.4 ui-monospace, "SF Mono", Menlo, monospace; background: var(--code-background); padding: 1px 5px; border-radius: 5px; }
+pre { background: var(--code-background); border-radius: 10px; padding: 14px 16px; overflow-x: auto; -webkit-overflow-scrolling: touch; font: 12.5px/1.6 ui-monospace, "SF Mono", Menlo, monospace; }
+pre code { font: inherit; background: none; padding: 0; border-radius: 0; }
+.token-keyword { color: var(--token-keyword); font-weight: 600; }
+.token-type { color: var(--token-type); }
+.token-string { color: var(--token-string); }
+.token-number { color: var(--token-number); }
+.token-comment { color: var(--token-comment); }
+.token-macro { color: var(--token-macro); }
+
+/* Callouts */
+.callout { background: var(--panel); border-left: 4px solid var(--accent); border-radius: 10px; padding: 12px 16px; margin: 14px 0; }
+.callout-note { border-left-color: var(--secondary); }
+.callout-warning { border-left-color: var(--changed); }
+.callout-title { margin: 0 0 6px; font-weight: 600; }
+.callout > :last-child { margin-bottom: 0; }
+.callout ol, .callout ul { margin: 6px 0 0; }
+
+/* Diagrams */
+.legend { list-style: none; padding: 0; margin: 8px 0 12px; display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 13px; color: var(--secondary); }
+.legend li { margin: 0; }
+.swatch { display: inline-block; width: 14px; height: 14px; border-radius: 4px; border: 1.5px solid; vertical-align: -2px; margin-right: 6px; }
+.swatch-added { background: var(--added-fill); border-color: var(--added); }
+.swatch-changed { background: var(--changed-fill); border-color: var(--changed); }
+.swatch-removed { background: var(--removed-fill); border-color: var(--removed); border-style: dashed; }
+.swatch-moved { background: var(--moved-fill); border-color: var(--moved); }
+.swatch-kept { background: var(--kept-fill); border-color: var(--kept); }
+.figure { overflow-x: auto; -webkit-overflow-scrolling: touch; border: 1px solid var(--separator); border-radius: 12px; padding: 12px; margin: 12px 0; }
+.figure svg { display: block; width: 100%; min-width: 760px; height: auto; }
+.figure-narrow svg { min-width: 0; max-width: 640px; margin: 0 auto; }
+.figure-caption { font-size: 13px; color: var(--secondary); margin-top: 8px; }
+svg text { font: 12px ui-monospace, "SF Mono", Menlo, monospace; fill: var(--foreground); }
+svg .group-label { font-size: 13px; font-weight: 700; }
+svg .caption { font-size: 10.5px; fill: var(--secondary); }
+svg .strike { text-decoration: line-through; }
+svg .group { fill: none; stroke: var(--separator); stroke-width: 1.5; stroke-dasharray: 5 4; }
+svg .box-added { fill: var(--added-fill); stroke: var(--added); stroke-width: 1.5; }
+svg .box-changed { fill: var(--changed-fill); stroke: var(--changed); stroke-width: 1.5; }
+svg .box-removed { fill: var(--removed-fill); stroke: var(--removed); stroke-width: 1.5; stroke-dasharray: 4 3; }
+svg .box-moved { fill: var(--moved-fill); stroke: var(--moved); stroke-width: 1.5; }
+svg .box-kept { fill: var(--kept-fill); stroke: var(--kept); stroke-width: 1.2; }
+svg .arrow { fill: none; stroke: var(--secondary); stroke-width: 1.4; marker-end: url(#arrowhead); }
+svg .arrow-weak { stroke-dasharray: 4 3; }
+svg .arrow-removed { stroke: var(--removed); stroke-dasharray: 4 3; }
+svg .arrowhead { fill: var(--secondary); }
+
+/* Hierarchy trees: nested ul/li drawn with connector lines; never a text tree in a pre */
+.tree { overflow-x: auto; -webkit-overflow-scrolling: touch; border: 1px solid var(--separator); border-radius: 12px; padding: 10px 14px; margin: 12px 0;
+  font: 12.5px/1.5 ui-monospace, "SF Mono", Menlo, monospace; }
+.tree ul { list-style: none; margin: 0; padding: 0; }
+.tree li { position: relative; margin: 0; padding: 3px 0; }
+.tree li li { padding-left: 24px; }
+.tree li li::before { content: ""; position: absolute; left: 8px; top: 0; bottom: 0; border-left: 1px solid var(--kept); }
+.tree li li:last-child::before { bottom: auto; height: 15px; }
+.tree li li::after { content: ""; position: absolute; left: 8px; top: 15px; width: 12px; border-top: 1px solid var(--kept); }
+.tree .node { display: inline-block; white-space: nowrap; padding: 1px 8px; border-radius: 6px; border: 1.2px solid var(--kept); background: var(--kept-fill); }
+.tree .node-added { border: 1.5px solid var(--added); background: var(--added-fill); }
+.tree .node-changed { border: 1.5px solid var(--changed); background: var(--changed-fill); }
+.tree .node-removed { border: 1.5px dashed var(--removed); background: var(--removed-fill); text-decoration: line-through; }
+.tree .node-moved { border: 1.5px solid var(--moved); background: var(--moved-fill); }
+.tree .type { color: var(--secondary); }
+.tree .note { margin-left: 10px; font-size: 11.5px; color: var(--secondary); overflow-wrap: anywhere; }
+
+/* Tables */
+.table-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; margin: 10px 0; }
+table { border-collapse: collapse; width: 100%; font-size: 13.5px; }
+th, td { border: 1px solid var(--separator); padding: 7px 9px; text-align: left; vertical-align: top; }
+th { background: var(--panel); font-weight: 600; }
+.numeric { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.tag { display: inline-block; white-space: nowrap; padding: 0 7px; border-radius: 5px; font-size: 12px; font-weight: 600; color: var(--kept); background: var(--kept-fill); }
+.tag-added { color: var(--added); background: var(--added-fill); }
+.tag-changed { color: var(--changed); background: var(--changed-fill); }
+.tag-removed { color: var(--removed); background: var(--removed-fill); }
+.tag-moved { color: var(--moved); background: var(--moved-fill); }
+
+/* Collapsible sections */
+details { border: 1px solid var(--separator); border-radius: 12px; margin: 12px 0; overflow: hidden; }
+summary { cursor: pointer; list-style: none; padding: 11px 16px; font-weight: 600; background: var(--panel); }
+summary::-webkit-details-marker { display: none; }
+summary::before { content: "›"; display: inline-block; width: 1em; color: var(--secondary); -webkit-transition: -webkit-transform 0.15s; transition: transform 0.15s; }
+details[open] > summary::before { -webkit-transform: rotate(90deg); transform: rotate(90deg); }
+details[open] > summary { border-bottom: 1px solid var(--separator); }
+.details-body { padding: 4px 16px 12px; }
+
+@media (max-width: 640px) {
+  .page { padding: 20px 16px 56px; }
+  h1 { font-size: 23px; }
+}
+</style>
+</head>
+<body>
+<svg class="svg-definitions" aria-hidden="true" focusable="false">
+  <defs><marker id="arrowhead" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="arrowhead" d="M 0 0 L 10 5 L 0 10 z"/></marker></defs>
+</svg>
+<div class="page">
+
+<header class="doc-header">
+  <p class="eyebrow"><span class="crumb">LaunchpadAwakener</span><span class="crumb">Evolutions</span><span class="crumb">Draft</span></p>
+  <h1><span class="proposal-number">Draft</span> 独立版里满 5 行的 15 式文件夹面板不再铺到屏幕底边</h1>
+  <dl class="meta">
+    <div><dt>状态</dt><dd><span class="status status-accepted">Accepted</span></dd></div>
+    <div><dt>最后更新</dt><dd>2026-12-20</dd></div>
+    <div><dt>项目类型</dt><dd>App</dd></div>
+    <div><dt>关联提案</dt><dd><code>draft-standalone-fills-dock-strip.md</code></dd></div>
+    <div><dt>实现分支</dt><dd><code>feature/standalone-folder-bottom-gap</code></dd></div>
+    <div><dt>原文</dt><dd><code>draft-standalone-folder-bottom-gap.md</code></dd></div>
+  </dl>
+</header>
+
+<nav class="toc" aria-label="目录">
+  <ol>
+    <li><a href="#summary">摘要</a></li>
+    <li><a href="#motivation">动机</a></li>
+    <li><a href="#architecture">架构图</a></li>
+    <li><a href="#interface">界面原型图</a></li>
+    <li><a href="#proposal">提议方案</a></li>
+    <li><a href="#map">改动地图</a></li>
+    <li><a href="#design">详细设计</a></li>
+    <li><a href="#research">前期调研</a></li>
+    <li><a href="#impact">影响</a></li>
+    <li><a href="#steps">落地步骤</a></li>
+    <li><a href="#results">实测结果</a></li>
+    <li><a href="#log">决策日志</a></li>
+  </ol>
+</nav>
+
+<main class="content">
+
+<section id="summary">
+  <h2>摘要</h2>
+  <p>独立版不再给 Dock 留位置之后，满 5 行的 15 式文件夹面板会一直铺到屏幕底边，下沿的圆角贴着屏幕边。改动后，独立版里面板往下伸那 30 点会让底边离屏幕底边不到 30 点时就不伸，底边停在离屏幕底边约 31 点处，面板里每行比主页矮 6 点。4 行及以下的文件夹和注入版都不变。</p>
+</section>
+
+<section id="motivation">
+  <h2>动机</h2>
+  <ul>
+    <li><strong>用户在测试机上看过，嫌它贴边</strong>：2026-12-20 在测试 MacBook（1920×1080）上把独立版的「其他」凑满 29 个 App 打开：面板从标题下方一直铺到屏幕底边，下沿的圆角贴着屏幕边，看起来像被切掉一截。用户要求留出底边。</li>
+    <li><strong>原因是 15 的公式在独立版里少了 Dock 那一条</strong>：15 的面板居中后，只要底边离屏幕底边超过 30 点，就再往下伸 30 点（<code>SpringboardFolderMetrics.init</code>，<code>SpringboardFolderMetrics.swift:48-54</code>，照 15.5 <code>-[ECSBPager showGroupForItemLayer:onPage:selectingFirstItem:]</code> <code>0x100057AEC</code> 与 <code>-[ECSBGroupLayer layout]</code> <code>0x10004C734</code>）。注入版里网格从 Dock 那一条加 30 点之上开始，伸下来正好停在 Dock 上沿；独立版的网格已经铺到离底边 30 点处，满 5 行时居中的底边离屏幕底边 31 点，伸下来就到了 1 点。</li>
+  </ul>
+</section>
+
+<section id="architecture">
+  <h2>架构图</h2>
+  <ul class="legend">
+    <li><i class="swatch swatch-changed"></i>修改</li>
+    <li><i class="swatch swatch-kept"></i>不变</li>
+  </ul>
+  <div class="figure">
+  <svg viewBox="0 0 1240 300" role="img" aria-label="Metrics input carries reservesDockRoom to the macOS 15 folder metrics">
+    <rect class="group" x="10" y="10" width="560" height="190" rx="10"/>
+    <text class="group-label" x="22" y="30">SpringboardController.metrics(onDisplay:)</text>
+    <rect class="box-kept" x="25" y="44" width="530" height="50" rx="6"/><text x="35" y="64">host.reservesDockRoom</text><text class="caption" x="35" y="82">Dock host: true · standalone host: false</text>
+    <rect class="box-changed" x="25" y="110" width="530" height="74" rx="6"/><text x="35" y="130">SpringboardMetrics.Input</text><text class="caption" x="35" y="148">+ reservesDockRoom stored in the input</text><text class="caption" x="35" y="166">primary init: defaults to true</text>
+
+    <rect class="group" x="610" y="10" width="620" height="190" rx="10"/>
+    <text class="group-label" x="622" y="30">SpringboardFolderPanel ▸ SpringboardFolderMetrics.init</text>
+    <rect class="box-kept" x="625" y="44" width="590" height="44" rx="6"/><text x="635" y="64">folderY = centred in springboardFrame</text><text class="caption" x="635" y="80">folderHeight = rows × cell + margins + 30</text>
+    <rect class="box-changed" x="625" y="98" width="590" height="86" rx="6"/><text x="635" y="118">stretch 30 pt down when folderY &gt; 30</text><text class="caption" x="635" y="138">and (input.reservesDockRoom or folderY − 30 ≥ edgeGap)</text><text class="caption" x="635" y="156">otherwise 15's unstretched path:</text><text class="caption" x="635" y="172">page 30 pt shorter, rows sized from the page</text>
+
+    <path class="arrow" d="M 555 147 L 625 141"/>
+
+    <rect class="group" x="10" y="220" width="1220" height="70" rx="10"/>
+    <text class="group-label" x="22" y="240">Unchanged</text>
+    <rect class="box-kept" x="25" y="248" width="590" height="32" rx="6"/><text class="caption" x="35" y="269">SpringboardIOSFolderMetrics (iOS panel)</text>
+    <rect class="box-kept" x="625" y="248" width="590" height="32" rx="6"/><text class="caption" x="635" y="269">injected geometry (reservesDockRoom = true)</text>
+  </svg>
+  </div>
+  <p class="figure-caption">宿主的回答随 metrics 输入到达 15 的面板几何；只有不给 Dock 留位置、且伸完会低于 30 点时才不伸。</p>
+</section>
+
+<section id="interface">
+  <h2>界面原型图</h2>
+  <p>只改满 5 行的 15 式面板在独立版窗口里的位置与页高，没有新视图，只画线框图。坐标按 1920×1080 的测试 MacBook。</p>
+  <ul class="legend">
+    <li><i class="swatch swatch-changed"></i>修改</li>
+    <li><i class="swatch swatch-removed"></i>删除</li>
+    <li><i class="swatch swatch-kept"></i>不变</li>
+  </ul>
+  <div class="figure">
+  <svg viewBox="0 0 1000 330" role="img" aria-label="Full folder panel before and after">
+    <rect class="group" x="10" y="20" width="470" height="300" rx="8"/>
+    <text class="group-label" x="22" y="40">Before · StandaloneSpringboardWindow</text>
+    <text class="caption" x="225" y="62">Other</text>
+    <rect class="box-kept" x="40" y="72" width="410" height="246" rx="14"/><text x="52" y="94">folder panel</text><text class="caption" x="52" y="112">5 rows · rows 186 pt</text>
+    <rect class="box-removed" x="40" y="300" width="410" height="18" rx="2"/><text class="caption" x="52" y="313">bottom at 1 pt · corners run off the edge</text>
+
+    <rect class="group" x="520" y="20" width="470" height="300" rx="8"/>
+    <text class="group-label" x="532" y="40">After · StandaloneSpringboardWindow</text>
+    <text class="caption" x="735" y="62">Other</text>
+    <rect class="box-changed" x="550" y="72" width="410" height="216" rx="14"/><text x="562" y="94">folder panel</text><text class="caption" x="562" y="112">5 rows · rows 180 pt</text>
+    <text class="caption" x="562" y="308">31 pt to the screen's bottom edge</text>
+  </svg>
+  </div>
+  <p class="figure-caption">左：改前，面板伸到屏幕底边，圆角贴边。右：改后，面板不往下伸，底边离屏幕底边约 31 点，每行矮 6 点。</p>
+</section>
+
+<section id="proposal">
+  <h2>提议方案</h2>
+  <ul>
+    <li><code>SpringboardMetrics.Input</code> 带上宿主的 <code>reservesDockRoom</code>：便利构造照传，原来的构造默认为真（直接构造 metrics 的三十来个测试不变）。</li>
+    <li>15 的面板往下伸 30 点之前多看一条：不给 Dock 留位置时，伸完底边离屏幕底边会不到 <code>SpringboardMetrics.edgeGap</code>（30 点），就不伸。给 Dock 留位置时（注入版，含 Dock 在侧边）照 15 原样伸。</li>
+    <li>不伸时走 15 公式里已有的那条路：底边停在居中的位置，页矮 30 点，每行矮 30 / 行数；拖动落点的偏差与侧边 Dock 时相同，不另做处理。</li>
+    <li>4 行及以下的文件夹伸完底边仍在 30 点以上，照伸，与现在相同。</li>
+  </ul>
+  <h3>非目标</h3>
+  <ul>
+    <li><strong>注入版不变</strong>：Dock 露在面板下面那一条上，伸到 Dock 上沿是 15 的样子；Dock 在侧边时铺到底边也是 15 的样子。</li>
+    <li><strong>不挪面板顶上的留白来保住格子高度</strong>：那样几何不再照 15，用户选了不伸。</li>
+    <li><strong>不修拖动落点的那几点偏差</strong>：侧边 Dock 时就有，已记在已知降级里，单独处理。</li>
+  </ul>
+</section>
+
+<section id="map">
+  <h2>改动地图</h2>
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th>文件 / 类型</th><th>动作</th><th>改什么</th><th>为什么</th><th>步骤</th></tr></thead>
+    <tbody>
+      <tr><td><code>SpringboardCore/Interface/SpringboardMetrics.swift</code> · <code>SpringboardMetrics.Input</code></td><td><span class="tag tag-changed">修改</span></td><td>加 <code>reservesDockRoom: Bool</code>；原构造多一个默认为 <code>true</code> 的参数，便利构造把宿主的值传进来</td><td>面板要知道有没有给 Dock 留位置</td><td class="numeric">1</td></tr>
+      <tr><td><code>SpringboardCore/Interface/SpringboardFolderMetrics.swift</code> · <code>SpringboardFolderMetrics.init</code></td><td><span class="tag tag-changed">修改</span></td><td>往下伸 30 点的条件加上「留位置，或伸完底边仍不低于 <code>edgeGap</code>」</td><td>独立版满 5 行时留出底边</td><td class="numeric">1</td></tr>
+      <tr><td><code>Tests/…SpringboardCoreTests/SpringboardFolderMetricsTests.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>步骤 1 的几何用例</td><td>行为清单</td><td class="numeric">1</td></tr>
+      <tr><td><code>Documentations/Internal/StandaloneLaunchpad.md</code></td><td><span class="tag tag-changed">修改</span></td><td>「网格不给 Dock 留位置」一段里满 5 行文件夹的说法改成留底边；「验证」补本次截图</td><td>文档与代码同批</td><td class="numeric">1、C1</td></tr>
+      <tr><td><code>Documentations/Evolutions/draft-standalone-fills-dock-strip.md</code>（与 <code>.html</code>）</td><td><span class="tag tag-changed">修改</span></td><td>后续项里「满 5 行的 15 式文件夹面板铺到屏幕底边」改成指向本提案</td><td>那条后续项由本提案处理</td><td class="numeric">1</td></tr>
+    </tbody>
+  </table>
+  </div>
+</section>
+
+<section id="design">
+  <h2>详细设计</h2>
+  <details>
+    <summary>Input 的新字段与面板公式的条件</summary>
+    <div class="details-body">
+<pre><code>// SpringboardMetrics.swift
+package struct Input: Sendable, Equatable {
+    // …
+    /// Whether the springboard leaves the Dock its room (the host's ``SpringboardHost/reservesDockRoom``).
+    /// macOS 15's folder panel stretches into the gap above that room; without the room it must not run off
+    /// the screen's edge.
+    package var reservesDockRoom: Bool
+
+    package init(screenSize:dockOrientation:dockThickness:notchHeight:rowCount:columnCount:zoomStyle:labelLineHeight:reservesDockRoom: Bool = true)
+}
+
+// SpringboardFolderMetrics.swift, init
+var folderY = springboardFrame.minY + CGFloat(Int((springboardFrame.height - folderHeight - notchHeight) * 0.5))
+let stretchedBottom = folderY - 30
+if folderY &gt; 30, metrics.input.reservesDockRoom || stretchedBottom &gt;= SpringboardMetrics.edgeGap {
+    folderY = stretchedBottom
+    folderHeight += 30
+}</code></pre>
+    </div>
+  </details>
+</section>
+
+<section id="research">
+  <h2>前期调研</h2>
+  <details open>
+    <summary>面板的几何、15 已有的「不伸」、测试机上的数</summary>
+    <div class="details-body">
+      <ul>
+        <li><strong>面板的几何</strong>：<code>SpringboardFolderMetrics(metrics:applicationCount:isDragging:)</code> 按行数算 <code>folderHeight = 行数 × 格子高 + 主页底边距 + 主页顶边距 + 30</code>，在 <code>springboardFrame</code> 里竖直居中得 <code>folderY</code>；<code>folderY &gt; 30</code> 时 <code>folderY -= 30</code>、<code>folderHeight += 30</code>。面板里的滚动层、页、磨砂方块都按 <code>folderHeight - 30</code> 算，所以伸了这 30 点，页高才正好等于「行数 × 主页格子高」；不伸时页矮 30 点，页格子按自己的 bounds 排，每行矮 30 / 行数。唯一的调用方是 15 的面板 <code>SpringboardFolderPanel</code>；iOS 式面板用自己的 <code>SpringboardIOSFolderMetrics</code>，不受影响。</li>
+        <li><strong>「不伸」本来就是 15 的一条路</strong>：Dock 在左右两侧时网格从离底边 30 点处开始，满 5 行的面板居中后底边常常正好在 30 点、不满足「超过 30」，于是不伸，格子比主页矮 6 点；复刻照做，记在复刻实现说明的「已知降级」里（拖动时界面按主页的格子算落点与让位，会偏几点）。</li>
+        <li><strong>按公式核算测试 MacBook 上的数</strong>（1920×1080，7 列 5 行，主页格子 215×186，顶边距 35、底边距 52，取自 C1 自检的 metrics）：</li>
+      </ul>
+      <div class="table-wrap">
+      <table>
+        <thead><tr><th>文件夹</th><th>伸 30 点（现在）</th><th>不伸</th></tr></thead>
+        <tbody>
+          <tr><td>满 5 行</td><td>底边离屏幕底边 1 点，页高 930，每行 186</td><td>底边 31 点，页高 900，每行 180</td></tr>
+          <tr><td>4 行</td><td>底边 94 点，页高 744，每行 186</td><td>底边 124 点，每行 178.5</td></tr>
+        </tbody>
+      </table>
+      </div>
+      <ul>
+        <li>面板的顶（磨砂方块上沿）两种情况都在 1013 点（5 行）或 920 点（4 行），标题不动。</li>
+        <li><strong>区分不出独立版</strong>：metrics 的输入只有「给 Dock 留的位置」（独立版是在下方、厚度 0），注入版没有厚度为 0 的 Dock，按厚度猜能分开，但那是把两件事混成一个值，上一份提案的决策日志刚否过同样的做法。</li>
+      </ul>
+    </div>
+  </details>
+</section>
+
+<section id="impact">
+  <h2>影响</h2>
+  <h3>用户可见变化</h3>
+  <ul>
+    <li>独立版里满 5 行的 15 式文件夹面板底边离屏幕底边约 30 点，不再贴边；面板里每行比主页矮约 6 点（1920×1080 上 180 对 186），图标大小不变。</li>
+    <li>4 行及以下的文件夹、iOS 式文件夹、注入版都没有变化。</li>
+    <li>拖进这样的面板时落点偏几点，与 Dock 在侧边时相同。</li>
+  </ul>
+  <h3>可发现性</h3>
+  <p>改动即生效，没有设置项。</p>
+</section>
+
+<section id="steps">
+  <h2>落地步骤</h2>
+  <ol>
+    <li><strong>独立版里 15 的面板伸完会贴边时就不伸</strong> —— 改动地图里步骤 1 的各行
+      <ul>
+        <li>依赖：无</li>
+        <li>行为：
+          <ul>
+            <li><code>standaloneFullFolderStopsAboveTheBottomEdge</code>：1920×1080、不给 Dock 留位置、35 个 App（满 5 行）时，<code>folderFrame.minY == 31</code>，页高 900</li>
+            <li><code>standaloneShorterFolderStillStretches</code>：同上、28 个 App（4 行）时，<code>folderFrame.minY == 94</code>，页高 744，与伸 30 点的结果相同</li>
+            <li><code>injectedFullFolderStretchesAsMacOS15Did</code>：给 Dock 留 79 点（在下方）时，满 5 行的面板照 15 伸 30 点，与改动前相同</li>
+            <li><code>injectedSideDockFolderStillReachesTheBottom</code>：Dock 在左侧 79 点、留位置时，满 5 行的面板照 15 伸到 <code>folderFrame.minY == 1</code></li>
+          </ul>
+        </li>
+        <li>验收：<code>queued-build swift test --scratch-path /Volumes/DerivedData/Agents.noindex/&lt;agent&gt;/SwiftPM/&lt;worktree&gt;</code>（只有单元测试）→ 退出码 0，上面四条通过，<code>SpringboardFolderMetricsTests</code> 与 <code>SpringboardMetricsTests</code> 原有用例照旧通过</li>
+        <li>证据：（实现时填）</li>
+      </ul>
+    </li>
+  </ol>
+  <div class="callout callout-note">
+    <p class="callout-title">C1. 检查点：测试 MacBook 上独立版满 5 行的 15 式文件夹留出底边 —— 依赖：步骤 1</p>
+    <p>验收：照 CLAUDE.md 部署独立版；备份独立版布局库，临时删掉 <code>springboard-style</code>，把一个 App 拖进 28 个 App 的「其他」凑满 5 行，打开它 <code>screencapture -x</code> 截图；然后结束独立版、从备份还原布局库（核对 md5）、把 <code>springboard-style</code> 设回 <code>ios</code> → 截图里面板下沿离屏幕底边约 30 点、圆角完整可见。测试机与另一个会话共用，用前先知会。</p>
+    <p>证据：（实现时填）</p>
+  </div>
+</section>
+
+<section id="results">
+  <h2>实测结果</h2>
+  <p>实现后填写。</p>
+</section>
+
+<section id="log">
+  <h2>决策日志</h2>
+  <details>
+    <summary>6 条，最近一条：用户批准，开始实现</summary>
+    <div class="details-body">
+      <div class="table-wrap">
+      <table>
+        <thead><tr><th>日期</th><th>变更</th><th>说明</th></tr></thead>
+        <tbody>
+          <tr><td class="numeric">2026-12-20</td><td>Created as Draft</td><td>用户在测试机上看了独立版满 5 行的 15 式文件夹，面板铺到屏幕底边、圆角贴边，要求留出底边</td></tr>
+          <tr><td class="numeric">2026-12-20</td><td>轻量档；可选工序：用了带验收，没用独立方案对比与做小实验</td><td>用户选择；改动只在一个公式的条件上，没有查不清的技术未知</td></tr>
+          <tr><td class="numeric">2026-12-20</td><td>不伸那 30 点，接受面板里每行矮 6 点，不挪面板顶上的留白</td><td>用户选择；不伸是 15 公式里已有的路（Dock 在侧边时就走），挪留白会让几何不再照 15</td></tr>
+          <tr><td class="numeric">2026-12-20</td><td>由 metrics 的输入带上 <code>reservesDockRoom</code>，不按「厚度为 0」猜是不是独立版</td><td>与上一份提案同理：「Dock 多厚」和「给不给它留位置」是两件事</td></tr>
+          <tr><td class="numeric">2026-12-20</td><td>只在伸完会低于 30 点时才不伸，4 行及以下照伸</td><td>不伸会让每行变矮，只在必须时才付这个代价</td></tr>
+          <tr><td class="numeric">2026-12-20</td><td>用户批准，开始实现</td><td>看过简报后批准；在当前会话里做，带验收</td></tr>
+        </tbody>
+      </table>
+      </div>
+    </div>
+  </details>
+</section>
+
+</main>
+</div>
+</body>
+</html>

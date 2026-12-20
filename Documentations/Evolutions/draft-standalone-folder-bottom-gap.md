@@ -1,0 +1,175 @@
+# Draft - 独立版里满 5 行的 15 式文件夹面板不再铺到屏幕底边
+
+- **状态**: Accepted
+- **作者**: JH
+- **创建日期**: 2026-12-20
+- **最后更新**: 2026-12-20
+- **所属愿景**: 无
+- **关联提案**: [独立版不再给 Dock 留位置，网格铺到屏幕底边](draft-standalone-fills-dock-strip.md)（本提案修它带出来的面板位置）
+- **实现分支 / PR**: `feature/standalone-folder-bottom-gap`
+- **配套文档**: 待定 —— 落地时登记实现说明 / 使用指南的链接
+- **网页版**: 同目录同名的 `.html`
+
+## 摘要
+
+独立版不再给 Dock 留位置之后，满 5 行的 15 式文件夹面板会一直铺到屏幕底边，下沿的圆角贴着屏幕边。改动后，独立版里面板往下伸那 30 点会让底边离屏幕底边不到 30 点时就不伸，底边停在离屏幕底边约 31 点处，面板里每行比主页矮 6 点。4 行及以下的文件夹和注入版都不变。
+
+## 动机
+
+- **用户在测试机上看过，嫌它贴边**：2026-12-20 在测试 MacBook（1920×1080）上把独立版的「其他」凑满 29 个 App 打开：面板从标题下方一直铺到屏幕底边，下沿的圆角贴着屏幕边，看起来像被切掉一截。用户要求留出底边。
+- **原因是 15 的公式在独立版里少了 Dock 那一条**：15 的面板居中后，只要底边离屏幕底边超过 30 点，就再往下伸 30 点（`SpringboardFolderMetrics.init`，`Sources/LaunchpadAwakenerSpringboardCore/Interface/SpringboardFolderMetrics.swift:48-54`，照 15.5 `-[ECSBPager showGroupForItemLayer:onPage:selectingFirstItem:]` `0x100057AEC` 与 `-[ECSBGroupLayer layout]` `0x10004C734`）。注入版里网格从 Dock 那一条加 30 点之上开始，伸下来正好停在 Dock 上沿；独立版的网格已经铺到离底边 30 点处（提案《[独立版不再给 Dock 留位置，网格铺到屏幕底边](draft-standalone-fills-dock-strip.md)》），满 5 行时居中的底边离屏幕底边 31 点，伸下来就到了 1 点。
+
+## 前期调研
+
+- **面板的几何**：`SpringboardFolderMetrics(metrics:applicationCount:isDragging:)` 按行数算 `folderHeight = 行数 × 格子高 + 主页底边距 + 主页顶边距 + 30`，在 `springboardFrame` 里竖直居中得 `folderY`；`folderY > 30` 时 `folderY -= 30`、`folderHeight += 30`。面板里的滚动层、页、磨砂方块都按 `folderHeight - 30` 算，所以伸了这 30 点，页高才正好等于「行数 × 主页格子高」；不伸时页矮 30 点，页格子按自己的 bounds 排（`ECGridLayer` 与替身都如此），每行矮 30 / 行数。唯一的调用方是 15 的面板 `SpringboardFolderPanel`（`SpringboardFolderPanel.swift:59`）；iOS 式面板用自己的 `SpringboardIOSFolderMetrics`，不受影响。
+- **「不伸」本来就是 15 的一条路**：Dock 在左右两侧时网格从离底边 30 点处开始，满 5 行的面板居中后底边常常正好在 30 点、不满足「超过 30」，于是不伸，格子比主页矮 6 点；复刻照做，记在复刻实现说明的「已知降级」里（拖动时界面按主页的格子算落点与让位，会偏几点）。
+- **按公式核算测试 MacBook 上的数**（1920×1080，7 列 5 行，主页格子 215×186，顶边距 35、底边距 52，取自 C1 自检的 metrics）：
+
+| 文件夹 | 伸 30 点（现在） | 不伸 |
+|---|---|---|
+| 满 5 行 | 底边离屏幕底边 1 点，页高 930，每行 186 | 底边 31 点，页高 900，每行 180 |
+| 4 行 | 底边 94 点，页高 744，每行 186 | 底边 124 点，每行 178.5 |
+
+  面板的顶（磨砂方块上沿）两种情况都在 1013 点（5 行）或 920 点（4 行），标题不动。
+- **区分不出独立版**：metrics 的输入只有「给 Dock 留的位置」（独立版是在下方、厚度 0），注入版没有厚度为 0 的 Dock，按厚度猜能分开，但那是把两件事混成一个值，上一份提案的决策日志刚否过同样的做法。
+
+## 提议方案
+
+- `SpringboardMetrics.Input` 带上宿主的 `reservesDockRoom`：便利构造照传，原来的构造默认为真（直接构造 metrics 的三十来个测试不变）。
+- 15 的面板往下伸 30 点之前多看一条：不给 Dock 留位置时，伸完底边离屏幕底边会不到 `SpringboardMetrics.edgeGap`（30 点），就不伸。给 Dock 留位置时（注入版，含 Dock 在侧边）照 15 原样伸。
+- 不伸时走 15 公式里已有的那条路：底边停在居中的位置，页矮 30 点，每行矮 30 / 行数；拖动落点的偏差与侧边 Dock 时相同，不另做处理。
+- 4 行及以下的文件夹伸完底边仍在 30 点以上，照伸，与现在相同。
+
+### 非目标
+
+- **注入版不变**：Dock 露在面板下面那一条上，伸到 Dock 上沿是 15 的样子；Dock 在侧边时铺到底边也是 15 的样子。
+- **不挪面板顶上的留白来保住格子高度**：那样几何不再照 15，用户选了不伸。
+- **不修拖动落点的那几点偏差**：侧边 Dock 时就有，已记在已知降级里，单独处理。
+
+## 改动地图
+
+| 文件 / 类型 | 动作 | 改什么 | 为什么 | 步骤 |
+|---|---|---|---|---|
+| `Sources/LaunchpadAwakenerSpringboardCore/Interface/SpringboardMetrics.swift` · `SpringboardMetrics.Input` | 修改 | 加 `reservesDockRoom: Bool`；原构造多一个默认为 `true` 的参数，便利构造把宿主的值传进来 | 面板要知道有没有给 Dock 留位置 | 1 |
+| `Sources/LaunchpadAwakenerSpringboardCore/Interface/SpringboardFolderMetrics.swift` · `SpringboardFolderMetrics.init` | 修改 | 往下伸 30 点的条件加上「留位置，或伸完底边仍不低于 `edgeGap`」 | 独立版满 5 行时留出底边 | 1 |
+| `Tests/LaunchpadAwakenerSpringboardCoreTests/SpringboardFolderMetricsTests.swift` | 修改 | 下文步骤 1 的几何用例 | 行为清单 | 1 |
+| `Documentations/Internal/StandaloneLaunchpad.md` | 修改 | 「网格不给 Dock 留位置」一段里满 5 行文件夹的说法改成留底边；「验证」补本次截图 | 文档与代码同批 | 1、C1 |
+| `Documentations/Evolutions/draft-standalone-fills-dock-strip.md`（与 `.html`） | 修改 | 后续项里「满 5 行的 15 式文件夹面板铺到屏幕底边」改成指向本提案 | 那条后续项由本提案处理 | 1 |
+
+## 架构图
+
+```text
+SpringboardController.metrics(onDisplay:)
+  SpringboardMetrics.Input(screenSize:dockGeometry:reservesDockRoom:...)
+~     + reservesDockRoom stored in the input (primary init: defaults to true)
+
+SpringboardFolderPanel ─▶ SpringboardFolderMetrics(metrics:applicationCount:isDragging:)
+      folderY = centred in springboardFrame
+~     stretch 30 pt down when folderY > 30
+~       and (input.reservesDockRoom or folderY − 30 ≥ edgeGap)
+      otherwise: 15's unstretched path (page 30 pt shorter, rows sized from the page)
+
+Unchanged
+  SpringboardIOSFolderMetrics (iOS panel), injected geometry (reservesDockRoom = true)
+```
+
+## 界面原型图
+
+只改满 5 行的 15 式面板在独立版窗口里的位置与页高，没有新视图。坐标按 1920×1080 的测试 MacBook。
+
+改前：
+
+```text
+┌─ StandaloneSpringboardWindow (1920 x 1080) ─────────────────────────────┐
+│                               Other                                     │
+│  ┌─ panel ─────────────────────────────────────────────────────────┐   │
+│  │  o  o  o  o  o  o  o        rows 186 pt                         │   │
+│  │  o  o  o  o  o  o  o                                            │   │
+│  │  o  o  o  o  o  o  o                                            │   │
+│  │  o  o  o  o  o  o  o                                            │   │
+│  │  o                                                              │   │
+└──┴─────────────────────────────────────────────────────────────────┴───┘
+     panel bottom at 1 pt: its rounded corners run off the screen's edge
+```
+
+改后：
+
+```text
+┌─ StandaloneSpringboardWindow (1920 x 1080) ─────────────────────────────┐
+│                               Other                                     │
+│  ┌─ panel ─────────────────────────────────────────────────────────┐   │
+│  │  o  o  o  o  o  o  o        rows 180 pt                         │   │
+│  │  o  o  o  o  o  o  o                                            │   │
+│  │  o  o  o  o  o  o  o                                            │   │
+│  │  o  o  o  o  o  o  o                                            │   │
+│  │  o                                                              │   │
+│  └─────────────────────────────────────────────────────────────────┘   │
+│  ~~~ 31 pt to the screen's bottom edge ~~~                              │
+└─────────────────────────────────────────────────────────────────────────┘
+```
+
+## 详细设计
+
+```swift
+// SpringboardMetrics.swift
+package struct Input: Sendable, Equatable {
+    // …
+    /// Whether the springboard leaves the Dock its room (the host's ``SpringboardHost/reservesDockRoom``).
+    /// macOS 15's folder panel stretches into the gap above that room; without the room it must not run off
+    /// the screen's edge.
+    package var reservesDockRoom: Bool
+
+    package init(screenSize:dockOrientation:dockThickness:notchHeight:rowCount:columnCount:zoomStyle:labelLineHeight:reservesDockRoom: Bool = true)
+}
+
+// SpringboardFolderMetrics.swift, init
+var folderY = springboardFrame.minY + CGFloat(Int((springboardFrame.height - folderHeight - notchHeight) * 0.5))
+let stretchedBottom = folderY - 30
+if folderY > 30, metrics.input.reservesDockRoom || stretchedBottom >= SpringboardMetrics.edgeGap {
+    folderY = stretchedBottom
+    folderHeight += 30
+}
+```
+
+## 影响
+
+### 用户可见变化
+
+- 独立版里满 5 行的 15 式文件夹面板底边离屏幕底边约 30 点，不再贴边；面板里每行比主页矮约 6 点（1920×1080 上 180 对 186），图标大小不变。
+- 4 行及以下的文件夹、iOS 式文件夹、注入版都没有变化。
+- 拖进这样的面板时落点偏几点，与 Dock 在侧边时相同。
+
+### 可发现性
+
+改动即生效，没有设置项。
+
+## 落地步骤
+
+1. **独立版里 15 的面板伸完会贴边时就不伸** —— 改动地图里步骤 1 的各行
+   - 依赖：无
+   - 行为：
+     - `standaloneFullFolderStopsAboveTheBottomEdge`：1920×1080、不给 Dock 留位置、35 个 App（满 5 行）时，`folderFrame.minY == 31`，页高 900
+     - `standaloneShorterFolderStillStretches`：同上、28 个 App（4 行）时，`folderFrame.minY == 94`，页高 744，与伸 30 点的结果相同
+     - `injectedFullFolderStretchesAsMacOS15Did`：给 Dock 留 79 点（在下方）时，满 5 行的面板照 15 伸 30 点，与改动前相同
+     - `injectedSideDockFolderStillReachesTheBottom`：Dock 在左侧 79 点、留位置时，满 5 行的面板照 15 伸到 `folderFrame.minY == 1`
+   - 验收：`queued-build swift test --scratch-path /Volumes/DerivedData/Agents.noindex/<agent>/SwiftPM/<worktree>`（只有单元测试）→ 退出码 0，上面四条通过，`SpringboardFolderMetricsTests` 与 `SpringboardMetricsTests` 原有用例照旧通过
+   - 证据：（实现时填）
+
+C1. **检查点：测试 MacBook 上独立版满 5 行的 15 式文件夹留出底边** —— 依赖：步骤 1
+   - 验收：照 CLAUDE.md 部署独立版；备份独立版布局库，临时删掉 `springboard-style`，把一个 App 拖进 28 个 App 的「其他」凑满 5 行，打开它 `screencapture -x` 截图；然后结束独立版、从备份还原布局库（核对 md5）、把 `springboard-style` 设回 `ios` → 截图里面板下沿离屏幕底边约 30 点、圆角完整可见。测试机与另一个会话共用，用前先知会。
+   - 证据：（实现时填）
+
+## 实测结果
+
+实现后填写。
+
+## 决策日志
+
+| 日期 | 变更 | 说明 |
+|------|------|------|
+| 2026-12-20 | Created as Draft | 用户在测试机上看了独立版满 5 行的 15 式文件夹，面板铺到屏幕底边、圆角贴边，要求留出底边 |
+| 2026-12-20 | 轻量档；可选工序：用了带验收，没用独立方案对比与做小实验 | 用户选择；改动只在一个公式的条件上，没有查不清的技术未知 |
+| 2026-12-20 | 不伸那 30 点，接受面板里每行矮 6 点，不挪面板顶上的留白 | 用户选择；不伸是 15 公式里已有的路（Dock 在侧边时就走），挪留白会让几何不再照 15 |
+| 2026-12-20 | 由 metrics 的输入带上 `reservesDockRoom`，不按「厚度为 0」猜是不是独立版 | 与上一份提案同理：「Dock 多厚」和「给不给它留位置」是两件事 |
+| 2026-12-20 | 只在伸完会低于 30 点时才不伸，4 行及以下照伸 | 不伸会让每行变矮，只在必须时才付这个代价 |
+| 2026-12-20 | 用户批准，开始实现 | 看过简报后批准；在当前会话里做，带验收 |
