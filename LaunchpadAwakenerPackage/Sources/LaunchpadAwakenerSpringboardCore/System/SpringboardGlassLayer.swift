@@ -9,19 +9,26 @@ import QuartzCore
 ///
 /// Both hosts build it from QuartzCore's own classes, the ones `NSGlassEffectView` ends up with on macOS 26
 /// and 27: a `CABackdropLayer` with a `glassBackground` filter, which reads the shape from a
-/// `CASDFLayer` sublayer named `@0` holding one `CASDFElementLayer`. Being a plain layer of the tree, it
-/// scales and fades with the layers around it and goes between any two of them, which an
+/// `CASDFLayer` sublayer named `@0` holding one `CASDFElementLayer`; and above it, as `NSGlassEffectView` has
+/// while its window is key, the highlight: another `CASDFLayer` of the same shape whose
+/// `CASDFKeyFillHighlightEffect` lights the edge, through a `vibrantColorMatrix` filter. Being plain layers of
+/// the tree, they scale and fade with the layers around them and go between any two of them, which an
 /// `NSGlassEffectView` subview cannot.
 ///
 /// - The backdrop is not window-server aware: it bends and blurs this window's own layers beneath it, not
 ///   other apps' windows.
 /// - The backdrop's frame is the shape's, reaching past it by the parameters' margin. macOS 27's
 ///   `sourceSublayerDefinesBounds`, which would size it from the shape, is not on 26.
-/// - Changes to `shapeFrame` and `shapeCornerRadius` move the backdrop, the field and the element
-///   together, animated by the current transaction as any layer's are; disable actions to set them at
-///   once. For an animation a transaction cannot give, such as a spring, ``animateShape(from:to:animation:)``
+/// - Changes to `shapeFrame` and `shapeCornerRadius` move the backdrop, the field, the highlight and their
+///   elements together, animated by the current transaction as any layer's are; disable actions to set them
+///   at once. For an animation a transaction cannot give, such as a spring, ``animateShape(from:to:animation:)``
 ///   adds one made by the caller to everything that follows the shape.
-/// - No highlight: the system shows its only while the window is key, and the springboard's never is.
+/// - It is drawn as `NSGlassEffectView` draws it in a key window — the highlight on, the parameters a key
+///   window has — though the springboard's window is never key: in a window that is not key the filter's dark
+///   edge shows all round, a thin dark line. The aim is Apple's pictures: a bright rim, brightest at the top
+///   left and bottom right. So the read highlight angles are turned for this layer tree
+///   (``angleInThisLayerTree(readAngle:)``), and 27's table takes 26's highlight shape and turns the filter's
+///   dark edge off (see `SpringboardGlassParameters`).
 /// - When this system cannot build the glass — a class or the filter missing, or a macOS before 26 —
 ///   it shows macOS 15's blur with the same corners instead, and says so in the log once.
 @Loggable(subsystem: "com.MxIris.LaunchpadAwakener", category: "SpringboardGlassLayer")
@@ -63,12 +70,17 @@ package final class SpringboardGlassLayer: CALayer {
     /// Whether the fallback has been logged in this process.
     private static let hasLoggedFallback = OSAllocatedUnfairLock(initialState: false)
 
-    /// The glass's layers, which exist only together.
+    /// The glass's layers, which exist only together; the highlight's where the parameters have one.
     private struct GlassParts {
         let backdropLayer: CABackdropLayer
         let signedDistanceFieldLayer: CASDFLayer
         let elementLayer: CASDFElementLayer
+        let highlightLayer: CASDFLayer?
+        let highlightElementLayer: CASDFElementLayer?
     }
+
+    /// The highlight's filter's type, and its name in key paths.
+    static let highlightFilterName = "vibrantColorMatrix"
 
     package let appearance: Appearance
     package let groupName: String
@@ -90,6 +102,15 @@ package final class SpringboardGlassLayer: CALayer {
 
     var elementLayer: CASDFElementLayer? {
         glassParts?.elementLayer
+    }
+
+    /// The highlight over the backdrop, and the element that gives it the shape; nil without one.
+    var highlightLayer: CASDFLayer? {
+        glassParts?.highlightLayer
+    }
+
+    var highlightElementLayer: CASDFElementLayer? {
+        glassParts?.highlightElementLayer
     }
 
     /// The shape, in this layer's coordinates. Set inside an animated transaction to animate it, together
@@ -123,7 +144,13 @@ package final class SpringboardGlassLayer: CALayer {
             backdropLayer = Self.makeFallback(groupName: groupName)
         }
         super.init()
+        // Faded by a layer around it, each of its layers fades on its own: a group would be drawn off screen,
+        // where the backdrop has nothing behind it.
+        allowsGroupOpacity = false
         addSublayer(backdropLayer)
+        if let highlightLayer = glassParts?.highlightLayer {
+            addSublayer(highlightLayer)
+        }
         layOutShape()
     }
 
@@ -170,18 +197,94 @@ package final class SpringboardGlassLayer: CALayer {
         backdropLayer.marginWidth = parameters.backdropMarginWidth
         backdropLayer.filters = [filter]
 
-        let outputEffect = CASDFOutputEffect()
-        outputEffect.minimum = parameters.outputMinimum
-        outputEffect.maximum = parameters.outputMaximum
         let signedDistanceFieldLayer = CASDFLayer()
         signedDistanceFieldLayer.name = signedDistanceFieldLayerName
-        signedDistanceFieldLayer.effect = outputEffect
+        signedDistanceFieldLayer.effect = makeOutputEffect(parameters)
         signedDistanceFieldLayer.smoothness = parameters.smoothness
         let elementLayer = CASDFElementLayer()
         elementLayer.cornerCurve = .continuous
         signedDistanceFieldLayer.addSublayer(elementLayer)
         backdropLayer.addSublayer(signedDistanceFieldLayer)
-        return GlassParts(backdropLayer: backdropLayer, signedDistanceFieldLayer: signedDistanceFieldLayer, elementLayer: elementLayer)
+
+        let (highlightLayer, highlightElementLayer) = parameters.highlight.flatMap(makeHighlight) ?? (nil, nil)
+        return GlassParts(
+            backdropLayer: backdropLayer,
+            signedDistanceFieldLayer: signedDistanceFieldLayer,
+            elementLayer: elementLayer,
+            highlightLayer: highlightLayer,
+            highlightElementLayer: highlightElementLayer
+        )
+    }
+
+    /// The highlight's field and the element that gives it the shape; nil, having logged why, when this system
+    /// has no such effect or filter. The glass is drawn without it then.
+    private static func makeHighlight(_ highlight: SpringboardGlassParameters.Highlight) -> (CASDFLayer, CASDFElementLayer)? {
+        guard NSClassFromString("CASDFKeyFillHighlightEffect") != nil else {
+            logMissingHighlight(reason: "no CASDFKeyFillHighlightEffect")
+            return nil
+        }
+        guard let filter = CAFilter(type: highlightFilterName), filter.inputKeys.contains("inputColorMatrix") else {
+            logMissingHighlight(reason: "no \(highlightFilterName) filter")
+            return nil
+        }
+        filter.setValue(QuartzCorePrivate.colorMatrixValue(highlight.colorMatrix), forKey: "inputColorMatrix")
+        filter.setValue(highlight.colorMatrixClamp, forKey: "inputClamp")
+
+        let highlightLayer = CASDFLayer()
+        highlightLayer.smoothness = highlight.smoothness
+        highlightLayer.effect = makeHighlightEffect(highlight)
+        highlightLayer.filters = [filter]
+        let highlightElementLayer = CASDFElementLayer()
+        highlightElementLayer.cornerCurve = .continuous
+        highlightLayer.addSublayer(highlightElementLayer)
+        return (highlightLayer, highlightElementLayer)
+    }
+
+    private static func makeHighlightEffect(_ highlight: SpringboardGlassParameters.Highlight) -> CASDFKeyFillHighlightEffect {
+        let effect = CASDFKeyFillHighlightEffect()
+        effect.keyColor = highlight.keyColor.colorValue
+        effect.keyHeight = highlight.keyHeight
+        effect.keyAngle = angleInThisLayerTree(readAngle: highlight.keyAngle)
+        effect.keySpread = highlight.keySpread
+        effect.keyAmount = highlight.keyAmount
+        effect.keyHeightScale = highlight.keyHeightScale
+        effect.keyHeightOffset = highlight.keyHeightOffset
+        effect.keySpreadScale = highlight.keySpreadScale
+        effect.keySpreadOffset = highlight.keySpreadOffset
+        effect.fillColor = highlight.fillColor.colorValue
+        effect.fillHeight = highlight.fillHeight
+        effect.fillAngle = angleInThisLayerTree(readAngle: highlight.fillAngle)
+        effect.fillSpread = highlight.fillSpread
+        effect.fillAmount = highlight.fillAmount
+        effect.fillHeightScale = highlight.fillHeightScale
+        effect.fillHeightOffset = highlight.fillHeightOffset
+        effect.fillSpreadScale = highlight.fillSpreadScale
+        effect.fillSpreadOffset = highlight.fillSpreadOffset
+        effect.curvature = highlight.curvature
+        effect.global = highlight.isGlobal
+        // 27's alone: 26's effect has no diffuse scales.
+        if let diffuseScales = highlight.diffuseScales,
+           effect.responds(to: #selector(setter: CASDFKeyFillHighlightEffect.diffuseHeightScale)) {
+            effect.diffuseHeightScale = diffuseScales.height
+            effect.diffuseAmountScale = diffuseScales.amount
+            effect.diffuseSpreadScale = diffuseScales.spread
+        }
+        return effect
+    }
+
+    /// A highlight angle as read off `NSGlassEffectView`, turned for this layer tree. The system's highlight
+    /// lies in SwiftUI's layer tree, whose y runs down; this one's runs up, so the same angle lights the mirror
+    /// image top to bottom — 26's −45° and 135° the top-right and bottom-left instead of the top-left and
+    /// bottom-right. Mirroring top to bottom takes an angle θ to π − θ.
+    static func angleInThisLayerTree(readAngle: Double) -> Double {
+        .pi - readAngle
+    }
+
+    private static func makeOutputEffect(_ parameters: SpringboardGlassParameters) -> CASDFOutputEffect {
+        let outputEffect = CASDFOutputEffect()
+        outputEffect.minimum = parameters.outputMinimum
+        outputEffect.maximum = parameters.outputMaximum
+        return outputEffect
     }
 
     /// macOS 15's blur behind the shape, clipped to its corners. Touches no glass class by name: they may
@@ -195,6 +298,18 @@ package final class SpringboardGlassLayer: CALayer {
         backdropLayer.masksToBounds = true
         backdropLayer.cornerCurve = .continuous
         return backdropLayer
+    }
+
+    /// Whether the missing highlight has been logged in this process.
+    private static let hasLoggedMissingHighlight = OSAllocatedUnfairLock(initialState: false)
+
+    private static func logMissingHighlight(reason: String) {
+        let isFirst = hasLoggedMissingHighlight.withLock { hasLogged in
+            defer { hasLogged = true }
+            return !hasLogged
+        }
+        guard isFirst else { return }
+        #log(.error, "Glass highlight unavailable, drawing the glass without it: \(reason, privacy: .public)")
     }
 
     private static func logFallback(reason: String) {
@@ -227,9 +342,10 @@ package final class SpringboardGlassLayer: CALayer {
 
     /// Moves the shape to `end` by animations that `makeAnimation` makes — a spring, say, which a transaction
     /// cannot give — one for each key path of the glass's layers that follows the shape: the positions and
-    /// bounds of the backdrop, the field and the element, the element's corners, and the filter's inputs
-    /// that depend on the shape's size. They start from `start`, or from what shows now when it is nil, so
-    /// a shape turned back halfway leaves from where it is. The model takes `end` at once. The fallback's
+    /// bounds of the backdrop, the field, the highlight and their elements, the elements' corners, the field's
+    /// reach and the highlight's spread, and the filter's inputs that depend on the shape's size. They start
+    /// from `start`, or from what shows now when it is nil, so a shape turned back halfway leaves from where it
+    /// is. The model takes `end` at once. The fallback's
     /// blur moves the same way, by its position, bounds and corners.
     package func animateShape(from start: Shape?, to end: Shape, animation makeAnimation: (_ keyPath: String) -> CABasicAnimation) {
         CATransaction.begin()
@@ -258,11 +374,19 @@ package final class SpringboardGlassLayer: CALayer {
         guard let glassParts else {
             return ["position", "bounds", "cornerRadius"].map { (backdropLayer, $0) }
         }
-        let geometry: [(layer: CALayer, keyPath: String)] = [
+        var geometry: [(layer: CALayer, keyPath: String)] = [
             (glassParts.backdropLayer, "position"), (glassParts.backdropLayer, "bounds"),
             (glassParts.signedDistanceFieldLayer, "position"), (glassParts.signedDistanceFieldLayer, "bounds"),
             (glassParts.elementLayer, "position"), (glassParts.elementLayer, "bounds"), (glassParts.elementLayer, "cornerRadius"),
+            (glassParts.signedDistanceFieldLayer, "effect.maximum"),
         ]
+        if let highlightLayer = glassParts.highlightLayer, let highlightElementLayer = glassParts.highlightElementLayer {
+            geometry += [
+                (highlightLayer, "position"), (highlightLayer, "bounds"),
+                (highlightElementLayer, "position"), (highlightElementLayer, "bounds"), (highlightElementLayer, "cornerRadius"),
+                (highlightLayer, "effect.keySpread"), (highlightLayer, "effect.fillSpread"),
+            ]
+        }
         // The inputs that change with the shape's size are numbers; the filter has those it takes.
         let filterInputNames = Set((glassParts.backdropLayer.filters?.first as? CAFilter)?.inputKeys ?? [])
         let numberInputNames = (parameters?.filterInputs ?? [:])
@@ -291,18 +415,25 @@ package final class SpringboardGlassLayer: CALayer {
             shapeSize: shapeFrame.size,
             operatingSystemMajorVersion: components.operatingSystemMajorVersion
         ) {
-            apply(newParameters, to: glassParts.backdropLayer)
+            apply(newParameters, to: glassParts)
         }
         let margin = CGFloat(parameters?.backdropMarginWidth ?? 0)
         glassParts.backdropLayer.frame = shapeFrame.insetBy(dx: -margin, dy: -margin)
         glassParts.signedDistanceFieldLayer.frame = glassParts.backdropLayer.bounds
         glassParts.elementLayer.frame = CGRect(x: margin, y: margin, width: shapeFrame.width, height: shapeFrame.height)
         glassParts.elementLayer.cornerRadius = shapeCornerRadius
+        if let highlightLayer = glassParts.highlightLayer, let highlightElementLayer = glassParts.highlightElementLayer {
+            highlightLayer.frame = shapeFrame
+            highlightElementLayer.frame = highlightLayer.bounds
+            highlightElementLayer.cornerRadius = shapeCornerRadius
+        }
     }
 
-    /// Puts into the filter and the backdrop what differs from the parameters in them now.
-    private func apply(_ newParameters: SpringboardGlassParameters, to glassBackdropLayer: CABackdropLayer) {
+    /// Puts into the filter, the backdrop, the field and the highlight what differs from the parameters in them
+    /// now. An effect changes as a whole, by a new one: its layer takes a changed effect only when it is set.
+    private func apply(_ newParameters: SpringboardGlassParameters, to glassParts: GlassParts) {
         guard let oldParameters = parameters, newParameters != oldParameters else { return }
+        let glassBackdropLayer = glassParts.backdropLayer
         let filterInputNames = Set((glassBackdropLayer.filters?.first as? CAFilter)?.inputKeys ?? [])
         let changedInputNames = Set(oldParameters.filterInputs.keys).union(newParameters.filterInputs.keys).filter {
             oldParameters.filterInputs[$0] != newParameters.filterInputs[$0] && filterInputNames.contains($0)
@@ -312,6 +443,12 @@ package final class SpringboardGlassLayer: CALayer {
         }
         glassBackdropLayer.scale = newParameters.backdropScale
         glassBackdropLayer.marginWidth = newParameters.backdropMarginWidth
+        if newParameters.outputMinimum != oldParameters.outputMinimum || newParameters.outputMaximum != oldParameters.outputMaximum {
+            glassParts.signedDistanceFieldLayer.effect = Self.makeOutputEffect(newParameters)
+        }
+        if let highlightLayer = glassParts.highlightLayer, let highlight = newParameters.highlight, highlight != oldParameters.highlight {
+            highlightLayer.effect = Self.makeHighlightEffect(highlight)
+        }
         parameters = newParameters
     }
 }

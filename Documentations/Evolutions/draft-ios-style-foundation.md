@@ -3,7 +3,7 @@
 - **状态**: In Progress
 - **作者**: JH
 - **创建日期**: 2026-12-18
-- **最后更新**: 2026-12-18
+- **最后更新**: 2026-12-20
 - **所属愿景**: [iOS 风格的 Launchpad](../Visions/IOSStyleLaunchpad.md)
 - **关联提案**: [补上 macOS 15 的 App 角标与日历、时钟的实时图标](draft-badges-and-live-icons.md)（第 8 步用本提案的开关）、[iOS 式文件夹](draft-ios-style-folders.md)（用本提案的开关与玻璃）
 - **实现分支 / PR**: `feature/ios-style-foundation`
@@ -56,10 +56,10 @@
 
 ### 玻璃（27.2 的 Dock、27.2.1 的 AppKit 与 QuartzCore，26.6.2 的 Dock）
 
-- **`NSGlassEffectView` 实际建的图层**（27.2.1 实测）：宿主层下的 `SwiftUI.SDFLayer` 分两支。玻璃支是 `CABackdropLayer`（name `@0`，`filters` 是一个 `glassBackground` 滤镜，`sourceSublayerDefinesBounds = 1`、`scale 0.5`、`marginWidth 0.5`、`windowServerAware = 0`，即只采样同一窗口里下层的内容），它的子层是 `CASDFLayer`（name `@0`，`effect` 为 `CASDFOutputEffect`，minimum −10000、maximum 1.5，`smoothness` 8），再下面是 `CASDFElementLayer`（`mode "bounds"`、`operation "union"`、连续圆角）。另有一个只在窗口是 key 时才显示的高光层。全部是 QuartzCore 的类。
+- **`NSGlassEffectView` 实际建的图层**（27.2.1 实测）：宿主层下的 `SwiftUI.SDFLayer` 分两支。玻璃支是 `CABackdropLayer`（name `@0`，`filters` 是一个 `glassBackground` 滤镜，`sourceSublayerDefinesBounds = 1`、`scale 0.5`、`marginWidth 0.5`、`windowServerAware = 0`，即只采样同一窗口里下层的内容），它的子层是 `CASDFLayer`（name `@0`，`effect` 为 `CASDFOutputEffect`，minimum −10000、maximum 1.5，`smoothness` 8），再下面是 `CASDFElementLayer`（`mode "bounds"`、`operation "union"`、连续圆角）。另有一个只在窗口是 key 时才显示的高光层：背板的兄弟层 `CASDFLayer`（name `@2`），`effect` 为 `CASDFKeyFillHighlightEffect`，挂一个 `vibrantColorMatrix` 滤镜。全部是 QuartzCore 的类。这一段的数值（`marginWidth 0.5`、maximum 1.5）是在非活动窗口里读的；活动窗口里背板外扩、输出上限都随尺寸变大，见实现说明「自搭玻璃：参数从哪来」。
 - **用 `NSGlassEffectView` 子视图不行**：它们只能是根图层的兄弟视图，插不进图层树中间，不知道外层图层的缩放，改圆角也不通知容器；搜索胶囊会盖在打开的文件夹上面。
 - **Dock 的玻璃**：Dock 不链接 AppKit，走 SwiftUI 的材质管线，最后落成的也是 `CABackdropLayer` + `glassBackground` + `CASDFLayer`；一个控制器一个背板，可以放多个形状。27 的 `update` 不关隐式动画时，根图层与形状的 frame、圆角会跟着当前事务做隐式动画（现有封装关掉了，所以不动）。26 的控制器接口不同（`-configureUsingConfiguration:` 与 `-rebuildLayersWithEnvironment:`），没有 clear 变体。
-- **参数随形状尺寸变**：`NSGlassEffectView` 在 250×36 时内折射为 −18/9，120×120 时为 −60/20。regular 浅色：FaceWhite 0.96 / Black 0.4，填充白色 α 0.2，BlurFill 提亮 0.9；regular 深色：FaceWhite 1.125 / Black 0.08，MaxLuma 0.35，BlurFill 压暗 0.9。明暗跟 `effectiveAppearance`，不按背后亮度自适应（`tracksLuma = 0`）。
+- **参数随形状尺寸变**：`NSGlassEffectView` 在 250×36 时内折射为 −18/9，120×120 时为 −60/20。regular 浅色：FaceWhite 0.96 / Black 0.4，填充白色 α 0.2，BlurFill 提亮 0.9；regular 深色：FaceWhite 1.125 / Black 0.08，MaxLuma 0.35，BlurFill 压暗 0.9（都是非活动窗口的读数；活动窗口里浅色 FaceWhite 1.03、深色 Black 0.125）。明暗跟 `effectiveAppearance`，不按背后亮度自适应（`tracksLuma = 0`）。
 - **26 与 27 的差别**：26.0 与 26.7 也有 `glassBackground`、`inputSourceSublayerName` 与这几个 SDF 类，但 26 的 `CABackdropLayer` **没有** `sourceSublayerDefinesBounds`，26.7 的滤镜也没有 `inputKeyFillHighlight*` / `inputBlurFill*` 两组输入。
 
 ### 验证过什么
@@ -86,13 +86,13 @@
 
 ### 两个宿主共用的玻璃
 
-- **自己搭，放在 SpringboardCore**：`SpringboardGlassLayer` 是一个普通的 `CALayer`，里面照 `NSGlassEffectView` 的配方建背板、`glassBackground` 滤镜、`CASDFLayer` 与一个 `CASDFElementLayer`。它就是图层树里的一层，跟着外层缩放、淡入淡出，可以插在任何两层之间。
+- **自己搭，放在 SpringboardCore**：`SpringboardGlassLayer` 是一个普通的 `CALayer`，里面照 `NSGlassEffectView` 的配方建背板、`glassBackground` 滤镜、`CASDFLayer` 与一个 `CASDFElementLayer`，背板之上再建一层同形状的高光。它就是图层树里的一层，跟着外层缩放、淡入淡出，可以插在任何两层之间。
 - **背板的范围自己定**：不用 26 没有的 `sourceSublayerDefinesBounds`，背板的 frame 设成形状外扩滤镜的边距，与形状一起设、一起动画。
 - **只采样窗口里的内容**：背板 `windowServerAware = NO`，折射的是它下面的 Launchpad 图层，而不是别的 App 的窗口；同一种玻璃共用一个 `groupName`。
 - **形状可以动画**：在一个动画事务里改 `shapeFrame` 与 `cornerRadius`，背板与形状按事务的时长和曲线一起动；文件夹的放大动画用它（另一份提案）。
-- **参数是内置的表**：regular 的浅色、深色各一组，26 与 27 各一套；随尺寸变的输入按形状短边连续计算，规律是从两台测试机上的 `NSGlassEffectView` 读出来的，取自哪个构建写在代码注释与实现说明里。滤镜的每个输入都设（新建的滤镜输入全是空的），设之前按本机滤镜的 `inputKeys` 过滤，26 缺的输入自然不设。随尺寸变的输入经 `filters.glassBackground.<输入名>` 设，和形状一起随事务动画。明暗跟系统外观，每次 `show` 读一次。
+- **参数是内置的表**：活动窗口里 regular 的浅色、深色各一组，26 与 27 各一套；随尺寸变的输入按形状短边连续计算，规律是从两台测试机上的 `NSGlassEffectView` 读出来的，取自哪个构建写在代码注释与实现说明里。滤镜的每个输入都设（新建的滤镜输入全是空的），设之前按本机滤镜的 `inputKeys` 过滤，26 缺的输入自然不设。随尺寸变的输入经 `filters.glassBackground.<输入名>` 设，和形状一起随事务动画。明暗跟系统外观，每次 `show` 读一次。
 - **画不出就退回**：某个类或滤镜在当前系统上不存在（创建失败）时，`SpringboardGlassLayer` 退回 15 的模糊（`QuartzCorePrivate.blurAndSaturationFilters()` 的背板）加同样的圆角，并留一条日志；不会让 iOS 风格整个失效。
-- **不画高光层**：系统的高光层只在窗口是 key 时显示，Launchpad 的窗口不是 AppKit 的 key 窗口。
+- **按活动窗口的样子画，带高光层**：`NSGlassEffectView` 只在窗口是 key 时显示高光层，参数也换一套。Launchpad 的窗口从来不是 key，但用户在宣传视频与 Dock 上看到的是活动的样子：一圈柔和亮边。所以参数取活动窗口的读数，高光层一直画：一个与形状相同的 `CASDFLayer`，`effect` 是 `CASDFKeyFillHighlightEffect`，经 `vibrantColorMatrix` 滤镜着色，跟着形状一起动画。只照非活动窗口画时，滤镜自带的暗边露在外面，玻璃边上是一圈 1 像素的暗线（2026-12-20 前的样子）。目标是宣传视频的样子：左上角与右下角更亮，没有暗线。为此高光的角度从 SwiftUI 那棵 y 轴朝下的树换算到我们 y 轴朝上的树（π − θ）；27 的高光借 26 的几何、关掉滤镜的暗边，刻意不照 27 系统。
 - **整屏背景不变**：两种模式下都是 15 的模糊壁纸（或 `springboard-background` 选的 Dock 玻璃）。
 
 ### 搜索胶囊
@@ -386,6 +386,7 @@ C1. **检查点：iOS 风格的地基在两版、两个系统上都能用**（�
 ## 后续项
 
 - **全量测试里偶发失败的一条**：`DockAppsIconHostTests` 的「an executable that cannot run puts the cannot-open slash…」在负载高时失败过一次，单独跑与重跑都通过；与本分支无关，留给单独排查。
+- **补齐两处插值**：距离场的输出上限没找到公式，26 的高光 spread 在短边 160 到 400 之间只有 192 一个读数，两处都按读数之间直线插值。下次在测试机上取参时，在这两段加密采样，找到规律再改表。
 - **运行时取玻璃参数**：独立版可以离屏建一个隐藏的 `NSGlassEffectView`，按目标尺寸把滤镜的输入拷过来，参数就跟着系统走；注入版没有 AppKit，要由 App 取好经 payload 通道送进去。先用内置的表，系统升级后玻璃明显不对再做。
 
 ## 决策日志
@@ -422,3 +423,7 @@ C1. **检查点：iOS 风格的地基在两版、两个系统上都能用**（�
 | 2026-12-18 | 飞入的模糊滤镜用专用名字；飞入途中开始拖动的图标立即撤掉飞行动画，放大也不带动画 | 自审发现：按类型名会误撤网格自带的模糊；残留的叠加动画让被拖的图标偏离指针 |
 | 2026-12-18 | 控制面板副标题先不提玻璃文件夹 | 本分支没有文件夹的玻璃，单独合入时说明要与实际一致 |
 | 2026-12-18 | 实现完成，待用户看过后收尾 | 自审两轮后还要第三轮，结果写在报告里 |
+| 2026-12-20 | 自搭玻璃改照活动窗口画：26 与 27 的参数表都换成活动窗口的读数，背板之上加高光层 | 用户要玻璃边缘像宣传视频与 Dock 那样，有一圈左上与右下更亮的柔和亮边。原先的表是在非活动窗口里读的，滤镜的暗边四周都露在外面，成了一圈暗线。实机截图后：26 的暗线没了，27 只有上下两边被高光盖住，亮边方向两个系统都与视频不同，见下面两行 |
+| 2026-12-20 | 输出上限与 26 的高光 spread 按读数之间直线插值，全部读数存成测试夹具逐项核对 | 两者都没找到能吻合每个读数的公式；夹具让下次重读后改表有据可查 |
+| 2026-12-20 | 高光的角度按 π − θ 换算到我们的图层 | 系统的高光在 SwiftUI 那棵 y 轴朝下的树里，我们的 y 轴朝上，照读数原值画是上下镜像：26 的读数照亮右上与左下，换算后才是宣传视频的左上与右下 |
+| 2026-12-20 | 27 的高光借 26 的几何，背板滤镜暗边的色偏设 0（强度照读数） | 27 自己的高光只照上下两边，暗边在左右留下 1 像素暗线；用户要与宣传视频一样，26 的几何正是视频的样子。起初用强度 0 关暗边，MacBook 上左右两侧外面多出一列杂色，改用色偏 0。读数原值留在表的注释里 |

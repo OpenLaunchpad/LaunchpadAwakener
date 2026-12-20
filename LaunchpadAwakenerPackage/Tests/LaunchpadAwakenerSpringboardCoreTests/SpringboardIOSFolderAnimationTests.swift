@@ -627,6 +627,9 @@ struct SpringboardIOSFolderAnimationTests {
         try #require(glassLayer.isGlass)
         let elementLayer = try #require(glassLayer.elementLayer)
         let signedDistanceFieldLayer = try #require(glassLayer.signedDistanceFieldLayer)
+        // The key window's highlight above the backdrop rides the same spring.
+        let highlightLayer = try #require(glassLayer.highlightLayer)
+        let highlightElementLayer = try #require(glassLayer.highlightElementLayer)
 
         // A backdrop group of its own: not the main pages' glass, which shows what lies beneath the pages.
         #expect((glassLayer.backdropLayer as? CABackdropLayer)?.groupName == SpringboardIOSFolderPanel.glassGroupName)
@@ -636,7 +639,7 @@ struct SpringboardIOSFolderAnimationTests {
         #expect(glassLayer.shapeFrame == panelFrame)
         #expect(glassLayer.shapeCornerRadius == panel.folderMetrics.panelCornerRadius)
         let maskBounds = try #require(Self.springAnimation(of: panel.maskLayer, key: SpringboardIOSFolderPanel.boundsAnimationKey))
-        for layer in [glassLayer.backdropLayer, signedDistanceFieldLayer, elementLayer] {
+        for layer in [glassLayer.backdropLayer, signedDistanceFieldLayer, elementLayer, highlightLayer, highlightElementLayer] {
             for keyPath in ["position", "bounds"] {
                 let spring = try #require(Self.springAnimation(of: layer, key: SpringboardGlassLayer.shapeAnimationKey(for: keyPath)), "No spring of \(keyPath) on \(type(of: layer))")
                 #expect(spring.mass == maskBounds.mass && spring.stiffness == maskBounds.stiffness && spring.damping == maskBounds.damping)
@@ -650,16 +653,21 @@ struct SpringboardIOSFolderAnimationTests {
         let elementCorners = try #require(Self.springAnimation(of: elementLayer, key: SpringboardGlassLayer.shapeAnimationKey(for: "cornerRadius")))
         #expect(Self.number(elementCorners.fromValue) == folderItemLayer.folderCornerRadius)
         #expect(Self.number(elementCorners.toValue) == panel.folderMetrics.panelCornerRadius)
-        // The backdrop starts on the plate, not on the panel, so the glass is not clipped as it grows.
-        let backdropBounds = try #require(Self.springAnimation(of: glassLayer.backdropLayer, key: SpringboardGlassLayer.shapeAnimationKey(for: "bounds")))
-        let startBackdropSize = try #require(Self.rectValue(backdropBounds.fromValue)).size
-        #expect(startBackdropSize.width < plateFrame.width + 2 && startBackdropSize.height < plateFrame.height + 2)
-        // The refraction follows the size: from the plate's short side to the panel's.
-        let refractionKeyPath = "filters.glassBackground.inputInnerRefractionAmount"
-        let refraction = try #require(Self.springAnimation(of: glassLayer.backdropLayer, key: SpringboardGlassLayer.shapeAnimationKey(for: refractionKeyPath)))
+        let highlightCorners = try #require(Self.springAnimation(of: highlightElementLayer, key: SpringboardGlassLayer.shapeAnimationKey(for: "cornerRadius")))
+        #expect(Self.number(highlightCorners.fromValue) == folderItemLayer.folderCornerRadius)
+        #expect(Self.number(highlightCorners.toValue) == panel.folderMetrics.panelCornerRadius)
         let operatingSystemMajorVersion = ProcessInfo.processInfo.operatingSystemVersion.majorVersion
         let plateParameters = try #require(SpringboardGlassParameters.regular(appearance: glassLayer.appearance, shapeSize: plateFrame.size, operatingSystemMajorVersion: operatingSystemMajorVersion))
         let panelParameters = try #require(SpringboardGlassParameters.regular(appearance: glassLayer.appearance, shapeSize: panelFrame.size, operatingSystemMajorVersion: operatingSystemMajorVersion))
+        // The backdrop starts on the plate, reaching past it by the plate's margin, not on the panel, so the
+        // glass is not clipped as it grows.
+        let backdropBounds = try #require(Self.springAnimation(of: glassLayer.backdropLayer, key: SpringboardGlassLayer.shapeAnimationKey(for: "bounds")))
+        let startBackdropSize = try #require(Self.rectValue(backdropBounds.fromValue)).size
+        let plateMargin = CGFloat(plateParameters.backdropMarginWidth)
+        #expect(Self.isClose(startBackdropSize.width, plateFrame.width + 2 * plateMargin, tolerance: 1e-3) && Self.isClose(startBackdropSize.height, plateFrame.height + 2 * plateMargin, tolerance: 1e-3))
+        // The refraction follows the size: from the plate's short side to the panel's.
+        let refractionKeyPath = "filters.glassBackground.inputInnerRefractionAmount"
+        let refraction = try #require(Self.springAnimation(of: glassLayer.backdropLayer, key: SpringboardGlassLayer.shapeAnimationKey(for: refractionKeyPath)))
         guard case let .number(plateRefraction) = plateParameters.filterInputs["inputInnerRefractionAmount"],
               case let .number(panelRefraction) = panelParameters.filterInputs["inputInnerRefractionAmount"] else {
             Issue.record("No inner refraction in the parameters")

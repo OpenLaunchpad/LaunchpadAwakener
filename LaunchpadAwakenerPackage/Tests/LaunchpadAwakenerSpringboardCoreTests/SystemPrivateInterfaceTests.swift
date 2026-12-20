@@ -156,6 +156,69 @@ struct SystemPrivateInterfaceTests {
         #expect(signedDistanceFieldLayer.sublayers?.first is CASDFElementLayer)
     }
 
+    @Test func keyFillHighlightEffectKeepsItsSettings() throws {
+        let highlightEffect = CASDFKeyFillHighlightEffect()
+        let white = CGColor(srgbRed: 1, green: 1, blue: 1, alpha: 1)
+
+        highlightEffect.keyColor = white
+        highlightEffect.fillColor = white
+        highlightEffect.keyHeight = 1
+        highlightEffect.keyAngle = 0
+        highlightEffect.keySpread = 1.3962634
+        highlightEffect.keyAmount = 0.5
+        highlightEffect.fillHeight = 1
+        highlightEffect.fillAngle = .pi
+        highlightEffect.fillSpread = 1.3962634
+        highlightEffect.fillAmount = 0.5
+        highlightEffect.keyHeightScale = 1
+        highlightEffect.keyHeightOffset = 0
+        highlightEffect.keySpreadScale = 1
+        highlightEffect.keySpreadOffset = 0
+        highlightEffect.fillHeightScale = 1
+        highlightEffect.fillHeightOffset = 0
+        highlightEffect.fillSpreadScale = 1
+        highlightEffect.fillSpreadOffset = 0
+        highlightEffect.curvature = 0.75
+        highlightEffect.global = false
+        // 27's alone; 26's effect has no diffuse scales.
+        if highlightEffect.responds(to: #selector(setter: CASDFKeyFillHighlightEffect.diffuseHeightScale)) {
+            highlightEffect.diffuseHeightScale = 8
+            highlightEffect.diffuseAmountScale = 0.15
+            highlightEffect.diffuseSpreadScale = 0.65
+            #expect(highlightEffect.diffuseHeightScale == 8)
+            #expect(highlightEffect.diffuseAmountScale == 0.15)
+            #expect(highlightEffect.diffuseSpreadScale == 0.65)
+        }
+
+        #expect(highlightEffect.keyColor == white)
+        #expect(highlightEffect.fillColor == white)
+        #expect(highlightEffect.keyHeight == 1 && highlightEffect.keyAngle == 0 && highlightEffect.keySpread == 1.3962634 && highlightEffect.keyAmount == 0.5)
+        #expect(highlightEffect.fillHeight == 1 && highlightEffect.fillAngle == .pi && highlightEffect.fillSpread == 1.3962634 && highlightEffect.fillAmount == 0.5)
+        #expect(highlightEffect.keyHeightScale == 1 && highlightEffect.keyHeightOffset == 0 && highlightEffect.keySpreadScale == 1 && highlightEffect.keySpreadOffset == 0)
+        #expect(highlightEffect.fillHeightScale == 1 && highlightEffect.fillHeightOffset == 0 && highlightEffect.fillSpreadScale == 1 && highlightEffect.fillSpreadOffset == 0)
+        #expect(highlightEffect.curvature == 0.75)
+        #expect(!highlightEffect.global)
+
+        let highlightLayer = CASDFLayer()
+        highlightLayer.effect = highlightEffect
+        #expect(highlightLayer.effect is CASDFKeyFillHighlightEffect)
+    }
+
+    @Test func vibrantColorMatrixFilterTakesAColorMatrix() throws {
+        let filter = try #require(CAFilter(type: "vibrantColorMatrix"))
+        let entries: [Float] = [1.1202, -0.1894, -0.019, 0, 0.1471, -0.0563, 0.9871, -0.0191, 0, 0.1471, -0.0563, -0.1893, 1.1574, 0, 0.1471, 0, 0, 0, 1, 0]
+        let colorMatrixValue = QuartzCorePrivate.colorMatrixValue(entries)
+
+        filter.setValue(colorMatrixValue, forKey: "inputColorMatrix")
+
+        #expect(filter.inputKeys.contains("inputColorMatrix"))
+        #expect(filter.inputKeys.contains("inputClamp"))
+        #expect(filter.value(forKey: "inputColorMatrix") as? NSValue == colorMatrixValue)
+        var readEntries = [Float](repeating: 0, count: 20)
+        readEntries.withUnsafeMutableBytes { colorMatrixValue.getValue($0.baseAddress!, size: $0.count) }
+        #expect(readEntries == entries)
+    }
+
     @Test func layerHostKeepsItsContext() {
         let layerHost = CALayerHost()
 

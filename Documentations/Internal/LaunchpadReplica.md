@@ -187,13 +187,17 @@ payload 注入 macOS 26.0 到 27.2 的 Dock，接管所有「打开 Apps」的�
 
 **玻璃是自己搭的，两个宿主共用一份。** iOS 风格的搜索胶囊与文件夹要一块能画成任意圆角形状、能跟着外层图层缩放淡出、能做形状动画、两个宿主都有的玻璃，所以 `SpringboardGlassLayer`（`SpringboardCore/System/`）照 `NSGlassEffectView` 在 26 与 27 上实际建出的图层，只用 QuartzCore 自己的类搭一份，术语叫[自搭玻璃](../Glossary.md#self-built-glass自搭玻璃)：
 
-- **图层**：一个普通 `CALayer`，下面是 `CABackdropLayer`（`filters` 只有一个 `glassBackground` 滤镜，`inputSourceSublayerName` 为 `@0`），它的子层是名为 `@0` 的 `CASDFLayer`（`effect` 为 `CASDFOutputEffect`），再下面一个连续圆角的 `CASDFElementLayer` 就是形状。滤镜按名字找到这个距离场，只在形状里画玻璃。这几个类声明在 `LaunchpadAwakenerPrivateInterfaces` 的头文件里、弱链接：系统没有它们时 payload 照样能加载，代码先用 `NSClassFromString` 确认再碰。
-- **背板的范围自己设**：27 的 `NSGlassEffectView` 靠 `sourceSublayerDefinesBounds` 让背板随形状定大小，26 的 `CABackdropLayer` 没有这个属性。所以背板的 frame 由我们设成形状外扩参数表里的 `marginWidth`（27 是 0.5，26 是 0），距离场铺满背板，元素在里面偏移同样的边距。26.6.2 的 `NSGlassEffectView` 本来就是背板等于形状。
-- **一起动画**：改 `shapeFrame`、`shapeCornerRadius` 时，背板、距离场与元素的 frame 和圆角在同一个事务里设，各自按当前 `CATransaction` 的时长与曲线做隐式动画；随尺寸变的滤镜输入经键路径 `filters.glassBackground.<输入名>` 设，也一起动（实测这类键路径会产生隐式动画）。要立刻到位就照界面层的惯例关掉 actions。离屏连续渲染核对过：动画半途的玻璃就在两个形状之间，没有被先跳到终点的背板裁掉。事务给不了的动画（文件夹面板的弹簧）经 `animateShape(from:to:animation:)`：调用方给出每个键路径的动画，它把上面这些属性连同数值型滤镜输入一起挂上，键是 `SpringboardGlassLayer.shapeAnimationKey(for:)`。
-- **只采样窗口里的内容**：背板 `windowServerAware = NO`，折射的是同一窗口里它下层的 Launchpad 图层，不是别的 App 的窗口；同一种玻璃共用一个 `groupName`。祖先图层若成组绘制（`allowsGroupOpacity` 且不透明度小于 1），背板只看得到组里的内容；放进界面时要留意它下层要折射的东西在不在同一个组里。
-- **不画高光层**：系统的高光层只在窗口是 key 时显示，Launchpad 的窗口从来不是。
+- **图层**：一个普通 `CALayer`，下面是 `CABackdropLayer`（`filters` 只有一个 `glassBackground` 滤镜，`inputSourceSublayerName` 为 `@0`），它的子层是名为 `@0` 的 `CASDFLayer`（`effect` 为 `CASDFOutputEffect`），再下面一个连续圆角的 `CASDFElementLayer` 就是形状。滤镜按名字找到这个距离场，只在形状里画玻璃。背板之上是它的兄弟层高光（见下文「按活动窗口的样子画」）。这几个类声明在 `LaunchpadAwakenerPrivateInterfaces` 的头文件里、弱链接：系统没有它们时 payload 照样能加载，代码先用 `NSClassFromString` 确认再碰。
+- **背板的范围自己设**：27 的 `NSGlassEffectView` 靠 `sourceSublayerDefinesBounds` 让背板随形状定大小，26 的 `CABackdropLayer` 没有这个属性。所以背板的 frame 由我们设成形状外扩参数表里的 `marginWidth`，距离场铺满背板，元素在里面偏移同样的边距。活动窗口里这个边距不小（27 上小形状 16 点、大形状 0.35×短边，26 上到阴影或 bleed 够得着的地方），阴影与 bleed 就画在形状外的这一圈里。
+- **一起动画**：改 `shapeFrame`、`shapeCornerRadius` 时，背板、距离场与元素的 frame 和圆角在同一个事务里设，各自按当前 `CATransaction` 的时长与曲线做隐式动画；随尺寸变的滤镜输入经键路径 `filters.glassBackground.<输入名>` 设，也一起动（实测这类键路径会产生隐式动画）。距离场的输出上限与高光的 spread 也随尺寸变：它们在 effect 对象上，layer 只在 `effect` 被重新设时才收到改动，所以每次换一个新建的 effect，动画则挂在键路径 `effect.maximum`、`effect.keySpread`、`effect.fillSpread` 上。要立刻到位就照界面层的惯例关掉 actions。离屏连续渲染核对过：动画半途的玻璃就在两个形状之间，没有被先跳到终点的背板裁掉。事务给不了的动画（文件夹面板的弹簧）经 `animateShape(from:to:animation:)`：调用方给出每个键路径的动画，它把上面这些属性（含高光层与它的元素、两个 effect 键路径）连同数值型滤镜输入一起挂上，键是 `SpringboardGlassLayer.shapeAnimationKey(for:)`。
+- **只采样窗口里的内容**：背板 `windowServerAware = NO`，折射的是同一窗口里它下层的 Launchpad 图层，不是别的 App 的窗口；同一种玻璃共用一个 `groupName`。祖先图层若成组绘制（`allowsGroupOpacity` 且不透明度小于 1），背板只看得到组里的内容；放进界面时要留意它下层要折射的东西在不在同一个组里。玻璃图层自己关着 `allowsGroupOpacity`（系统的容器层也是），外层淡出时背板与高光各自变淡，不会合成一组画到屏幕外。
+- **按活动窗口的样子画**：`NSGlassEffectView` 在窗口是 key 时与不是时用两套参数，只有 key 时才显示高光层。Launchpad 的窗口从来不是 key，但用户在宣传视频与 Dock 上看到的是活动的样子，所以参数表取的是活动窗口的读数，高光层也一直画。非活动窗口的读数里，滤镜的 `inputKeyFillHighlight*`（一道暗边）四周都露在外面，就是一圈 1 像素的暗线——2026-12-20 之前的表正是这样读来的。目标是宣传视频的样子：一圈亮边，左上角与右下角更亮，没有暗线。为此有两处不照读数，见下一条：高光的角度换算到我们的坐标系；27 的高光借 26 的几何、关掉滤镜的暗边。
+- **高光层**：背板的兄弟层、在它之上，同是玻璃图层的子层，跟着玻璃一起缩放淡出。它是一个 `CASDFLayer`，里面放一个与背板里同形状、同连续圆角的 `CASDFElementLayer`（系统用的是指向形状的 portal，我们直接放元素），`effect` 为 `CASDFKeyFillHighlightEffect`：白色的 key 光与 fill 光，方向相反、各照一段弧（`spread`），强度 0.5、伸进形状 1 点；`filters` 是一个 `vibrantColorMatrix` 滤镜。26 的 effect 没有三个 `diffuse*Scale`（设之前先 `respondsToSelector:`）。两处刻意不照读数：
+  - **角度上下翻转**：系统的高光层在 SwiftUI 的图层树里，那棵树 y 轴朝下（读数里 `frame=(0, 84, 0, 0)` 那类翻转用的容器就是证据），我们的图层 y 轴朝上，同一个角度照亮的是上下镜像的位置：26 的 −45°、135° 在我们这里照亮右上与左下。所以表里留读数原值，建 effect 时经 `SpringboardGlassLayer.angleInThisLayerTree(readAngle:)` 换成 π − θ，照亮左上与右下。滤镜暗边的角度 π/2 翻过来不变。
+  - **27 照 26 与宣传视频，不照 27 自己**：27 的高光照在 0 与 π（上下两条边），左右直边落在亮斑外，滤镜的暗边（π/2，强度 0.4）在两侧留下 1 像素暗线，这是 27 系统本来的样子，却不是视频的样子。所以 27 的高光用 26 的几何（角度、spread 的规律、`curvature` 0.7、`smoothness` 0），颜色、强度、`diffuse*Scale` 与颜色矩阵仍用 27 的；27 背板滤镜暗边的色偏 `inputKeyFillHighlightColorBias` 设 0（读数 −0.25，负值就是压暗），去掉暗线。表里两处都注释了读数原值，读数测试对这几项改为核对它们等于 26 的、色偏为 0。
+  - **暗边不能用强度 0 关**：起初把 `inputKeyFillHighlightAmount` 设成 0，MacBook 上底板与面板左右直边外侧随即出现一列 1 像素宽的杂色（纯绿、品红、白、黑），正在暗边对着的两侧；改回读数 0.4、只把色偏设 0 后就没了。离屏渲染（1 倍与 2 倍）都复现不出这列杂色，所以只有一条参数测试守着它（`turnsDarkEdgeOffByColorBias`）。参数表没有高光（退回 15 的模糊时）、或这个系统没有这个 effect 或滤镜时不建，只记一条日志。离屏渲染核对过（`SpringboardGlassLayerTests`）：26 与 27 上 84 点的深色底板，左上、右下两个角的亮度增量都比右上、左下大；铺纯灰的背景时，左右直边上没有比内外两侧都暗的列；玻璃中间不受高光影响。
 - **画不出就退回 15 的模糊**：某个类不存在、`glassBackground` 滤镜不存在（未知类型的 `CAFilter` 照样建得出，只是 `inputKeys` 为空，所以按有没有 `inputSourceSublayerName` 判断）、或系统早于 26 没有参数表时，改用 `QuartzCorePrivate.blurAndSaturationFilters()` 的背板加同样的圆角，`isGlass` 为 false，进程里只记一条错误日志。
-- **参数是内置的表**：`SpringboardGlassParameters` 按系统大版本（26、27 及以后）、明暗与形状的短边给出 `NSGlassEffectView` regular 玻璃的全部滤镜输入，以及背板的 `scale`、`marginWidth` 与距离场的 `smoothness`、输出上限。新建的 `glassBackground` 滤镜所有输入都是 nil，所以表里是 AppKit 设的每一项，不只是变化的那些；每项只在当前系统的滤镜 `inputKeys` 里有时才设。取法与数值见下文「自搭玻璃：参数从哪来」。
+- **参数是内置的表**：`SpringboardGlassParameters` 按系统大版本（26、27 及以后）、明暗与形状的短边给出活动窗口里 `NSGlassEffectView` regular 玻璃的全部滤镜输入，背板的 `scale`、`marginWidth`，距离场的 `smoothness`、输出上限，以及高光层的全部属性。新建的 `glassBackground` 滤镜所有输入都是 nil，所以表里是 AppKit 设的每一项，不只是变化的那些；每项只在当前系统的滤镜 `inputKeys` 里有时才设。取法与数值见下文「自搭玻璃：参数从哪来」。
 
 **iOS 风格的搜索框是一枚玻璃胶囊，图层按展开后的大小摆，变的只是玻璃的形状。** `SpringboardSearchCapsuleLayer` 继承 15 的 `SpringboardSearchFieldLayer`，沿用它的编辑、光标、选区、文字区与清除按钮，只换掉 `layOutField()` 这一段排布：
 
@@ -530,6 +534,7 @@ LaunchpadAwakenerPackage/Sources/LaunchpadAwakenerPayloadCore/
 
 - 搜索胶囊（2026-12-18，只在开发机上）：单元测试核对收起时的宽高、居中与圆角，放大镜与 Medium 12 的文字的位置，收起时点胶囊旁边不算点进搜索框；点进去、直接打字、输入法组字都展开到 250×30，玻璃的背板与放大镜带 0.25 秒的动画，展开后点到只有宽胶囊才盖到的地方也算点进去；空了且没焦点才收回，有焦点时清空不收；托管框按展开后的几何放、收起时也一样；15 模式仍是 250×25 的贴图框，排布数值与以前相同。测试机上的自检与上屏见下一条「iOS 风格在测试机上」。
 - 自搭玻璃（2026-12-18，开发机 27.2.1、测试 MacBook 27.2.1 与 26.6.2 虚拟机，都不碰 Dock）：头文件新声明的 `CABackdropLayer` 的 `groupName`、`scale`、`marginWidth`、`windowServerAware`，`CASDFLayer` 的 `effect`、`smoothness`，`CASDFOutputEffect` 的 `minimum`、`maximum` 与 `CAFilter` 的 `inputKeys`，在 MacBook 与虚拟机上用 `osascript -l JavaScript` 读出的类型编码完全一致（26 只少了不用的 `sourceSublayerDefinesBounds`）。离屏程序在 26 虚拟机上照「背板等于形状、不用 `sourceSublayerDefinesBounds`」的搭法渲染：单个形状、两个形状共用一个背板、外层缩放 0.5、形状与背板一起动画的中间帧都画出了玻璃，形状外的像素不变；26 的玻璃比 27 的更像磨砂（模糊 8、没有内折射高度），与 26 的 `NSGlassEffectView` 一致。单元测试在离屏 `CARenderer` 里核对层级与滤镜输入、背板随形状、同一事务里的动画（含随尺寸变的滤镜输入）、按短边与明暗取的参数、三种退回，以及玻璃与退回的模糊都画在形状里。没有放进界面，也没有在屏幕上看过。
+- 自搭玻璃按活动窗口画（2026-12-20，测试 MacBook 27.2.1 与 26.6.2 虚拟机）：头文件新声明的 `CASDFKeyFillHighlightEffect` 的各属性，在 MacBook 与虚拟机上用 `osascript -l JavaScript` 读出的类型编码一致（颜色 `^{CGColor=}`，其余 `d`，`global` 为 `B`）；26 没有三个 `diffuse*Scale`。单元测试按夹具核对两个系统 11 个尺寸、浅深两色的每一项，离屏渲染核对高光画得出来、跟着形状动画。注入版部署到 MacBook（23 个签名全吻合、hook 装上），深色、iOS 风格下截了主页与打开的文件夹。照读数原样画时：文件夹底板、搜索胶囊、文件夹面板上下两条边各一道亮线，左右两边各一道 1 像素暗线（底板左边 8，外侧 27、内侧 57）；26 虚拟机上是右上角与左下角亮。角度换算、27 借 26 的几何、暗边色偏设 0 之后：MacBook 上底板左上、右下两个角的亮边比内侧高 17，右上、左下为 0；左右直边不再有暗线（底板左边 56、右边 96，面板左边 79、右边 59，都在内外两侧之间或更亮）；面板一圈亮边，左上与右下的弧最亮，与宣传视频那一帧一致。中间一版用强度 0 关暗边时，底板与面板左右直边外侧出现一列杂色（面板右边外侧一列到 139），改用色偏 0 后没有了。26 虚拟机只换 payload、临时设成 iOS 风格截图后还原：左上与右下的弧变亮，没有暗线。独立版部署到 MacBook，没有打开。
 - iOS 风格在测试机上（2026-12-18，提案的检查点 C1）：MacBook 27.2.1 上装独立版，控制面板的「iOS style」开关切了三次，`defaults read com.apple.dock springboard-style` 依次读到 `ios`、没有这个键、`ios`；离屏自检写出 `the iOS style, search capsule collapsed 62×30 expanded 250×30, glass`。60 帧录屏里飞入约 0.4 秒、外圈的图标最后到；收起时飞出原先两三帧就没了（纵深弹到 10000，图标越过视点），把终点改到视点距离的一半后约 0.13 秒、边放大边淡出；关掉开关后回到 15 的淡出。胶囊点进去展开，打「safari」出了结果。26.6.2 虚拟机上：独立版的自检建成了玻璃；只换 payload 的注入版 23 个方法签名全部吻合、hook 装上，截图里有玻璃胶囊。没验的：27 上的注入版（MacBook 上注入版的开发构建卡在等 daemon 回话，与 iOS 风格无关），以及独立版设置窗口里的开关（要从 Dock 菜单打开，没点）。
   - 2026-12-18 补验 MacBook 上的注入版：开发版的登录项记录一直指着正式版的路径（开发构建改名前装在 `/Applications/LaunchpadAwakener.app`），launchd 按它拉起正式版的 daemon、申请正式版的服务名被拒；在那个路径放一个指向 `LaunchpadAwakenerDebug.app` 的临时符号链接后，开发版注入成功，23 个签名全吻合，打开 Launchpad 是 iOS 风格、顶部玻璃胶囊。
 - 全局扫描（2026-11-11，只在开发机上，不碰 Dock）：单元测试覆盖找到持有目标类实例的那个槽、类不匹配时不误报、堆块小于实例大小时被筛掉、不是堆块的值（小整数、没映射的地址、未对齐的地址）一个都不解引用、多个槽持有同一对象时都报出来且用那个对象、持有不同对象时一个也不用、先扫的段有命中就不看后面的段、区域起点不按指针对齐时仍能找到里面对齐位置上的对象、堆块够大而第一个字根本不是类时既不认错也不把那个野地址交给 ARC、按类名查来的 Objective-C 类也能匹配（Dock 的两个全局走的就是这条路）。另有一条遍历本进程全部已加载镜像的真实 `__DATA` 段、拿一个没有全局持有的类去扫：那些段装满了别处留下的值，跑完不崩就是「三道筛子没有解引用不该碰的内存」的证据。`swift test` 合计 538 个测试通过，`RunScript.sh` 的完整构建与三个架构切片校验通过。
@@ -567,6 +572,7 @@ LaunchpadAwakenerPackage/Sources/LaunchpadAwakenerPayloadCore/
 - 在另一块屏点别的 App 时，Dock 收到的焦点通知是 0x1000 还是 0x4000 没有实机核对；是 0x4000 时照 15 不收起。每个通知的码都写进 info 日志（`Key focus notification …`）。
 - 图标缓存不清旧尺寸：在尺寸不同的几块屏之间来回换 Dock，Dock 进程里就多存几份图标。
 - 新装 App 的蓝点：从 Launchpad 以外启动后，要到下次打开 Launchpad 才消失，并且依赖 Spotlight 记下的使用时间；关掉 Spotlight 索引时只有从 Launchpad 启动才会清掉。测试版 App 的黄点与屏幕使用时间的沙漏标记没有做。
+- 27 上的自搭玻璃刻意不照 27 的 `NSGlassEffectView`：高光借 26 的几何、滤镜暗边关掉，为的是与 26 和宣传视频一致。它和 27 系统里活动窗口的玻璃因此不完全一样；Dock 自己的玻璃走 SwiftUI 的材质管线，它的参数没有读过。
 - macOS 26 上没有玻璃背景：26 的 `DockGlassMaterialLayerController` 用的是 `configureUsingConfiguration:` 与 `rebuildLayersWithEnvironment:`，签名核对不过，`springboard-background` 设成 `glass` 也退回带 15 三个滤镜的模糊。
 - 透明与着色样式下的图标在 26 与 27 的测试机上都还没有亲眼看过：修好之后只在开发机上画出、量了颜色，测试机上的图标样式没有切过去。
 - 2026-11-22 复核 15.5 反汇编时查出、没有照做的小差异（多为静态推断，没在 15 上实测，细节在逆向笔记 §1.5、§2.8、§3、§4.6）：改名时点面板空白处，15 不结束改名，复刻会提交；点隐藏搜索框所在的位置，15 不关文件夹而是激活那个看不见的搜索框；文件夹打开途中点标题，15 照样进入改名，复刻不理；主网格缩小后露出的屏幕最边缘一圈，15 按下就关文件夹，复刻也是松开才关；翻进满页后原地松手，15 落在指针下（左缘时是该行第 0 列），复刻落在最后一格。
@@ -576,35 +582,67 @@ LaunchpadAwakenerPackage/Sources/LaunchpadAwakenerPayloadCore/
 
 ## 自搭玻璃：参数从哪来
 
-`SpringboardGlassParameters` 的数值都是从 `NSGlassEffectView` 身上读的：在一扇从不上屏的窗口里放一个 regular 样式的玻璃视图，等它建好图层，再从图层树里读背板、滤镜与距离场。2026-12-18 在开发机 27.2.1（26B131）与 26 虚拟机 26.6.2（25G83）上各读了一遍，形状短边从 20 到 1000 点、浅色深色各一份。
+`SpringboardGlassParameters` 的数值都是从 `NSGlassEffectView` 身上读的：在一扇**成为 key 的窗口**里放一个 regular 样式的玻璃视图，等它建好图层，再从图层树里读背板、滤镜、距离场与高光层。2026-12-20 在测试 MacBook 的 27.2.1（26B131）与 26 虚拟机的 26.6.2（25G83）上各读了一遍，11 个形状（30×250，以及短边 48、64、70、84、96、120、160、192、400 的正方形和 560×640），浅色深色各一份；每个形状先读活动态，再让同一 App 的另一扇窗口成为 key、读一遍非活动态作对照。全部活动态读数整理成测试夹具 `GlassActiveReadings.json`，`SpringboardGlassReadingsTests` 逐个采样点、逐项核对表。
 
-**结论**（代码注释里有每个系统三个尺寸的原始读数）：
+2026-12-18 第一次取参时窗口从不上屏、也不是 key，读到的是非活动态：没有高光层，滤镜换了一组参数，`inputKeyFillHighlight*` 那道暗边露在外面，就是玻璃边上那圈 1 像素的暗线。窗口要成为 key，App 必须在前台，所以取参程序要打成 `.app`、经 `open` 启动；经 ssh 直接跑可执行文件拿不到前台，窗口一直不是 key。
 
-- 两个系统的变化都只看形状的短边，不看长边，也不看圆角。
-- 27：内折射 −min(短边/2, 60)、高 min(短边/4, 20)；模糊不透明度 0.4 + 夹在 0 到 0.4 之间的 (短边 − 64)/240；深色的最大亮度从短边 64 起以每点 1/160 从 0.6 降到 0.35；bleed 0.35×短边；背板 `scale` 浅色短边不到 145、深色不到 154 时为 0.5，否则 0.25。其余按明暗各取一个值。
-- 26：内折射 −min(0.8×短边, 60)，高恒为 0；阴影量 min(0.625×短边, 75)、高 0.4×短边；bleed 0.35×短边；短边超过 64 点时面的白点、黑点、填充色与浅色的阴影填充换一组值。背板 `scale` 恒为 0.25、`marginWidth` 0、`smoothness` 0、输出上限 1。26 的滤镜没有 `inputKeyFillHighlight*`、`inputBlurFill*`、`inputRingShadow*`、`inputAberration*` 与 `inputFaceColorMatrixMaxLuma*`，表里也就没有。
-- 提案原想按「小于 100、100–300、更大」三档取值，读出来的却是随短边连续变化（只有 26 的面在 64 点处跳一次），所以表照读到的规律写成按短边算，动画途中不会在档位之间跳变。
+**结论**（代码注释里有每个系统几个尺寸的原始读数）：
+
+- 两个系统的变化都只看形状的短边（下面记作 s），不看长边，也不看圆角。很多量在 s 从 64 到 160 之间线性变大，记 g = (s − 64)/96，夹在 0 到 1 之间。
+- 27 的背板：内折射 −min(s/2, 60)、高 min(s/4, 20)；外折射 max(16, s/4)、高 max(16, 0.2s)、不透明度 0.6；模糊半径 5，模糊不透明度 0.8g、0.4g、0.5、1，模糊距离 −s/2、−1、0、0；bleed 0.35s，模糊半径 s > 64 时 min(0.35s, 160)、否则 0，不透明度浅色 0.5g、深色 0.8g；阴影不透明度浅色 0.04 + 0.36g、深色 0.04 + 0.56g，半径 4 + 20g，向下偏 8，填充黑色 α 0.3；环形阴影 0.06。面：浅色白点 1.03、黑点 0.4，深色白点 1.125、黑点 0.125，深色的最大亮度从 0.6 按每点 1/160 降到 0.35。滤镜里的暗边（`inputKeyFillHighlight*`）：读数是强度 0.4、色偏 −0.25，spread 浅色 96°、深色 75°，SDR 下浅色 106°；表里色偏刻意设 0、强度照读数（见上文「高光层」）。`inputClamp` 浅色 1.0696、深色 1.3083。背板 `scale` 浅色 s 不到 145、深色不到 154 时为 0.5，否则 0.25；`marginWidth` s > 64 时 0.35s（bleed 够得着的地方），否则 16（外折射够得着的地方）；距离场 `smoothness` 8。
+- 26 的背板：内折射 −min(0.8s, 60)、高 0；外折射 0.2s、高 0.125s、不透明度 0.3；模糊半径从 s = 48 的 16/3 线性涨到 s = 160 的 8，模糊不透明度 1、0.5、0.5、1、1，模糊距离 −s/2、−1、0、0、0.2s；bleed 0.35s，模糊半径 s > 64 时 min(0.7s, 160)，不透明度同 27；阴影量 min(0.625s, 75)、高 0.4s、半径 24、s > 64 时模糊 40，不透明度从 s = 48 到 160 浅色 0.5 降到 0.25、深色 0.4 降到 0.25，SDR 阴影 0.08 涨到 0.24，振动贡献 g；SDR 保持色调开、白点 0.97，SDR 渐变距离 −1、−0.5；`inputClamp` 浅色 1.0696、深色 1。面：s > 64 时换一组值（浅色黑点 0.85→0.5，深色白点 0.45→0.6、黑点 0.1→0.2，填充 α 0.25→0.4），浅色白点恒为 1.03。`marginWidth` s > 64 时取阴影（阴影量加 8 点偏移）与 bleed（0.35s）里够得远的那个，否则 0.2s；`scale` 0.25，`smoothness` 0。26 的滤镜没有 `inputKeyFillHighlight*`、`inputBlurFill*`、`inputRingShadow*`、`inputAberration*` 与 `inputFaceColorMatrixMaxLuma*`，表里也就没有。
+- 距离场的输出上限（`CASDFOutputEffect.maximum`）没找到公式：它随阴影的半径与不透明度变（27 浅色 s = 160 与 26 深色读到同一个 37.9028，两处都是半径 24、不透明度 0.4），但试过的高斯衰减形式误差到 0.39，所以按采样点之间直线插值，采样点之外取端点的值。27 的采样点在 70、84、96、120、160，26 的在 48、64、70、84、96、120、160。
+- 高光层（读数；表里 27 的几何换成 26 的、角度都按 π − θ 换算，见上文「高光层」）：27 上 key 光角度 0、fill 光 π，spread 在 s ≤ 96 时 80°、s ≥ 192 时 90°、中间线性，`curvature` 0.75，`smoothness` 8，三个 `diffuse*Scale` 为 8、0.15、0.65，颜色矩阵浅深相同；26 上 key 光 −45°、fill 光 135°，spread 在 s ≤ 160 时 90°、192 时 141.56°、s ≥ 400 时 160°（中间只有一个读数，所以按读数之间直线插值），`curvature` 0.7，`smoothness` 0，颜色矩阵浅深各一个。两边都是白色、强度 0.5、高 1，scale 1、offset 0，滤镜的 `inputClamp` 1。颜色矩阵是滤镜打印出来的四位小数。
+- 提案原想按「小于 100、100–300、更大」三档取值，读出来的却是随短边连续变化（只在 64 点处有几项跳一次），所以表照读到的规律写成按短边算，动画途中不会在档位之间跳变。
 - `NSGlassEffectView` 的内容支里还有一层白底、带 `vibrantColorMatrix` 滤镜的面，它的矩阵透明度一行全为 0，不画东西，是给内容做振动效果的，没有照搬。
 
-**系统升级后重新取一次**（玻璃明显不对时，或者想确认参数没变）：
+**系统升级后重新取一次**（玻璃明显不对时，或者想确认参数没变）。取参程序会让窗口上屏几秒、抢走前台，**只在测试机上跑**，开发机上不跑：
 
-1. 在开发机上编下面这个程序。要在 26 上读，加 `-target arm64-apple-macos26.0` 编好，拷到 26 虚拟机里跑——虚拟机没装开发工具，不能在那里编。它不上屏，可以在开发机上直接跑。
+1. 在开发机上编下面的程序并打成 `.app`，拷到测试机（26 用虚拟机，它没装开发工具，不能在那里编）。
 
    ```bash
-   xcrun swiftc -O -target arm64-apple-macos26.0 GlassHarvest.swift -o GlassHarvest
-   ./GlassHarvest 70x70x18 250x30x15 560x640x38 64x64x12 65x65x12 144x144x20 160x160x20
+   mkdir -p ActiveGlassHarvest.app/Contents/MacOS
+   xcrun swiftc -O -target arm64-apple-macos26.0 ActiveGlassHarvest.swift -o ActiveGlassHarvest.app/Contents/MacOS/ActiveGlassHarvest
+   /usr/libexec/PlistBuddy -c 'Add :CFBundleExecutable string ActiveGlassHarvest' \
+       -c 'Add :CFBundleIdentifier string com.MxIris.LaunchpadAwakener.ActiveGlassHarvest' \
+       -c 'Add :CFBundlePackageType string APPL' ActiveGlassHarvest.app/Contents/Info.plist
+   codesign --force --sign - ActiveGlassHarvest.app
+   rsync -a ActiveGlassHarvest.app JH@192.168.50.13:/tmp/
    ```
 
-   参数是「宽x高x圆角」。三个必看的尺寸之外，再加几个规律的拐点（64、65、144、145、153、154、160），读出来对不上表里的规律时，在附近加密采样找新的拐点。
-2. 每个尺寸、每种明暗打印 `backdrop`（`scale`、`marginWidth`）、`sdf`（`smoothness`、输出的上下限）与滤镜的每个输入。拿它和 `SpringboardGlassParameters` 对：常量直接比；随短边变的按上面的规律算。
-3. 在两台测试机上用 `osascript -l JavaScript` 读一遍头文件里声明的方法的类型编码（`class_getInstanceMethod` 加 `method_getTypeEncoding`），确认没变；`CAFilter.filterWithType('glassBackground').inputKeys` 能看出这个系统的滤镜多了或少了哪些输入。
-4. 改表、改代码注释里的系统版本与读数，跑 `SpringboardGlassLayerTests` 与 `SystemPrivateInterfaceTests`（前者有一条核对「表里的每个输入都是这台机器上的滤镜认得的」）。新的大版本（28）先沿用 27 的表，读出来不同时再加一张表。
+2. 在测试机上经 `open` 启动，让它进前台（`-W` 等它跑完，`--stdout` 收输出）：
+
+   ```bash
+   ssh JH@192.168.50.13 'caffeinate -u -t 3; open -W --stdout /tmp/active-glass-27.txt /tmp/ActiveGlassHarvest.app --args \
+       30x250x15 48x48x10 64x64x12 70x70x18 84x84x13 96x96x16 120x120x18 160x160x20 192x192x24 400x400x30 560x640x38'
+   ```
+
+   参数是「宽x高x圆角」。每个尺寸、每种明暗打印两遍整棵图层树：`== size … key=true active=true` 之后是活动态，`== same, after another window took key` 之后是非活动态。先看第一行的 `key=true active=true`，不是 true 就是没拿到前台，读数作废。读出来对不上表里的规律时，在附近加密采样找新的拐点。
+3. 把输出拷回开发机，用下面的脚本重新生成夹具，跑 `SpringboardGlassReadingsTests`：对不上的输入、尺寸和读数都会写在失败信息里，照着改表和代码注释里的读数。脚本从 `active-glass-27.txt`、`active-glass-26.txt` 读整棵树，从 `active-glass-27-matrix.txt` 读 27 高光层的颜色矩阵：2026-12-20 读 27 时程序还把矩阵打印成截断的字节，于是另用会打印矩阵的版本（就是下面这份）读了 84 与 560×640。现在重读时，把 27 的同一份输出再存一份叫这个名字即可。
+
+   ```bash
+   python3 -I extract_fixture.py <放三份输出的目录> LaunchpadAwakenerPackage/Tests/LaunchpadAwakenerSpringboardCoreTests/Resources/GlassActiveReadings.json
+   ```
+
+4. 在两台测试机上用 `osascript -l JavaScript` 读一遍头文件里声明的方法的类型编码（`class_getInstanceMethod` 加 `method_getTypeEncoding`；方法不存在时 `method_getTypeEncoding` 会抛异常，要逐个 `try`），确认没变；再跑 `SpringboardGlassLayerTests` 与 `SystemPrivateInterfaceTests`（前者核对「表里的每个输入都是这台机器上的滤镜认得的」，以及高光在离屏渲染里画得出来）。新的大版本（28）先沿用 27 的表，读出来不同时再加一张表。
+
+<details>
+<summary>取参程序 <code>ActiveGlassHarvest.swift</code></summary>
 
 ```swift
 import AppKit
+import ObjectiveC
 
-// Prints what NSGlassEffectView sets up for regular glass, for each "WIDTHxHEIGHTxRADIUS" argument, light
-// and dark: the backdrop, the signed distance field and every input of the glassBackground filter.
+// Prints the whole layer tree NSGlassEffectView builds for regular glass while its window is key, then again
+// after another window of this app took key status, for each "WIDTHxHEIGHTxRADIUS" argument, light and dark:
+// every layer's class, name, frame, opacity, compositing filter and own properties, every filter's inputs, and
+// every CASDFLayer's effect with all of its properties. The windows go on screen for about two seconds each.
+
+final class KeyableWindow: NSWindow {
+    override var canBecomeKey: Bool { true }
+    override var canBecomeMain: Bool { true }
+}
+
 func describe(_ value: Any?) -> String {
     guard let value else { return "nil" }
     let object = value as AnyObject
@@ -616,14 +654,85 @@ func describe(_ value: Any?) -> String {
     if let number = object as? NSNumber {
         return String(format: "%.9g", number.doubleValue) + "<" + String(cString: number.objCType) + ">"
     }
-    if let size = object as? NSValue, String(cString: size.objCType) == "{CGSize=dd}" {
-        return "size(\(size.sizeValue.width),\(size.sizeValue.height))"
+    if let structValue = object as? NSValue, !(object is NSNumber), String(cString: structValue.objCType).hasPrefix("{CAColorMatrix") {
+        var floats = [Float32](repeating: 0, count: 20)
+        floats.withUnsafeMutableBytes { structValue.getValue($0.baseAddress!, size: $0.count) }
+        return "matrix(" + floats.map { String(format: "%.6g", $0) }.joined(separator: ",") + ")"
+    }
+    if let data = object as? Data {
+        // A colour matrix: 20 floats, four rows of five.
+        let floats = data.withUnsafeBytes { Array($0.bindMemory(to: Float32.self)) }
+        return "floats(" + floats.map { String(format: "%.6g", $0) }.joined(separator: ",") + ")"
+    }
+    if let array = object as? [Any] {
+        return "[" + array.map { describe($0) }.joined(separator: ", ") + "]"
     }
     return "\(value)".replacingOccurrences(of: "\n", with: " ")
 }
 
+/// The declared properties of `object`'s class and its superclasses, stopping before `stopClass`.
+func propertyNames(of object: AnyObject, stoppingBefore stopClass: AnyClass) -> [String] {
+    var names: [String] = []
+    var currentClass: AnyClass? = type(of: object)
+    while let someClass = currentClass, someClass != stopClass {
+        var count: UInt32 = 0
+        if let properties = class_copyPropertyList(someClass, &count) {
+            for index in 0 ..< Int(count) {
+                names.append(String(cString: property_getName(properties[index])))
+            }
+            free(properties)
+        }
+        currentClass = class_getSuperclass(someClass)
+    }
+    return names
+}
+
+/// Private CALayer keys worth seeing on any layer, read only where the layer answers to them.
+let extraLayerKeys = ["gain", "wantsExtendedDynamicRangeContent", "contentsHeadroom", "allowsGroupBlending", "allowsGroupOpacity"]
+
+func dump(_ layer: CALayer, depth: Int, reference: CALayer) {
+    let indent = String(repeating: "  ", count: depth)
+    let className = NSStringFromClass(type(of: layer))
+    var line = "\(indent)\(className) name=\(layer.name ?? "nil") frame=\(layer.convert(layer.bounds, to: reference)) opacity=\(layer.opacity)"
+    line += " hidden=\(layer.isHidden) compositingFilter=\(describe(layer.compositingFilter)) cornerRadius=\(layer.cornerRadius)"
+    print(line)
+    for key in extraLayerKeys where layer.responds(to: NSSelectorFromString(key)) {
+        print("\(indent)  .\(key)=\(describe(layer.value(forKey: key)))")
+    }
+    for key in propertyNames(of: layer, stoppingBefore: CALayer.self) {
+        print("\(indent)  .\(key)=\(describe(layer.value(forKey: key)))")
+    }
+    for case let filter as NSObject in (layer.filters ?? []) + (layer.backgroundFilters ?? []) {
+        print("\(indent)  filter type=\(describe(filter.value(forKey: "type"))) name=\(describe(filter.value(forKey: "name")))")
+        for inputName in filter.value(forKey: "inputKeys") as? [String] ?? [] {
+            print("\(indent)    \(inputName)=\(describe(filter.value(forKey: inputName)))")
+        }
+    }
+    if className == "CASDFLayer", let effect = layer.value(forKey: "effect") as? NSObject {
+        print("\(indent)  effect \(NSStringFromClass(type(of: effect)))")
+        for key in propertyNames(of: effect, stoppingBefore: NSObject.self) {
+            print("\(indent)    \(key)=\(describe(effect.value(forKey: key)))")
+        }
+    }
+    for sublayer in layer.sublayers ?? [] {
+        dump(sublayer, depth: depth + 1, reference: reference)
+    }
+}
+
+func pump(seconds: Double, views: [NSView]) {
+    let end = Date().addingTimeInterval(seconds)
+    while Date() < end {
+        for view in views {
+            view.layoutSubtreeIfNeeded()
+            view.window?.displayIfNeeded()
+        }
+        CATransaction.flush()
+        RunLoop.current.run(until: Date().addingTimeInterval(0.1))
+    }
+}
+
 func harvest(size: NSSize, cornerRadius: CGFloat, isDark: Bool) {
-    let window = NSWindow(contentRect: NSRect(x: -9000, y: -9000, width: size.width + 200, height: size.height + 200), styleMask: [.borderless], backing: .buffered, defer: false)
+    let window = KeyableWindow(contentRect: NSRect(x: 200, y: 200, width: size.width + 200, height: size.height + 200), styleMask: [.borderless], backing: .buffered, defer: false)
     window.appearance = NSAppearance(named: isDark ? .darkAqua : .aqua)
     let contentView = NSView(frame: NSRect(origin: .zero, size: window.frame.size))
     contentView.wantsLayer = true
@@ -631,31 +740,24 @@ func harvest(size: NSSize, cornerRadius: CGFloat, isDark: Bool) {
     let glassView = NSGlassEffectView(frame: NSRect(x: 100, y: 100, width: size.width, height: size.height))
     glassView.cornerRadius = cornerRadius
     contentView.addSubview(glassView)
-    for _ in 0..<5 {
-        contentView.layoutSubtreeIfNeeded(); window.displayIfNeeded(); CATransaction.flush()
-        RunLoop.current.run(until: Date().addingTimeInterval(0.2))
-    }
-    print("== size \(Int(size.width))x\(Int(size.height)) radius \(cornerRadius) \(isDark ? "dark" : "light")")
-    func walk(_ layer: CALayer) {
-        let className = NSStringFromClass(type(of: layer))
-        if className == "CABackdropLayer" {
-            print("backdrop frame=\(layer.convert(layer.bounds, to: glassView.layer!)) scale=\(describe(layer.value(forKey: "scale"))) marginWidth=\(describe(layer.value(forKey: "marginWidth")))")
-            for case let filter as NSObject in layer.filters ?? [] {
-                for inputName in filter.value(forKey: "inputKeys") as? [String] ?? [] {
-                    print("  \(inputName)=\(describe(filter.value(forKey: inputName)))")
-                }
-            }
-        }
-        if className == "CASDFLayer", let effect = layer.value(forKey: "effect") as? NSObject, NSStringFromClass(type(of: effect)) == "CASDFOutputEffect" {
-            print("sdf name=\(layer.name ?? "nil") smoothness=\(describe(layer.value(forKey: "smoothness"))) minimum=\(describe(effect.value(forKey: "minimum"))) maximum=\(describe(effect.value(forKey: "maximum")))")
-        }
-        for sublayer in layer.sublayers ?? [] { walk(sublayer) }
-    }
-    walk(contentView.layer!)
+    window.makeKeyAndOrderFront(nil)
+    NSApp.activate()
+    pump(seconds: 1.5, views: [contentView])
+    print("== size \(Int(size.width))x\(Int(size.height)) radius \(cornerRadius) \(isDark ? "dark" : "light") key=\(window.isKeyWindow) active=\(NSApp.isActive)")
+    dump(contentView.layer!, depth: 0, reference: glassView.layer!)
+
+    // Another window of this app takes key status: the glass's window is now inactive.
+    let otherWindow = KeyableWindow(contentRect: NSRect(x: 20, y: 20, width: 40, height: 40), styleMask: [.borderless], backing: .buffered, defer: false)
+    otherWindow.makeKeyAndOrderFront(nil)
+    pump(seconds: 1.5, views: [contentView])
+    print("== same, after another window took key: key=\(window.isKeyWindow)")
+    dump(contentView.layer!, depth: 0, reference: glassView.layer!)
+    otherWindow.orderOut(nil)
+    window.orderOut(nil)
 }
 
 _ = NSApplication.shared
-NSApp.setActivationPolicy(.prohibited)
+NSApp.setActivationPolicy(.regular)
 print("macOS \(ProcessInfo.processInfo.operatingSystemVersionString)")
 for argument in CommandLine.arguments.dropFirst() {
     let numbers = argument.split(separator: "x").map { CGFloat(Double($0)!) }
@@ -665,7 +767,139 @@ for argument in CommandLine.arguments.dropFirst() {
 }
 ```
 
-几个读数上的坑：同一进程里连续建很多窗口偶尔会崩，按尺寸一个一个跑最稳；`inputShadowOffset` 是 `CGSize`（两个 double），按 float 读会读错；`inputColorMatrix` 一类是 `NSValue`，不是 `NSData`；数值按 float 存的会读成 0.959999979 这样，表里写 0.96。
+</details>
+
+<details>
+<summary>生成夹具的脚本 <code>extract_fixture.py</code></summary>
+
+```python
+# -*- coding: utf-8 -*-
+"""Turns the active-window glass readings into the test fixture GlassActiveReadings.json."""
+import json, re, sys
+
+def parse_value(raw):
+    raw = raw.strip()
+    if raw == "nil":
+        return None
+    match = re.fullmatch(r"(-?[\d.e+-]+)<([a-zA-Z])>", raw)
+    if match:
+        number, code = float(match[1]), match[2]
+        return {"flag": bool(number)} if code in ("c", "B") else {"number": number}
+    match = re.fullmatch(r"color\(([^)]*)\)", raw)
+    if match:
+        return {"color": [float(part) for part in match[1].split(",")]}
+    match = re.fullmatch(r"NSSize: \{(-?[\d.]+), (-?[\d.]+)\}", raw)
+    if match:
+        return {"size": [float(match[1]), float(match[2])]}
+    match = re.fullmatch(r"matrix\(([^)]*)\)", raw)
+    if match:
+        return {"matrix": [float(part) for part in match[1].split(",")]}
+    return {"raw": raw}
+
+def read(path, matrix_by_appearance):
+    samples = []
+    sample = None
+    context = None
+    for line in open(path, encoding="utf-8"):
+        line = line.rstrip("\n")
+        if line.startswith("== size"):
+            match = re.match(r"== size (\d+)x(\d+) radius ([\d.]+) (\w+) key=true", line)
+            sample = {"width": int(match[1]), "height": int(match[2]), "cornerRadius": float(match[3]), "appearance": match[4],
+                      "backdrop": {}, "inputs": {}, "field": {}, "highlight": {"effect": {}}}
+            samples.append(sample)
+            context = None
+            continue
+        if line.startswith("== same"):
+            sample = None
+            continue
+        if sample is None:
+            continue
+        stripped = line.strip()
+        if stripped.startswith("CABackdropLayer name=@0"):
+            context = "backdrop"; continue
+        if stripped.startswith("CASDFLayer name=@0"):
+            context = "field"; continue
+        if stripped.startswith("CASDFLayer name=@2"):
+            context = "highlight"
+            sample["highlight"]["opacity"] = float(re.search(r"opacity=([\d.]+)", stripped)[1])
+            continue
+        if re.match(r"^(CALayer|CASDFElementLayer|_TtC|CAPortalLayer|NSView|SwiftUI|filter type|effect )", stripped):
+            if stripped.startswith("filter type") or stripped.startswith("effect "):
+                if context == "highlight" and stripped.startswith("effect "):
+                    context = "highlightEffect"
+                continue
+            if context in ("field", "highlight", "highlightEffect"):
+                context = None
+            continue
+        if context is None:
+            continue
+        match = re.match(r"^(\.?)(\w+)=(.*)$", stripped)
+        if not match:
+            continue
+        is_layer_property, key, raw = match[1] == ".", match[2], match[3]
+        value = parse_value(raw)
+        if value is None:
+            continue
+        if context == "backdrop":
+            if is_layer_property and key in ("scale", "marginWidth"):
+                sample["backdrop"][key] = value["number"]
+            elif not is_layer_property and key.startswith("input") and key != "inputSourceSublayerName":
+                sample["inputs"][key] = value
+        elif context == "field":
+            if key in ("smoothness", "minimum", "maximum"):
+                sample["field"][key] = value["number"]
+        elif context == "highlight":
+            if is_layer_property and key in ("smoothness", "gaussianRadius", "effectOffset"):
+                sample["highlight"][key] = value["number"]
+            elif key == "inputColorMatrix":
+                sample["highlight"]["colorMatrix"] = value.get("matrix") or matrix_by_appearance[sample["appearance"]]
+            elif key == "inputClamp":
+                sample["highlight"]["colorMatrixClamp"] = value["number"]
+        elif context == "highlightEffect":
+            sample["highlight"]["effect"][key] = value
+    return samples
+
+def matrices(path):
+    found = {}
+    appearance = None
+    in_highlight = False
+    for line in open(path, encoding="utf-8"):
+        if line.startswith("== size"):
+            appearance = re.match(r"== size \S+ radius \S+ (\w+)", line)[1]
+        stripped = line.strip()
+        if stripped.startswith("CASDFLayer name=@2"):
+            in_highlight = True
+        match = re.match(r"inputColorMatrix=matrix\(([^)]*)\)", stripped)
+        if match and in_highlight:
+            matrix = [float(part) for part in match[1].split(",")]
+            assert found.get(appearance, matrix) == matrix
+            found[appearance] = matrix
+            in_highlight = False
+    return found
+
+harvest = sys.argv[1]
+output = sys.argv[2]
+fixture = {
+    "27": read(f"{harvest}/active-glass-27.txt", matrices(f"{harvest}/active-glass-27-matrix.txt")),
+    "26": read(f"{harvest}/active-glass-26.txt", {}),
+}
+for version, samples in fixture.items():
+    assert len(samples) == 22, (version, len(samples))
+    for sample in samples:
+        assert sample["highlight"].get("opacity") == 1.0 and "colorMatrix" in sample["highlight"], (version, sample["width"])
+with open(output, "w") as file:
+    file.write("{\n")
+    for versionIndex, (version, samples) in enumerate(sorted(fixture.items())):
+        file.write(f' "{version}": [\n')
+        file.write(",\n".join("  " + json.dumps(sample, sort_keys=True, separators=(",", ":")) for sample in samples))
+        file.write("\n ]" + ("," if versionIndex == 0 else "") + "\n")
+    file.write("}\n")
+print("wrote", output)
+```
+
+</details>
+
+几个读数上的坑：同一进程里连续建很多窗口偶尔会崩，崩了就把剩下的尺寸分开跑；`inputShadowOffset` 是 `CGSize`（两个 double），按 float 读会读错；`inputColorMatrix` 一类是 `NSValue`，不是 `NSData`；数值按 float 存的会读成 0.959999979 这样，表里写 0.96，测试按 float 的精度比。
 
 ## 新的 Dock 构建：什么都不用做
 
