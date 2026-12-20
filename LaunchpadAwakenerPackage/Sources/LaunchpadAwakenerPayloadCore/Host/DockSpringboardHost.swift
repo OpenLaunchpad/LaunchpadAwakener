@@ -69,6 +69,10 @@ final class DockSpringboardHost: SpringboardHost {
     }
 
     /// The Dock's own glass, or the stand-in blur where the Dock's glass controller does not match.
+    var reducesMotion: Bool {
+        SpringboardPreferences.systemReducesMotion
+    }
+
     var offersGlassBackground: Bool {
         true
     }

@@ -64,6 +64,10 @@ final class StandaloneSpringboardHost: SpringboardHost {
         StandaloneWallpaper.image(onDisplay: displayIdentifier)?.image
     }
 
+    var reducesMotion: Bool {
+        SpringboardPreferences.systemReducesMotion
+    }
+
     var offersGlassBackground: Bool {
         false
     }
