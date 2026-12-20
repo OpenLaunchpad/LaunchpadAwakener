@@ -237,6 +237,32 @@ payload 注入 macOS 26.0 到 27.2 的 Dock，接管所有「打开 Apps」的�
 - **中途掉头**：每段弹簧都从图层此刻显示的值（`presentation()`）出发，所以飞入途中收起、飞出途中再打开，都从当时的位置、纵深、模糊与不透明度掉头，同一个键的动画直接替换掉另一方向的，不留残余；网格上的模糊滤镜按它的专用名字复用，不会叠出第二个。界面记着 `isExiting`：飞出途中再调 `animateEntrance` 就不先把一切归零，容器的淡入也从此刻的不透明度开始；每次进出都递增一个代号，掉过头的飞出到点后不再调完成回调。只有刚建好的界面才从散开的起点（平移 (P − C)·0.7、纵深为 `startScale` 倍大处、模糊 6）飞入。目前控制器在收起途中再打开时会拆掉旧界面、另建一个，所以「飞出途中再打开」只在界面层成立，日常走得到的是「飞入途中收起」与捏合接着飞出。
 - **捏合**：手指逐帧调 `setVisibility(v)`，松手后 15 的 60 Hz 弹簧接着逐帧调，这时不挂弹簧，散开值直接取 v（截在 0 到 1）：图标的模型 `transform` 直接设成平移 (P − C)·0.7·(1 − v)，网格的模糊半径设成 10·(1 − v)、不透明度设成 v²，与飞出的规则一致，只是 `zPosition` 不动、保持 0；容器的不透明度照 15 设成 v，页面不缩放，开着的文件夹照 15 缩放；15 的通栏面板挡住主页时只缩放面板，主页不散开。飞入途中开始捏合时，平移、模糊与不透明度的弹簧让位给手指，纵深的弹簧自己落回 0。v 到 1 时一切回到静止的值并撤掉模糊（纵深弹簧也已结束时连透视一起撤）。捏合到一半松手又放弃、转而飞出时，飞出从捏合设下的值出发。飞入结束后撤透视与模糊之前，先确认网格的不透明度是 1，免得撤掉捏合正在用的模糊。
 
+**飞入的手感可以在运行时调。** 上面这些数都收在 `SpringboardFlyIn.Configuration` 里，`standard` 就是现在的手感；每个数都能用 `com.apple.dock` 里的 `springboard-fly-in-<名字>` 覆盖（`SpringboardPreferences.flyInConfiguration`），两版都认。`SpringboardController.show` 每次打开读一次、交给新建的界面，所以改了值关掉再开一次 Launchpad 就生效，不用重编、不用重启 Dock；显示期间改键不影响这一次。`-float`、`-int` 与能读成数的字符串都收；越界、不是有限数、类型不对的那一项被忽略，其余照常，日志为每个被忽略的键写一句原因（如 `Ignored springboard-fly-in-start-scale: 0.5 is outside 1…20; …`）。打开时的那条 `Shown …` 日志在末尾列出与 `standard` 不同的项（如 `, fly-in start-scale 2.5`）。键名、字段与范围是同一张表 `Configuration.parameters`，测试逐项核对：
+
+| 键（`springboard-fly-in-` 之后） | 默认 | 范围 | 管什么 |
+|---|---|---|---|
+| `start-scale` | 3 | 1 … 20 | 飞入时图标从几倍大缩回来。调大更有冲击力，但放大越多，透视把其他图标推得越远，开头越像只有正中间几个图标先冒出来（见上文「从三倍大开始」） |
+| `spread-factor` | 0.7 | 0 … 5 | 图标从比自己格位远多少倍的地方往里收：起点在 C + (P − C)·(1 + 这个数)。0 是原地缩放，不往里收 |
+| `center-raise` | 16 | −500 … 500 | 图标朝哪个点聚拢：图标区中心往上多少点 |
+| `eye-distance` | 5082.2 | 100 … 100000 | 透视的视点距离，m34 = −1/它。调小透视更强、远近大小变化更猛；起点与飞出终点按倍数换算，跟着它走 |
+| `spread-response` | 0.36 | 0.01 … 5 | 往里收（平移）与模糊散去的弹簧要多少秒，越小越快 |
+| `spread-damping-ratio` | 1 | 0.05 … 1 | 往里收的弹簧阻尼比；小于 1 会冲过格位再弹回来 |
+| `depth-response` | 0.42 | 0.01 … 5 | 中心附近图标由大缩小的弹簧要多少秒，越小越快 |
+| `depth-response-growth` | 0.714 | 0 … 5 | 外圈比中心慢多少：响应 = depth-response + 它·(min(d/R, 1))³，0 是全部一起到 |
+| `depth-damping-ratio` | 0.82 | 0.05 … 1 | 由大缩小的弹簧阻尼比；越小缩到原大时回弹越明显 |
+| `minimum-exit-depth-response` | 0.12 | 0.01 … 5 | 收起时外圈先走，最快不快过这么多秒 |
+| `reference-radius` | 666 | 1 … 10000 | R：离中心多远以外的图标不再更慢（按屏幕长边 ÷ 1376 等比换算） |
+| `exit-scale` | 2 | 1 … 20 | 收起时图标最多长到几倍大 |
+| `entrance-blur` | 6 | 0 … 100 | 飞入开始时图标区的模糊半径 |
+| `exit-blur` | 10 | 0 … 100 | 飞出结束时图标区的模糊半径 |
+
+```bash
+defaults write com.apple.dock springboard-fly-in-start-scale -float 2.5   # 关掉再开一次 Launchpad 就生效
+/usr/bin/log show --info --last 2m --predicate 'subsystem == "com.MxIris.LaunchpadAwakener"' | grep -E 'fly-in|Ignored'
+defaults delete com.apple.dock springboard-fly-in-start-scale              # 回到默认
+for key in $(defaults read com.apple.dock | grep -o 'springboard-fly-in-[a-z-]*' | sort -u); do defaults delete com.apple.dock "$key"; done   # 全部回到默认
+```
+
 **iOS 文件夹面板：iPhone 的 3×3 公式，格子用主网格的。** `SpringboardIOSFolderMetrics`（`SpringboardCore/Interface/`，纯计算）照 iOS 27.2 的 `configureFloatyFolderConfiguration:`（`0x1C4CA1544`）算面板，只是每格换成主网格的格子，面板里的图标与主页上的一样大。设主网格格宽 w、格高 h、图标边长 i，列间距 s = w − i：
 
 - **面板**：宽 3w + s，高 3h + 16 + 36（16 是 iOS 给图标标题留的，这里格子本身带着标题，就留在第一行上方；36 是页码区）。圆角 = 宽 × 55/487，即 iPad 487 点的文件夹配 55 点圆角的比例。左右按主网格的页居中（Dock 在侧边时页的左右边距不同，面板仍对着页而不是整块屏幕），上下照 15 的文件夹在 springboard 里扣掉刘海后居中，原点取整。默认 7×5、1470×956 的屏幕上格子 167×151、图标 104，面板 564×505，圆角约 63.7。
