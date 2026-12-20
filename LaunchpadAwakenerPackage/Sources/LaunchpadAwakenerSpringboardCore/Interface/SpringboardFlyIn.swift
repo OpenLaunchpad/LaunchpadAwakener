@@ -18,10 +18,10 @@ import QuartzCore
 ///
 /// On iOS the Cover Sheet still covers the icons as they pass the eye. Launchpad has nothing over them,
 /// and the first frame an icon is in front of the eye draws it at several times its size: the one nearest
-/// the centre, whose depth springs fastest, would flash up alone before the others follow. So an icon
-/// stays clear while the perspective draws it at four times its size or more, comes into sight as it
-/// shrinks to twice its size (``firstShownZPosition`` to ``fullyShownZPosition``), and shows fully from
-/// there; its springs run exactly as iOS's.
+/// the centre, whose depth springs fastest, would flash up alone before the others follow — on a full
+/// page large enough to cover the screen. So an icon stays clear while the perspective draws it at more
+/// than six times its size (``nearestShownZPosition``) and shows fully from there down, shrinking from
+/// large as on iOS; its springs run exactly as iOS's.
 ///
 /// Flying out is the same backwards: the spread springs from 1 to 0 with the same spring, each icon's depth
 /// from 0 towards the eye with a response that shrinks with the distance instead, to no less than 0.12 s, so
@@ -61,19 +61,11 @@ package struct SpringboardFlyIn {
     /// desktop instead, and icons flown past the eye would sweep across the whole screen and be gone within
     /// a tenth of a second.
     package static let exitZPosition: CGFloat = eyeDistance / 2
-    /// The largest the perspective draws an icon that shows at all: flying in, an icon is clear until it
-    /// has come down to four times its size.
-    package static let firstShownScale: CGFloat = 4
-    /// From this size down an icon shows fully: flying in, it comes into sight between
-    /// ``firstShownScale`` and this, as much as it has come down; flying out it grows to this at most
-    /// (``exitZPosition``).
-    package static let fullyShownScale: CGFloat = 2
-    /// Where the perspective draws an icon at ``firstShownScale``.
-    package static let firstShownZPosition: CGFloat = eyeDistance * (1 - 1 / firstShownScale)
-    /// Where the perspective draws an icon at ``fullyShownScale``.
-    package static let fullyShownZPosition: CGFloat = eyeDistance * (1 - 1 / fullyShownScale)
-    /// How many steps the opacity of an icon coming into sight is drawn in.
-    static let revealStepCount = 12
+    /// The largest the perspective draws a flying-in icon: clear while it would be drawn larger, it
+    /// shows fully from there down.
+    package static let largestShownScale: CGFloat = 6
+    /// Where the perspective draws an icon at ``largestShownScale``.
+    package static let nearestShownZPosition: CGFloat = eyeDistance * (1 - 1 / largestShownScale)
     /// How far above the icon area's centre the icons gather from.
     static let centerRaise: CGFloat = 16
     /// How much farther from `C` than its cell an icon starts.
@@ -168,15 +160,6 @@ extension SpringboardFlyIn {
             remaining = decay * (1 + angularFrequency * elapsed)
         }
         return end + (start - end) * CGFloat(remaining)
-    }
-
-    /// How much an icon at depth `zPosition` shows: not at all where the perspective draws it at
-    /// ``firstShownScale`` or larger, fully at ``fullyShownScale`` or smaller, and in between as much as
-    /// its drawn size has come down.
-    package static func shownOpacity(atDepth zPosition: CGFloat) -> CGFloat {
-        guard zPosition < eyeDistance else { return 0 }
-        let scale = eyeDistance / (eyeDistance - zPosition)
-        return min(max((firstShownScale - scale) / (firstShownScale - fullyShownScale), 0), 1)
     }
 
     /// How long after it leaves depth `start`, at rest, for 0 the depth first falls to `threshold`; 0 if
@@ -329,33 +312,16 @@ extension SpringboardFlyIn {
         return animation
     }
 
-    /// Brings an icon flying in from depth `start` into sight as its depth spring brings it down: clear
-    /// until ``firstShownZPosition``, fully shown from ``fullyShownZPosition``, and in between as
-    /// ``shownOpacity(atDepth:)`` has it, drawn in ``revealStepCount`` steps. Additive, so the icon's own
-    /// opacity still counts. Nil if it shows fully already.
-    static func revealAnimation(fromDepth start: CGFloat, response: CFTimeInterval, dampingRatio: CGFloat) -> CAKeyframeAnimation? {
-        guard start > fullyShownZPosition else { return nil }
-        let firstShownTime = time(untilDepthFallsTo: firstShownZPosition, from: start, response: response, dampingRatio: dampingRatio)
-        let fullyShownTime = time(untilDepthFallsTo: fullyShownZPosition, from: start, response: response, dampingRatio: dampingRatio)
-        var keyTimes: [CFTimeInterval] = firstShownTime > 0 ? [0] : []
-        var values: [CGFloat] = firstShownTime > 0 ? [-1] : []
-        for step in 0 ... revealStepCount {
-            let time = firstShownTime + (fullyShownTime - firstShownTime) * Double(step) / Double(revealStepCount)
-            let depth = depth(atTime: time, from: start, to: 0, response: response, dampingRatio: dampingRatio)
-            keyTimes.append(time)
-            values.append(step == revealStepCount ? 0 : shownOpacity(atDepth: depth) - 1)
-        }
-        let animation = CAKeyframeAnimation(keyPath: "opacity")
-        animation.keyTimes = keyTimes.map { NSNumber(value: $0 / fullyShownTime) }
-        animation.values = values
-        animation.calculationMode = .linear
-        animation.duration = fullyShownTime
-        animation.isAdditive = true
-        return animation
+    /// Keeps an icon flying in from depth `start` clear until its depth spring brings it within
+    /// ``nearestShownZPosition``; nil if it is there already.
+    static func revealAnimation(fromDepth start: CGFloat, response: CFTimeInterval, dampingRatio: CGFloat) -> CABasicAnimation? {
+        guard start > nearestShownZPosition else { return nil }
+        let revealTime = time(untilDepthFallsTo: nearestShownZPosition, from: start, response: response, dampingRatio: dampingRatio)
+        return concealmentAnimation(duration: revealTime)
     }
 
-    /// Keeps an icon clear for `duration`: flying out of a springboard closed before the icon had come
-    /// within ``fullyShownZPosition``, it would otherwise show up as large as it is.
+    /// Keeps an icon clear for `duration`: flying in until it comes within ``nearestShownZPosition``, or
+    /// flying out of a springboard closed before it had, when it would otherwise show up as large as it is.
     static func concealmentAnimation(duration: CFTimeInterval) -> CABasicAnimation {
         let animation = CABasicAnimation(keyPath: "opacity")
         animation.fromValue = -1 as CGFloat
@@ -466,13 +432,13 @@ extension SpringboardFlyIn {
             itemLayer.add(depth, forKey: depthAnimationKey)
 
             // Whether the icon shows goes with its depth: clear while the perspective would draw it at
-            // four times its size or more, coming into sight down to twice its size.
+            // more than six times its size.
             itemLayer.removeAnimation(forKey: revealAnimationKey)
             if isEntering {
                 if let reveal = revealAnimation(fromDepth: startDepth, response: motion.zResponse, dampingRatio: motion.zDampingRatio) {
                     itemLayer.add(reveal, forKey: revealAnimationKey)
                 }
-            } else if startDepth > fullyShownZPosition {
+            } else if startDepth > nearestShownZPosition {
                 let concealment = concealmentAnimation(duration: depth.duration)
                 holdingItsEnd(concealment)
                 itemLayer.add(concealment, forKey: revealAnimationKey)
