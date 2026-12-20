@@ -9,19 +9,18 @@ import QuartzCore
 /// Two springs move every icon of the page in front. The spread `s` — 0 spread out, 1 in place — puts an
 /// icon at `C + (P − C)·(1.7 − 0.7·s)`, `P` its cell's centre and `C` the icon area's centre raised by
 /// 16 points (`_effectiveCenterPoint`, `0x224D13298`); it springs with damping ratio 1 and response 0.36 s
-/// (`_setFlyInResponseMultiplier:`, `0x2244FA690`). Each icon also springs from `zPosition` 10 000 to 0
+/// (`_setFlyInResponseMultiplier:`, `0x2244FA690`). Each icon also springs from a depth to `zPosition` 0
 /// under the icon area's perspective of −1/5082.2 (`0x224D1328C`), with damping ratio 0.82 and a response
 /// that grows with its distance from `C` (`_responseForPoint:center:`, `0x224D13BF0`), so that the outer
-/// icons arrive later; starting behind the eye, an icon appears only once it has come nearer than 5082
-/// points, large, and shrinks to its size by perspective alone. The icon area blurs by 6 points, clearing
-/// with the spread (`0x224D147A0`).
+/// icons arrive later, and shrinks to its size by perspective alone. The icon area blurs by 6 points,
+/// clearing with the spread (`0x224D147A0`).
 ///
-/// On iOS the Cover Sheet still covers the icons as they pass the eye. Launchpad has nothing over them,
-/// and the first frame an icon is in front of the eye draws it at several times its size: the one nearest
-/// the centre, whose depth springs fastest, would flash up alone before the others follow — on a full
-/// page large enough to cover the screen. So an icon stays clear while the perspective draws it at more
-/// than six times its size (``nearestShownZPosition``) and shows fully from there down, shrinking from
-/// large as on iOS; its springs run exactly as iOS's.
+/// SpringBoard's depth starts at 10 000, behind the eye: an icon appears only once it has come nearer
+/// than 5082 points, and that first frame draws it at several, even hundreds of times its size, the one
+/// nearest the centre first and alone, as the perspective throws the others off the screen. On iOS the
+/// Cover Sheet still covers that moment; Launchpad has nothing over it, and it flashes up. So the depth
+/// starts where the perspective draws every icon at three times its size (``startZPosition``): from the
+/// first frame, as the springboard fades in, every icon shows and shrinks to its size.
 ///
 /// Flying out is the same backwards: the spread springs from 1 to 0 with the same spring, each icon's depth
 /// from 0 towards the eye with a response that shrinks with the distance instead, to no less than 0.12 s, so
@@ -51,7 +50,10 @@ package struct SpringboardFlyIn {
     package static let spreadResponse: CFTimeInterval = 0.36
     package static let spreadDampingRatio: CGFloat = 1
     package static let perspective: CGFloat = -1 / 5082.2
-    package static let startZPosition: CGFloat = 10_000
+    /// How large the perspective draws each icon as it starts flying in.
+    package static let startScale: CGFloat = 3
+    /// Where each icon's depth starts flying in: where the perspective draws it at ``startScale``.
+    package static let startZPosition: CGFloat = eyeDistance * (1 - 1 / startScale)
     /// How far in front of the icons the perspective puts the eye: an icon at this depth would be
     /// infinitely large, and beyond it is behind the eye and not drawn.
     package static let eyeDistance: CGFloat = -1 / perspective
@@ -61,11 +63,6 @@ package struct SpringboardFlyIn {
     /// desktop instead, and icons flown past the eye would sweep across the whole screen and be gone within
     /// a tenth of a second.
     package static let exitZPosition: CGFloat = eyeDistance / 2
-    /// The largest the perspective draws a flying-in icon: clear while it would be drawn larger, it
-    /// shows fully from there down.
-    package static let largestShownScale: CGFloat = 6
-    /// Where the perspective draws an icon at ``largestShownScale``.
-    package static let nearestShownZPosition: CGFloat = eyeDistance * (1 - 1 / largestShownScale)
     /// How far above the icon area's centre the icons gather from.
     static let centerRaise: CGFloat = 16
     /// How much farther from `C` than its cell an icon starts.
@@ -136,62 +133,6 @@ extension SpringboardFlyIn {
         let elapsed = max(time, 0)
         return end + (start - end) * CGFloat((1 + angularFrequency * elapsed) * exp(-angularFrequency * elapsed))
     }
-
-    /// A depth spring's value `time` seconds after it left `start`, at rest, for `end`: the damped
-    /// oscillator a ``springAnimation(keyPath:response:dampingRatio:)`` gives Core Animation — mass 1,
-    /// stiffness ω², damping 2ζω with ω = 2π / `response` and ζ = `dampingRatio`, no more than 1 —
-    /// starting still.
-    package static func depth(
-        atTime time: CFTimeInterval,
-        from start: CGFloat,
-        to end: CGFloat,
-        response: CFTimeInterval,
-        dampingRatio: CGFloat
-    ) -> CGFloat {
-        let elapsed = max(time, 0)
-        let angularFrequency = 2 * .pi / response
-        let ratio = min(Double(dampingRatio), 1)
-        let decay = exp(-ratio * angularFrequency * elapsed)
-        let remaining: Double
-        if ratio < 1 {
-            let dampedFrequency = angularFrequency * (1 - ratio * ratio).squareRoot()
-            remaining = decay * (cos(dampedFrequency * elapsed) + ratio * angularFrequency / dampedFrequency * sin(dampedFrequency * elapsed))
-        } else {
-            remaining = decay * (1 + angularFrequency * elapsed)
-        }
-        return end + (start - end) * CGFloat(remaining)
-    }
-
-    /// How long after it leaves depth `start`, at rest, for 0 the depth first falls to `threshold`; 0 if
-    /// it is there already. `threshold` must be far above the spring's overshoot below 0.
-    package static func time(
-        untilDepthFallsTo threshold: CGFloat,
-        from start: CGFloat,
-        response: CFTimeInterval,
-        dampingRatio: CGFloat
-    ) -> CFTimeInterval {
-        guard start > threshold else { return 0 }
-        func isBeyond(_ time: CFTimeInterval) -> Bool {
-            depth(atTime: time, from: start, to: 0, response: response, dampingRatio: dampingRatio) > threshold
-        }
-        // From rest the depth falls until it overshoots 0, by far less than the threshold, so it is beyond
-        // the threshold up to one moment and never again: halve the interval round that moment.
-        var earlier: CFTimeInterval = 0
-        var later = response
-        while isBeyond(later) {
-            earlier = later
-            later *= 2
-        }
-        for _ in 0 ..< 40 {
-            let middle = (earlier + later) / 2
-            if isBeyond(middle) {
-                earlier = middle
-            } else {
-                later = middle
-            }
-        }
-        return later
-    }
 }
 
 // MARK: - Animating
@@ -201,7 +142,6 @@ extension SpringboardFlyIn {
     static let depthAnimationKey = "SpringboardFlyIn.depth"
     static let blurAnimationKey = "SpringboardFlyIn.blur"
     static let opacityAnimationKey = "SpringboardFlyIn.opacity"
-    static let revealAnimationKey = "SpringboardFlyIn.reveal"
     /// The fly-in's blur goes by a name of its own, not the `gaussianBlur` a Gaussian blur gets from its
     /// type, so that a blur the grid has of its own is neither animated nor taken off with it.
     static let blurFilterName = "springboardFlyInBlur"
@@ -312,25 +252,6 @@ extension SpringboardFlyIn {
         return animation
     }
 
-    /// Keeps an icon flying in from depth `start` clear until its depth spring brings it within
-    /// ``nearestShownZPosition``; nil if it is there already.
-    static func revealAnimation(fromDepth start: CGFloat, response: CFTimeInterval, dampingRatio: CGFloat) -> CABasicAnimation? {
-        guard start > nearestShownZPosition else { return nil }
-        let revealTime = time(untilDepthFallsTo: nearestShownZPosition, from: start, response: response, dampingRatio: dampingRatio)
-        return concealmentAnimation(duration: revealTime)
-    }
-
-    /// Keeps an icon clear for `duration`: flying in until it comes within ``nearestShownZPosition``, or
-    /// flying out of a springboard closed before it had, when it would otherwise show up as large as it is.
-    static func concealmentAnimation(duration: CFTimeInterval) -> CABasicAnimation {
-        let animation = CABasicAnimation(keyPath: "opacity")
-        animation.fromValue = -1 as CGFloat
-        animation.toValue = -1 as CGFloat
-        animation.duration = duration
-        animation.isAdditive = true
-        return animation
-    }
-
     /// Flying out, a spring holds where it ends until the springboard is gone or flies in again from there.
     private static func holdingItsEnd(_ animation: CAAnimation) {
         animation.fillMode = .forwards
@@ -342,7 +263,7 @@ extension SpringboardFlyIn {
     ///
     /// Every spring goes from where its layer shows now to where `direction` ends — or, flying into a
     /// springboard just built (`fromCurrentState` false), from the spread-out start: the icons 0.7 farther
-    /// out at z 10 000 and the page blurred by 6. So flying out of a springboard still flying in, or back
+    /// out at ``startZPosition`` and the page blurred by 6. So flying out of a springboard still flying in, or back
     /// in while it flies out, turns round where it is, and one direction's springs replace the other's.
     ///
     /// The layers' own values stay at rest: the icons' transforms identity and their `zPosition` 0, the page
@@ -430,19 +351,6 @@ extension SpringboardFlyIn {
             }
             itemLayer.add(translation, forKey: translationAnimationKey)
             itemLayer.add(depth, forKey: depthAnimationKey)
-
-            // Whether the icon shows goes with its depth: clear while the perspective would draw it at
-            // more than six times its size.
-            itemLayer.removeAnimation(forKey: revealAnimationKey)
-            if isEntering {
-                if let reveal = revealAnimation(fromDepth: startDepth, response: motion.zResponse, dampingRatio: motion.zDampingRatio) {
-                    itemLayer.add(reveal, forKey: revealAnimationKey)
-                }
-            } else if startDepth > nearestShownZPosition {
-                let concealment = concealmentAnimation(duration: depth.duration)
-                holdingItsEnd(concealment)
-                itemLayer.add(concealment, forKey: revealAnimationKey)
-            }
         }
         CATransaction.commit()
     }
@@ -458,7 +366,6 @@ extension SpringboardFlyIn {
         let wasFlying = itemLayer.animation(forKey: translationAnimationKey) != nil || itemLayer.animation(forKey: depthAnimationKey) != nil
         itemLayer.removeAnimation(forKey: translationAnimationKey)
         itemLayer.removeAnimation(forKey: depthAnimationKey)
-        itemLayer.removeAnimation(forKey: revealAnimationKey)
         return wasFlying
     }
 
