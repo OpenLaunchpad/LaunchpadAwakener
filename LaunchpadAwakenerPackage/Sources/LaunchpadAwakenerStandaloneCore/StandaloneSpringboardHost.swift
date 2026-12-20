@@ -38,6 +38,11 @@ final class StandaloneSpringboardHost: SpringboardHost {
         StandaloneEnvironment.dockGeometry(onDisplay: displayIdentifier)
     }
 
+    /// The window covers the Dock, so the strip 15 left it would show only wallpaper; the grid takes it.
+    var reservesDockRoom: Bool {
+        false
+    }
+
     var iconStyle: SpringboardIconStyle? {
         StandaloneIconStyle.current
     }
@@ -87,7 +92,7 @@ final class StandaloneSpringboardHost: SpringboardHost {
     }
 
     /// The window covers the Dock the whole time the springboard shows, so there is nothing to keep on
-    /// screen or slide away; a folder's panel already has the Dock's room to itself, as in 15.
+    /// screen or slide away.
     func setDockVisibility(_ visibility: SpringboardDockVisibility) {}
 
     /// The window covers the Dock, so nothing can be dragged onto it.

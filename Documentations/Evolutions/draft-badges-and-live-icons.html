@@ -181,7 +181,7 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
   <h1>补上 macOS 15 的 App 角标与日历、时钟的实时图标</h1>
   <dl class="meta">
     <div><dt>状态</dt><dd><span class="status status-in-progress">In Progress</span></dd></div>
-    <div><dt>最后更新</dt><dd>2026-12-18</dd></div>
+    <div><dt>最后更新</dt><dd>2026-12-20</dd></div>
     <div><dt>创建日期</dt><dd>2026-12-18</dd></div>
     <div><dt>作者</dt><dd>JH</dd></div>
     <div><dt>项目类型</dt><dd>App</dd></div>
@@ -211,10 +211,10 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
 
 <section id="summary">
   <h2>摘要</h2>
-  <p>Launchpad 里的 App 图标右上角显示红色数字角标（信息、邮件这类 App 的未读数），文件夹显示里面各 App 数字之和；日历图标显示今天的星期与日期，时钟图标的指针随时间走。这些都是 macOS 15 的 Launchpad 本来就有的，复刻版一直漏着。两种模式下都显示：默认模式照 15 的样子画，「iOS 风格」开关打开时角标按 iOS 的尺寸与配色画，时钟多一根连续扫动的秒针。注入版与独立版都有。</p>
+  <p>Launchpad 里的 App 图标右上角显示红色数字角标（信息、邮件这类 App 的未读数），文件夹显示里面各 App 数字之和；日历图标显示今天的星期与日期，时钟图标的指针随时间走。这些都是 macOS 15 的 Launchpad 本来就有的，复刻版一直漏着。两种模式下都显示：默认模式照 15 的样子画，「iOS 角标与秒针」开关（提案《<a href="draft-split-ios-style-switches.md">把「iOS 风格」拆成四个独立开关</a>》的四个开关之一，旧键 <code>springboard-style = ios</code> 读作开）打开时角标按 iOS 的尺寸与配色画，时钟多一根连续扫动的秒针。注入版与独立版都有。</p>
   <ul>
     <li><strong>所属愿景</strong>：<a href="../Visions/IOSStyleLaunchpad.md">iOS 风格的 Launchpad</a></li>
-    <li><strong>关联提案</strong>：<a href="draft-ios-style-foundation.md">iOS 风格开关、液态玻璃、搜索胶囊与飞入动画</a>（本提案第 8 步用它的开关）、<a href="draft-ios-style-folders.md">iOS 式文件夹</a></li>
+    <li><strong>关联提案</strong>：<a href="draft-ios-style-foundation.md">iOS 风格开关、液态玻璃、搜索胶囊与飞入动画</a>（本提案第 8 步用它的开关）、<a href="draft-ios-style-folders.md">iOS 式文件夹</a>、<a href="draft-split-ios-style-switches.md">把「iOS 风格」拆成四个独立开关</a>（iOS 角标与秒针归其中的「iOS 角标与秒针」开关）</li>
     <li><strong>实现分支 / PR</strong>：<code>feature/badges-and-live-icons</code>（叠在 <code>feature/ios-style-foundation</code> 上）</li>
     <li><strong>配套文档</strong>：实现说明 <a href="../Internal/LaunchpadReplica.md">Launchpad 复刻</a>（角标的来源与图层、实时图标）、<a href="../Internal/StandaloneLaunchpad.md">独立版</a>（通知中心数据库、替身角标）</li>
     <li><strong>网页版</strong>：同目录同名的 <code>.html</code>（即本页）</li>
@@ -249,21 +249,22 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
 
   <h3>角标怎么画</h3>
   <ul>
-    <li><strong>默认模式照 15</strong>：注入版用 Dock 的 <code>ECStatusLabelLayer</code> 与 <code>ECStatusLabelDescription</code>，独立版用照它画的等价图层，经 <code>SpringboardLayerFactory</code> 拿，和页格子一样。位置照 15.5 的 <code>ECSBItemLayer</code>，第 5 步读出来。</li>
+    <li><strong>默认模式照 15</strong>：注入版用 Dock 的 <code>ECStatusLabelLayer</code> 与 <code>ECStatusLabelDescription</code>，独立版用照它画的等价图层，经 <code>SpringboardLayerFactory</code> 拿，和页格子一样。位置照 15.5 的 <code>ECSBItemLayer</code>：角标加在抖动层最上面，按图标图片的框调 <code>layoutForFrame:</code>（结论与地址见实现说明「15 样式的角标」）。</li>
     <li><strong>iOS 风格照 SpringBoard</strong>：26 pt 的圆、外伸 11/11、16 pt 字、按图标样式配色、出现与消失带弹簧缩放。这一版不经工厂，两个宿主共用一个自己画的图层。</li>
-    <li><strong>放在抖动层里、图片组之外</strong>：角标跟着图标抖，但不参与图标图片的成组混合；抖动时左上角是删除按钮，角标在右上角，互不遮挡。文件夹打开与合上的缩略图动画期间角标随文件夹图标淡出淡入。</li>
+    <li><strong>放在抖动层最上面、图片组之外</strong>：照 15 的 <code>-[ECSBItemLayer setStatus:]</code>，角标跟着图标抖，不在装图片与秒针的图片组里；抖动时左上角是删除按钮，角标在右上角，互不遮挡。文件夹打开与合上的缩略图动画期间角标随文件夹图标淡出淡入。</li>
   </ul>
 
   <h3>实时图标</h3>
   <ul>
     <li><strong>只做日历与时钟</strong>：两版都用 IconServices 在本进程里画，和其他图标用同一个描述符，所以样式一致。日历照 CalendarUIKit 的 <code>CUIKIcon</code> 在 26、27 上的分层自己拼（星期与日期各一个 <code>ISIconLayerGroup</code>，叠在 <code>com.apple.application-icon.calendar.base</code> 上），任何时候都不加载 CalendarUIKit；保真由与 <code>CUIKIcon</code> 逐像素对照的测试守着。<code>SpringboardIconProvider</code> 遇到这两个 bundle ID 时不走普通缓存，改由实时图标的渲染器按「日期」或「时、分」出图，缓存键里带上它。</li>
-    <li><strong>刷新</strong>（时钟出图实测约 31–35 ms，比小实验量的 205 ms 低：小实验是用 NSImage 在 1024 像素上转指针）：
+    <li><strong>刷新</strong>（时钟出图实测 10–32 ms，比小实验量的 205 ms 低：小实验是用 NSImage 在 1024 像素上转指针）：
       <ul>
         <li>日历在跨午夜、系统时间或时区变化、语言变化时重画。</li>
-        <li>时钟在每个整分重画表盘与时、分针（一次约 0.2 秒，在渲染队列上做）；系统时间、时区、语言、图标外观变化时也重画，不照插件那样等下一分钟。</li>
+        <li>时钟在每个整分重画表盘与时、分针（在渲染队列上做）；系统时间、时区、语言、图标外观变化时也重画，不照插件那样等下一分钟。</li>
         <li>定时器只在界面显示时跑，<code>tearDown()</code> 里停掉。</li>
       </ul>
     </li>
+    <li><strong>语言跟系统走，不跟宿主走</strong>：日历的星期名、日期数字与全称还是简称，按用户的首选语言与系统设置里的 locale 定（<code>LiveIconRenderer.calendarInSystemLanguage(_:preferredLanguages:userLocaleIdentifier:)</code>，即 Foundation 替本地化了系统全部语言的宿主算出的 locale）；时钟表盘的数字系统也照它选（<code>clockFaceTypeIdentifier(for:)</code>，阿拉伯语、印地语用本地数字的表盘）。独立版只本地化了英文，照进程的 locale 会写出英文星期；Dock 本地化了全部语言，注入版本来就对。</li>
     <li><strong>秒针</strong>：默认模式照插件读 <code>com.apple.clock.docktile.showSecondHand</code>，默认不显示。iOS 风格显示秒针：不每秒重画整张图，而是在图标上叠一层只画秒针的图层，用一个 60 秒一圈、无限重复的旋转动画连续扫动，颜色按 iOS 的规则随图标样式变。</li>
   </ul>
 
@@ -493,7 +494,7 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
       <tr><td><code>Sources/LaunchpadAwakenerSpringboardCore/Hosting/SpringboardHost.swift</code> · <code>SpringboardHost</code>、<code>SpringboardBadgeSource</code></td><td><span class="tag tag-changed">修改</span> <span class="tag tag-added">新增</span></td><td>宿主加 <code>badgeSource</code>；协议定义开始、停止与回送更新；<code>DetachedSpringboardHost</code> 给 nil</td><td>来源归宿主，界面不认识 Dock</td><td class="numeric">1</td></tr>
       <tr><td><code>Sources/LaunchpadAwakenerSpringboardCore/System/RunningApplicationStatusLabels.swift</code> · <code>RunningApplicationStatusLabels</code></td><td><span class="tag tag-added">新增</span></td><td>读运行中 App 的 <code>StatusLabel</code>，显示期间每秒重读</td><td>两版共用的 type 0 来源</td><td class="numeric">2</td></tr>
       <tr><td><code>Sources/LaunchpadAwakenerPrivateInterfaces/include/LaunchpadAwakenerPrivateInterfaces.h</code></td><td><span class="tag tag-changed">修改</span></td><td>声明 LaunchServices 的 <code>_LSCopyRunningApplicationArray</code>、<code>_LSCopyApplicationInformationItem</code>（测试另用 <code>_LSSetApplicationInformationItem</code>、<code>_LSGetCurrentApplicationASN</code>）；IconServices / IconFoundation 的 <code>initWithTypeIdentifier:layerGroups:</code>、<code>ISIconLayerElement</code>、<code>ISIconLayerGroup</code>（含按外观的 translucency / shadow / shadowStyle 与 <code>setSpecularPlacement:</code>）、<code>IFImage</code>、<code>IFColor</code>（<code>white</code>、<code>initWithSystemColor:</code>、<code>cgColor</code>）、<code>IFIconSpecification</code>、<code>IFImageSpecification</code>；CoreUI 的 <code>CUICatalog</code>、<code>CUINamedImage</code>；SkyLight 的图标外观通知；libSystem 的 <code>_os_feature_enabled_impl</code></td><td>系统框架导出的私有接口一律在这里声明</td><td class="numeric">2、5、6、7</td></tr>
-      <tr><td><code>Sources/LaunchpadAwakenerSpringboardCore/System/CalendarIconText.swift</code> · <code>CalendarIconText</code></td><td><span class="tag tag-added">新增</span></td><td>照 CalendarUIKit 的规则排星期与日期的文字（字体、基线、缩字、语言），用 Core Text 画成位图</td><td>不加载 CalendarUIKit：它会把 AppKit、EventKit 等三十来个框架带进 Dock</td><td class="numeric">6</td></tr>
+      <tr><td><code>Sources/LaunchpadAwakenerSpringboardCore/System/CalendarIconText.swift</code> · <code>CalendarIconText</code></td><td><span class="tag tag-added">新增</span></td><td>照 CalendarUIKit 的规则排星期与日期的文字（字体、基线、缩字、语言），用 Core Text 画成位图；<code>systemLocale</code> 算出系统语言的 locale</td><td>不加载 CalendarUIKit：它会把 AppKit、EventKit 等三十来个框架带进 Dock</td><td class="numeric">6</td></tr>
       <tr><td><code>Sources/LaunchpadAwakenerPayloadCore/Host/DockNotificationBadges.swift</code> · <code>DockNotificationBadges</code>、<code>DockNotificationCenterBadgeConnection</code> proxy</td><td><span class="tag tag-added">新增</span></td><td>拿 Dock 的通知中心连接实例，判空后请它重发；查某个 App 关没关角标；把 hook 抄来的数据转成 <code>BadgeLabelStore</code> 的更新</td><td>注入版的 type 2 来源</td><td class="numeric">3</td></tr>
       <tr><td><code>Sources/LaunchpadAwakenerPayloadCore/Integration/PayloadHooks.swift</code> · <code>DockNotificationBadgeHooks</code>、<code>PayloadHooks.badgeDescriptors()</code></td><td><span class="tag tag-added">新增</span></td><td>hook <code>_handleDockBadgeSet:</code> 与 <code>_handleDisabledBadgesSet:</code>，自成一批</td><td>对不上只失去角标</td><td class="numeric">3</td></tr>
       <tr><td><code>Sources/LaunchpadAwakenerPayloadCore/PayloadEntry.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>在 Dock 栏图标那批之后装角标这一批</td><td>逐批原子安装</td><td class="numeric">3</td></tr>
@@ -505,7 +506,7 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
       <tr><td><code>Sources/LaunchpadAwakenerSpringboardCore/Interface/SpringboardReplicaLayers.swift</code> · <code>ReplicaStatusLabelLayer</code></td><td><span class="tag tag-added">新增</span></td><td>照 <code>ECStatusLabelLayer</code> 画的等价图层：颜色、字体、宽度与位置</td><td>独立版与测试</td><td class="numeric">5</td></tr>
       <tr><td><code>Sources/LaunchpadAwakenerSpringboardCore/Interface/SpringboardItemLayer.swift</code> · <code>statusLabelLayer</code></td><td><span class="tag tag-changed">修改</span></td><td>加角标图层、布局、文件夹动画期间的显隐</td><td>角标挂在图标上</td><td class="numeric">5</td></tr>
       <tr><td><code>Sources/LaunchpadAwakenerSpringboardCore/Interface/SpringboardInterface.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>开始与停止角标来源；把更新分发到对应图标与所在文件夹</td><td>界面持有来源的生命周期</td><td class="numeric">5</td></tr>
-      <tr><td><code>Sources/LaunchpadAwakenerSpringboardCore/System/LiveIconRenderer.swift</code> · <code>LiveIconRenderer</code></td><td><span class="tag tag-added">新增</span></td><td>按日期画日历；按时、分拼时钟；指针图从时钟插件取，取不到就退回静态图</td><td>两版共用的实时图标</td><td class="numeric">6、7</td></tr>
+      <tr><td><code>Sources/LaunchpadAwakenerSpringboardCore/System/LiveIconRenderer.swift</code> · <code>LiveIconRenderer</code></td><td><span class="tag tag-added">新增</span></td><td>按日期画日历；按时、分拼时钟；指针图从时钟插件取，取不到就退回静态图；按系统语言选日历的 locale 与表盘</td><td>两版共用的实时图标</td><td class="numeric">6、7</td></tr>
       <tr><td><code>Sources/LaunchpadAwakenerSpringboardCore/Interface/SpringboardIconProvider.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>日历、时钟改由 <code>LiveIconRenderer</code> 出图，缓存键带日期或时刻</td><td>普通缓存不会过期</td><td class="numeric">6、7</td></tr>
       <tr><td><code>Sources/LaunchpadAwakenerSpringboardCore/Interface/SpringboardLiveIcons.swift</code> · <code>SpringboardLiveIcons</code></td><td><span class="tag tag-added">新增</span></td><td>界面显示期间的整分定时器与日期、时间、时区、语言、外观变化通知；<code>tearDown()</code> 停掉</td><td>刷新只在显示时跑</td><td class="numeric">6、7</td></tr>
       <tr><td><code>Sources/LaunchpadAwakenerSpringboardCore/Interface/SpringboardBadgeLayer.swift</code> · <code>SpringboardBadgeLayer</code></td><td><span class="tag tag-added">新增</span></td><td>iOS 风格的角标：尺寸、配色、弹簧缩放与交叉淡化</td><td>iOS 风格的外观</td><td class="numeric">8</td></tr>
@@ -515,7 +516,8 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
       <tr><td><code>Tests/LaunchpadAwakenerPayloadCoreTests/DockSignatureTests.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>记下新调用与 hook 的编码</td><td>项目约定</td><td class="numeric">3、5</td></tr>
       <tr><td><code>Tests/LaunchpadAwakenerStandaloneCoreTests/NotificationCenterBadgeDatabaseTests.swift</code></td><td><span class="tag tag-added">新增</span></td><td>用临时目录里按同样表结构建的库，测读取与 <code>db-wal</code> 变化</td><td>第 4 步的行为</td><td class="numeric">4</td></tr>
       <tr><td><code>Tests/LaunchpadAwakenerSpringboardCoreTests/StatusLabelLayerTests.swift</code></td><td><span class="tag tag-added">新增</span></td><td>等价图层的宽度、位置，离屏 <code>CARenderer</code> 比对像素</td><td>第 5 步的行为</td><td class="numeric">5</td></tr>
-      <tr><td><code>Tests/LaunchpadAwakenerSpringboardCoreTests/LiveIconRendererTests.swift</code></td><td><span class="tag tag-added">新增</span></td><td>两个日期画出的日历不同；两个时刻画出的时钟不同；取不到指针图时退回</td><td>第 6、7 步的行为</td><td class="numeric">6、7</td></tr>
+      <tr><td><code>Tests/LaunchpadAwakenerSpringboardCoreTests/LiveIconRendererTests.swift</code></td><td><span class="tag tag-added">新增</span></td><td>两个日期画出的日历不同；两个时刻画出的时钟不同；取不到指针图时退回；表盘按系统语言选</td><td>第 6、7 步的行为</td><td class="numeric">6、7</td></tr>
+      <tr><td><code>Tests/LaunchpadAwakenerSpringboardCoreTests/CalendarIconLanguageTests.swift</code></td><td><span class="tag tag-added">新增</span></td><td>喂首选语言、用户 locale 与宿主的本地化，核对星期名、全称简称与数字跟系统语言走，并与 Foundation 自己的算法对照</td><td>语言跟系统走</td><td class="numeric">6</td></tr>
       <tr><td><code>Tests/LaunchpadAwakenerSpringboardCoreTests/SpringboardBadgeLayerTests.swift</code></td><td><span class="tag tag-added">新增</span></td><td>iOS 角标的宽度、配色、截断</td><td>第 8 步的行为</td><td class="numeric">8</td></tr>
       <tr><td><code>Documentations/Internal/LaunchpadReplica.md</code>、<code>Documentations/Internal/StandaloneLaunchpad.md</code></td><td><span class="tag tag-changed">修改</span></td><td>角标的来源与合并、实时图标的刷新、已知降级</td><td>文档与代码同批</td><td class="numeric">3–8</td></tr>
       <tr><td><code>Documentations/Glossary.md</code></td><td><span class="tag tag-changed">修改</span></td><td>加「角标来源」「实时图标」</td><td>新术语</td><td class="numeric">1、6</td></tr>
@@ -564,6 +566,11 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
     <span class="token-comment">/// Blocks while IconServices renders; call it on the render queue.</span>
     <span class="token-keyword">static func</span> makeCalendarImage(for date: <span class="token-type">Date</span>, calendar: <span class="token-type">Calendar</span>, descriptor: <span class="token-type">NSObject</span>) -&gt; <span class="token-type">CGImage</span>?
     <span class="token-keyword">static func</span> makeClockImage(hour: <span class="token-type">Int</span>, minute: <span class="token-type">Int</span>, second: <span class="token-type">Int</span>?, descriptor: <span class="token-type">NSObject</span>) -&gt; <span class="token-type">CGImage</span>?
+    <span class="token-comment">/// `calendar` with the locale a host localized in every system language would have: the first preferred</span>
+    <span class="token-comment">/// language the system has, over the user's own locale.</span>
+    <span class="token-keyword">static func</span> calendarInSystemLanguage(<span class="token-keyword">_</span> calendar: <span class="token-type">Calendar</span>, preferredLanguages: [<span class="token-type">String</span>], userLocaleIdentifier: <span class="token-type">String</span>?) -&gt; <span class="token-type">Calendar</span>
+    <span class="token-comment">/// The clock face for `locale`'s numbering system, where the system declares one; the plain face otherwise.</span>
+    <span class="token-keyword">static func</span> clockFaceTypeIdentifier(for locale: <span class="token-type">Locale</span>) -&gt; <span class="token-type">String</span>
 }</code></pre>
     </div>
   </details>
@@ -584,16 +591,16 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
   <h3>用户可见变化</h3>
   <ul>
     <li>两种模式下 App 图标都显示红色数字角标，文件夹显示里面的和；用户在「系统设置 › 通知」里关掉某个 App 的角标，Launchpad 里也不显示。</li>
-    <li>日历显示今天的星期与日期，时钟显示当前时刻；iOS 风格下时钟多一根连续扫动的秒针，角标换成 iOS 的样子。</li>
+    <li>日历显示今天的星期与日期，时钟显示当前时刻，星期与表盘数字跟系统语言走；「iOS 角标与秒针」开关打开时时钟多一根连续扫动的秒针，角标换成 iOS 的样子。</li>
   </ul>
   <h3>可发现性</h3>
   <p>不需要入口：打开 Launchpad 就看得到。没有开关，与 15 相同。</p>
   <h3>数据与配置兼容</h3>
   <p>只读通知中心的数据库与 LaunchServices 的信息，不写任何东西；不改布局库。</p>
   <h3>平台与最低版本</h3>
-  <p>最低系统不变。独立版读通知中心数据库只在 27.2.1 上验证过不需授权，26 留到第 4 步；26 上读不到时独立版只有运行中 App 的角标，记进已知降级。</p>
+  <p>最低系统不变。独立版读通知中心数据库在 27.2.1 与 26.6.2 上都不需授权；读不到时独立版只有运行中 App 的角标。</p>
   <h3>发布</h3>
-  <p>不需要新的 entitlement。独立版读别的 App 的数据库，若哪天系统改成要授权，会弹「访问其他 App 的数据」的询问——第 4 步的验收在两个系统上确认不弹。</p>
+  <p>不需要新的 entitlement。独立版读别的 App 的数据库，若哪天系统改成要授权，会弹「访问其他 App 的数据」的询问；现在两个系统上都没有弹。</p>
 </section>
 
 <section id="research">
@@ -735,7 +742,7 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
             <li>依赖：步骤 6</li>
             <li>行为：<code>composesHourAndMinuteHandsIntoClockFace</code>；<code>rendersDifferentImagesForDifferentMinutes</code>；<code>schedulesNextRenderOnMinuteBoundary</code>；<code>rerendersOnClockTimeZoneLocaleAndAppearanceChange</code>；<code>stopsTimersOnTearDown</code>；<code>readsShowSecondHandPreferenceInDefaultStyle</code></li>
             <li>验收：单元测试退出码 0；<code>--self-check</code> 日志写出时钟出图的时刻与耗时</li>
-            <li>证据：<code>LiveIconRendererTests</code> 与全量 <code>swift test</code> 退出码 0；新声明的编码在 MacBook 27.2.1 与 26.6.2 虚拟机上一致；MacBook 独立版自检「clock icon showing 17:50 … second hand off, 256×256 pixels in 32 ms」（修复资产目录释放后才画指针导致的崩溃之后，连跑两次正常）</li>
+            <li>证据：<code>LiveIconRendererTests</code> 与全量 <code>swift test</code> 退出码 0；新声明的编码在 MacBook 27.2.1 与 26.6.2 虚拟机上一致；MacBook 独立版自检「clock icon showing 17:50 … second hand off, 256×256 pixels in 32 ms」，连跑两次正常</li>
           </ul>
         </li>
         <li><strong>iOS 风格的角标与秒针</strong>（已完成） —— <code>SpringboardBadgeLayer</code>、<code>SpringboardClockSecondHandLayer</code>、<code>SpringboardItemLayer</code>、<code>SpringboardBadgeLayerTests</code>
@@ -762,11 +769,13 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
 <section id="results">
   <h2>实测结果</h2>
   <ul>
-    <li><strong>完整验证</strong>（最后一次修复之后）：<code>swift test</code> 全部 9 个测试目标通过，退出码 0；<code>RunScript.sh --no-launch</code> 与 <code>--scheme LaunchpadAwakenerStandalone</code> 退出码 0，daemon 与 payload 带 <code>x86_64 arm64 arm64e</code>。</li>
-    <li><strong>测试机</strong>：见 C1 的证据。注入版 MacBook 上要先绕过开发版登录项记录指向正式版的问题（见提案《iOS 风格开关、玻璃搜索框与 iOS 动画》决策日志）。没做：在测试机上切换图标样式看角标与秒针换色（单元测试覆盖）。</li>
-    <li><strong>出图耗时</strong>：日历 12 ms、时钟 10 ms（MacBook 独立版自检）；26 虚拟机日历 159 ms。</li>
+    <li><strong>完整验证</strong>：（正式收尾时填：所有分支合进来后的全量 <code>swift test</code> 与两个 scheme 的构建。）</li>
+    <li><strong>测试机</strong>：见 C1 的证据。</li>
+    <li><strong>出图耗时</strong>：日历 11–15 ms、时钟 10–32 ms（MacBook 独立版几次自检）；26 虚拟机日历 159 ms。</li>
     <li><strong>日历保真</strong>：与 <code>CUIKIcon</code> 在 6 种样式、8 种语言共 156 张图上任一通道最大差 5/255（27.2 单元测试）；26 上截图逐像素一致。</li>
+    <li><strong>语言</strong>：MacBook（系统语言中文）独立版自检写出 <code>calendar icon for 2026-12-19 writing 周六 in zh_CN</code>，此前写的是「Sat」；阿拉伯语、印地语用本地数字的表盘只有单元测试。</li>
     <li><strong>Dock 多占的内存</strong>：时钟指针常驻约 0.75 MB（256 像素见方三张）；CalendarUIKit 不再加载。</li>
+    <li><strong>前期调研里待验证的几条</strong>：关掉角标的设置确在 usernoted 群组容器的偏好文件里，按三条规则算（见决策日志）；15 里角标的位置与显隐在第 5 步读清，写进实现说明「15 样式的角标」；请 usernoted 重发一遍有没有副作用，没在日志里核对过（列进后续项）。</li>
   </ul>
 </section>
 
@@ -779,13 +788,17 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
     <li><strong>全量测试里偶发超时的一条</strong>：<code>ApplicationDiscoveryTests</code> 的「sixteen discoveries at once all finish」在一次全量运行中 30 秒超时，前后都通过；注释说超时意味着死锁，与本提案无关，留给单独排查。</li>
     <li><strong>iOS 秒针中心的小圆点</strong>：SpringBoard 里它的尺寸没读出来，先不画。</li>
     <li><strong>显示期间换图标样式要上屏看一次</strong>：复刻在外观通知后等一轮主队列就向宿主读样式；Dock 若更晚才更新自己的样式，这次显示期间图标停在旧样式。没有证据表明会发生，要在测试机上切换样式时核对。</li>
+    <li><strong>注入版通知中心角标的数字没上过屏</strong>：测试 MacBook 上有未读数的信息与电话都关着角标，usernoted 不发；第 5 步「信息的 250 与 Dock 栏的角标同色同字」也就没对照。</li>
+    <li><strong>请 usernoted 重发一遍的副作用</strong>：没在 usernoted 与 Dock 的日志里核对。</li>
+    <li><strong>26 虚拟机里没有带数量的 App</strong>：独立版只验了读库不弹授权，没看角标显示。</li>
+    <li><strong>用户未确认</strong>：透明与着色图标样式修好之后（整张画图标、不再当玻璃上的叠层），没有再看一次。</li>
   </ul>
 </section>
 
 <section id="log">
   <h2>决策日志</h2>
   <details>
-    <summary>43 条，最近一条：实现完成，待用户看过后收尾</summary>
+    <summary>45 条，最近一条：日历的星期、日期数字与时钟表盘的数字系统跟系统语言走</summary>
     <div class="details-body">
       <div class="table-wrap">
       <table>
@@ -834,6 +847,8 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
           <tr><td class="numeric">2026-12-18</td><td>15 样式下宿主建不出角标图层时不记标签</td><td>第 3 轮自审发现自检会把没显示的角标计进去；文件夹合计直接从角标表算，不受影响</td></tr>
           <tr><td class="numeric">2026-12-18</td><td>「显示期间换样式时 Dock 晚更新」登记为不修、记进后续项</td><td>第 3 轮自审的推测，没有证据</td></tr>
           <tr><td class="numeric">2026-12-18</td><td>实现完成，待用户看过后收尾</td><td>自审三轮：第 1 轮 7 条、第 2 轮 5 条、第 3 轮 4 条，修 14 条（各带回归测试），文档 2 条，1 条登记为不修</td></tr>
+          <tr><td class="numeric">2026-12-19</td><td>透明与着色样式下图标整张画、不带合成滤镜（另一处修复）；角标仍放在图片组之外</td><td>角标的位置照 15 的 <code>-[ECSBItemLayer setStatus:]</code>，与图片组是否成组混合无关</td></tr>
+          <tr><td class="numeric">2026-12-19</td><td>日历的星期、日期数字与时钟表盘的数字系统按用户的首选语言与地区定，不按宿主进程的 locale</td><td>独立版只本地化了英文，照进程会写出英文星期、给阿拉伯语或印地语系统画西方数字的表盘；系统自己的图标跟系统语言走</td></tr>
         </tbody>
       </table>
       </div>

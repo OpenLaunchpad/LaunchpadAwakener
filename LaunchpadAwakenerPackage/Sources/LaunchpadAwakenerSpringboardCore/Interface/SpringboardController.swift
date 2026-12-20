@@ -243,14 +243,15 @@ package final class SpringboardController {
         #log(.info, "Prefetching \(applications.count, privacy: .public) icon(s) at \(Int(metrics.iconSide), privacy: .public) points, scale \(scale, privacy: .public), for display \(displayIdentifier, privacy: .public)")
     }
 
+    /// The geometry on `displayIdentifier`, leaving the Dock its room only where the host says the springboard
+    /// does: opening, the self-check and prefetching icons all lay out by it.
     private static func metrics(onDisplay displayIdentifier: CGDirectDisplayID) -> SpringboardMetrics {
-        let dockGeometry = SpringboardHostSystem.host.dockGeometry(onDisplay: displayIdentifier)
+        let host = SpringboardHostSystem.host
         return SpringboardMetrics(
             SpringboardMetrics.Input(
                 screenSize: CGDisplayBounds(displayIdentifier).size,
-                dockOrientation: dockGeometry.orientation,
-                dockThickness: dockGeometry.thickness,
-                notchHeight: dockGeometry.notchHeight,
+                dockGeometry: host.dockGeometry(onDisplay: displayIdentifier),
+                reservesDockRoom: host.reservesDockRoom,
                 rowCount: SpringboardPreferences.rowCount,
                 columnCount: SpringboardPreferences.columnCount,
                 zoomStyle: SpringboardPreferences.zoomStyle,

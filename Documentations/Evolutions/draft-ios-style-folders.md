@@ -5,20 +5,20 @@
 - **创建日期**: 2026-12-18
 - **最后更新**: 2026-12-20
 - **所属愿景**: [iOS 风格的 Launchpad](../Visions/IOSStyleLaunchpad.md)
-- **关联提案**: [iOS 风格开关、液态玻璃、搜索胶囊与飞入动画](draft-ios-style-foundation.md)（用它的开关与 `SpringboardGlassLayer`）、[补上 macOS 15 的 App 角标与日历、时钟的实时图标](draft-badges-and-live-icons.md)（文件夹的角标）
+- **关联提案**: [iOS 风格开关、液态玻璃、搜索胶囊与飞入动画](draft-ios-style-foundation.md)（用它的开关与 `SpringboardGlassLayer`）、[补上 macOS 15 的 App 角标与日历、时钟的实时图标](draft-badges-and-live-icons.md)（文件夹的角标）、[把「iOS 风格」拆成四个独立开关](draft-split-ios-style-switches.md)（文件夹归其中的「iOS 文件夹」开关）
 - **实现分支 / PR**: `feature/ios-style-folders`（叠在 `feature/badges-and-live-icons` 上）
 - **配套文档**: 实现说明 [Launchpad 复刻](../Internal/LaunchpadReplica.md)（iOS 风格的文件夹：几何、显示页、开与合、拖进拖出、改名框）
 - **网页版**: 同目录同名的 `.html`
 
 ## 摘要
 
-「iOS 风格」开关打开时，文件夹照 iPhone 的样子开合：
+「iOS 文件夹」开关（提案《[把「iOS 风格」拆成四个独立开关](draft-split-ios-style-switches.md)》的四个开关之一，旧键 `springboard-style = ios` 读作开）打开时，文件夹照 iPhone 的样子开合：
 
-- 点文件夹，它的图标直接放大成屏幕中央一块 3×3 的液态玻璃面板，里面的小图标长成完整的图标；面板上方是左对齐的粗体标题。
+- 点文件夹，它的图标直接放大成屏幕中央一块 3×3 的面板，里面的小图标长成完整的图标；面板上方是左对齐的粗体标题。
 - 背后的主页模糊并蒙上一层暗色，不缩小、不消失。
 - 每页 9 个，在面板里左右翻页，页码点在面板底部。
 - 合上时面板缩回文件夹图标，图标从面板的大小一路缩回原处。
-- 关着的文件夹图标底板也是玻璃。
+- 「玻璃」开关也开着时，面板与关着的文件夹图标底板是玻璃。
 
 布局库不变，切换开关不改用户的文件夹；默认模式仍是 15 的通栏面板。
 
@@ -104,7 +104,7 @@ iPhone 18 Pro 模拟器（iOS 27.2），打开、合上第 2 页的「Utilities�
 
 ### 玻璃
 
-- **面板与关着的文件夹图标的底板都是 `SpringboardGlassLayer`**：来自提案《[iOS 风格开关、液态玻璃、搜索胶囊与飞入动画](draft-ios-style-foundation.md)》。
+- **面板与关着的文件夹图标的底板都是 `SpringboardGlassLayer`**：来自提案《[iOS 风格开关、液态玻璃、搜索胶囊与飞入动画](draft-ios-style-foundation.md)》，归「玻璃」开关；它关着时面板是 15 的模糊、底板是 15 的白色方块，开合不变。
 - **面板的玻璃跟着弹簧一起动**：形状矩形与圆角在同一个动画事务里设，背板随形状一起动。
 - **底板一个文件夹一份玻璃**：底板是普通图层，跟着图标抖动、拖动、缩放。
 - **建不出玻璃时退回**：面板与底板都退回 15 的模糊加同样的圆角，开合动画不变。
@@ -166,7 +166,10 @@ LaunchpadAwakenerSpringboardCore/Interface
 + SpringboardFolderDisplayPages          stored pages ⇄ flat order ⇄ display pages of 9
 ~ SpringboardInterface                   style → which SpringboardOpenFolder
 ~ SpringboardInterface+Dragging          drop edits mapped through SpringboardFolderDisplayPages
-~ SpringboardItemLayer                   .ios: glass plate under 15's thumbnail grid
+~ SpringboardItemLayer                   .ios: glass plate under 15's thumbnail grid; + folderIconZoom while closing
++ SpringboardFolderIconZoom              closing: plate and thumbnail grid zoom back from the panel's shape
+~ SpringboardFolderMetrics               + thumbnailFrames(inBackdrop:), thumbnailSpacing (15's grid, both styles)
+~ SpringboardGlassLayer                  + animateShape(from:to:animation:) for the spring
 
 LaunchpadAwakenerShared / TextInputCore / PayloadCore
 ~ TextInputFieldConfiguration            + fontWeight?, alignment?  (optional, default = today)
@@ -251,6 +254,7 @@ display page p, slot k ──▶ flat index after the neighbouring app ──▶
 package struct SpringboardIOSFolderMetrics: Sendable, Equatable {
     package static let columnCount = 3
     package static let rowCount = 3
+    package static let itemsPerPage = columnCount * rowCount     // 9
     package static let titleFontSize: CGFloat = 34
     package static let titleMinimumFontSize: CGFloat = 20
     package static let titleLeadingInset: CGFloat = 15
@@ -263,8 +267,10 @@ package struct SpringboardIOSFolderMetrics: Sendable, Equatable {
     package let panelCornerRadius: CGFloat
     package let titleFrame: CGRect
     package let pageControlFrame: CGRect
+    package let pageSize: CGSize
     package init(metrics: SpringboardMetrics)
     package func pageFrame(at pageIndex: Int) -> CGRect
+    package func scrollValue(forPageAt pageIndex: Int) -> CGFloat
 }
 
 extension SpringboardFolderMetrics {
@@ -322,11 +328,11 @@ protocol SpringboardOpenFolder: AnyObject {       // internal, like SpringboardF
 
 ### 用户可见变化
 
-iOS 风格下文件夹的开合、面板、标题、翻页与关着的图标都变成 iOS 的样子；拖进拖出、悬停打开、新建文件夹、改名的操作不变。默认模式完全不变。
+「iOS 文件夹」开关打开时，文件夹的开合、面板、标题与翻页变成 iOS 的样子，关着的图标照旧是 15 的缩略网格；拖进拖出、悬停打开、新建文件夹、改名的操作不变。开关关着时完全不变。
 
 ### 可发现性
 
-跟着提案《[iOS 风格开关、液态玻璃、搜索胶囊与飞入动画](draft-ios-style-foundation.md)》的开关，没有单独的入口。
+是拆开关提案里的「iOS 文件夹」开关，与另外三个开关并列在两个 App 的设置里。
 
 ### 数据与配置兼容
 
@@ -336,9 +342,9 @@ iOS 风格下文件夹的开合、面板、标题、翻页与关着的图标都�
 
 1. **iOS 文件夹的几何**（已完成） —— 改动地图 `SpringboardIOSFolderMetrics`、`SpringboardIOSFolderMetricsTests`
    - 依赖：提案《iOS 风格开关、液态玻璃、搜索胶囊与飞入动画》第 1 步
-   - 行为：`sizesPanelFromMainGridCells`；`centersPanelInSpringboard`；`scalesCornerRadiusWithPanelWidth`；`placesTitleLeftAlignedAbovePanel`；`placesPageDotsInBottomBand`；`scalesThumbnailCellsFromIconSide`
+   - 行为：`sizesPanelFromMainGridCells`；`centersPanelInSpringboard`；`scalesCornerRadiusWithPanelWidth`；`placesTitleLeftAlignedAbovePanel`；`placesPageDotsInBottomBand`
    - 验收：`queued-build swift test --filter SpringboardIOSFolderMetricsTests` → 退出码 0（只有单元测试）
-   - 证据：`queued-build swift test --filter SpringboardIOSFolderMetricsTests` 退出码 0，8 个测试通过（先红：类型不存在）；全量 `swift test` 退出码 0
+   - 证据：`queued-build swift test --filter SpringboardIOSFolderMetricsTests` 退出码 0（先红：类型不存在），现为 6 个测试；全量 `swift test` 退出码 0
 2. **显示时分页与编辑换算**（已完成） —— `SpringboardFolderDisplayPages`、`SpringboardFolderDisplayPagesTests`、术语表
    - 依赖：无
    - 行为：`flattensStoredPagesInOrder`；`splitsIntoPagesOfNine`；`mapsDisplaySlotToStoredPosition`；`putsBoundaryDropAtEndOfEarlierPage`；`putsBoundaryDropOnLaterPageWhenEarlierIsFull`；`addsEmptyDisplayPageWhileDraggingIntoFullFolder`
@@ -346,14 +352,14 @@ iOS 风格下文件夹的开合、面板、标题、翻页与关着的图标都�
    - 证据：`--filter SpringboardFolderDisplayPagesTests` 退出码 0，12 个测试通过（先红：类型不存在），其中 `storesDropWhereItWasShown` 把换算结果经 `LaunchpadStore.moveItem` 写进库再读回核对；全量 `swift test` 退出码 0
 3. **iOS 面板的开与合**（已完成） —— `SpringboardOpenFolder`、`SpringboardFolderPanel`（遵循）、`SpringboardIOSFolderPanel`、`SpringboardInterface`、`SpringboardIOSFolderAnimationTests`
    - 依赖：步骤 1、2
-   - 行为：`growsPanelFromFolderIconPlateOnEachAxis`；`growsFirstPageIconsFromMiniGridCells`；`usesSpringBoardFolderSpring`；`blursAndTintsSpringboardWithoutScalingIt`；`fadesLabelsAfterDelay`；`reversesOpeningWhenClosedMidway`；`showsOpenWithoutAnimationOnRestore`；`onlyFadesWhenReduceMotionIsOn`；`keepsLaunchpad15PanelInDefaultStyle`；`zoomsFolderIconPlateAlongClosingPanelShape`；`zoomsThumbnailsOntoClosingPanelIcons`；`keepsFolderTitleInPlaceWhileClosing`；`restoresThumbnailClippingWhenZoomEnds`；`leavesNoZoomWhenDismissedWhileClosing`；`leavesNoZoomWhenReopenedMidZoom`；`closesWithoutZoomWhenReduceMotionIsOn`
+   - 行为：`growsPanelFromFolderIconPlateOnEachAxis`；`growsFirstPageIconsFromMiniGridCells`；`usesSpringBoardFolderSpring`；`blursAndTintsSpringboardWithoutScalingIt`；`fadesLabelsAfterDelay`；`reversesOpeningWhenClosedMidway`；`showsOpenWithoutAnimationOnRestore`；`onlyFadesWhenReduceMotionIsOn`；`keepsLaunchpad15PanelInDefaultStyle`；`zoomsFolderIconPlateAlongClosingPanelShape`；`zoomsThumbnailsOntoClosingPanelIcons`；`keepsFolderTitleInPlaceWhileClosing`；`restoresThumbnailClippingWhenZoomEnds`；`leavesNoZoomWhenDismissedWhileClosing`；`leavesNoZoomWhenReopenedMidZoom`；`closesWithoutZoomWhenReduceMotionIsOn`；`keepsScrolledOutThumbnailsHiddenAsZoomEnds`
    - 验收：单元测试退出码 0；测试 MacBook 上录下开合，与模拟器的录屏（`/tmp/claude/folder-reference/`）逐帧对照：打开约 0.3 秒、模糊约 0.1 秒到位，合上约 0.15 秒；要你看：两段录屏
-   - 证据：`--filter SpringboardIOSFolderAnimationTests` 11 个测试与 15 的两组文件夹动画测试退出码 0，全量 `swift test` 退出码 0，两个 scheme 构建退出码 0；MacBook 注入版录屏逐帧：打开约 0.3 秒、模糊约 0.07–0.1 秒到位、标题约 0.1 秒起淡入，合上约 0.13 秒、模糊同时退去，与模拟器录屏一致；要你看：两段录屏（面板底在第 4 步换成玻璃前几乎看不出）
+   - 证据：`--filter SpringboardIOSFolderAnimationTests` 11 个测试与 15 的两组文件夹动画测试退出码 0，全量 `swift test` 退出码 0，两个 scheme 构建退出码 0；MacBook 注入版录屏逐帧：打开约 0.3 秒、模糊约 0.07–0.1 秒到位、标题约 0.1 秒起淡入，合上约 0.13 秒、模糊同时退去，与模拟器录屏一致；合上时图标的缩放见实测结果；要你看：两段录屏
 4. **玻璃面板与关着的文件夹底板**（已完成） —— `SpringboardIOSFolderPanel`（玻璃）、`SpringboardItemLayer`、`SpringboardIOSFolderAnimationTests`
    - 依赖：步骤 3，以及提案《iOS 风格开关、液态玻璃、搜索胶囊与飞入动画》第 3 步
    - 行为：`animatesGlassShapeWithPanelSpring`；`drawsFolderIconPlateAsGlass`；`fallsBackToBlurWhenGlassUnavailable`；`keepsPlateGlassUnderJiggleAndDrag`
    - 验收：离屏渲染单元测试退出码 0；要你看：测试 MacBook 与 26 虚拟机上面板与底板的样子
-   - 证据：`SpringboardIOSFolderAnimationTests` 等 32 个测试与全量 `swift test` 退出码 0，两个 scheme 构建退出码 0；离屏一页 35 个文件夹：35 块玻璃，整屏重画每帧 0.32 ms（15 为 0.16 ms）；MacBook 注入版截图：底板是玻璃、缩略图与 15 一样大（2026-12-20 改回 15 的网格后重截），面板是玻璃、背后主页模糊压暗，WindowServer 占用 4.9%（15 为 4.8%）；要你看：26 虚拟机上的样子（并入 C1）
+   - 证据：`SpringboardIOSFolderAnimationTests` 等 32 个测试与全量 `swift test` 退出码 0，两个 scheme 构建退出码 0；离屏一页 35 个文件夹：35 块玻璃，整屏重画每帧 0.32 ms（15 为 0.16 ms）；MacBook 注入版截图：底板是玻璃、缩略图与 15 一样大，面板是玻璃、背后主页模糊压暗，WindowServer 占用 4.9%（15 为 4.8%）；要你看：26 虚拟机上的样子（并入 C1）
 5. **拖进拖出、悬停打开与新建文件夹**（已完成） —— `SpringboardInterface+Dragging`、`SpringboardIOSFolderDraggingTests`
    - 依赖：步骤 2、3
    - 行为：`closesFolderWhenDragLeavesIOSPanel`；`carriesDraggedItemToEndOfCurrentDisplayPage`；`writesDropEditAtMappedStoredPosition`；`opensNewFolderWithIOSAnimation`；`springLoadsFolderWithIOSAnimation`；`closesFolderOnClickOverBlurredMainPageIcon`（iOS 风格下主页看得见，点面板外的任何地方都合上，不沿用 15 打开期间点主页图标不合上的规则）；`writesForwardDropEditAtMappedStoredPosition`；`waitsForCarriedIconToReachIOSPanel`；`addsEmptyDisplayPageOnlyPastFullLastPage`
@@ -371,15 +377,19 @@ C1. **检查点：iOS 式文件夹在两版、两个系统上都对**（已完�
 
 ## 实测结果
 
-- **完整验证**（最后一次修复之后）：`swift test` 537 个测试里只有两条读显示器的测试失败（`activeDisplays`、`dockDisplayOfThisMachine`），原因是开发机显示器在睡眠、读不到活动显示器，基线分支上同样失败；`RunScript.sh --no-launch` 与 `--scheme LaunchpadAwakenerStandalone` 退出码 0，daemon 与 payload 带 `x86_64 arm64 arm64e`。
+- **完整验证**：（正式收尾时填：所有分支合进来后的全量 `swift test` 与两个 scheme 的构建。）
 - **时序**：MacBook 注入版录屏逐帧，打开约 0.3 秒、模糊约 0.07–0.1 秒到位、标题约 0.1 秒起淡入，合上约 0.13 秒，与 iPhone 模拟器录屏一致。
+- **合上时图标从面板大小缩回**（MacBook 注入版，60 帧录屏）：0.05 到 0.15 秒之间面板交叉淡化成正在缩放的文件夹图标，图标接着缩小、约 0.3 秒落回原位，做法与 iPhone 模拟器录屏一致；缩放结束那一帧文件夹下面不再露出一整列缩略图。
+- **关着的文件夹**：缩略图改回 15 的网格后，MacBook 注入版截图里底板是玻璃、缩略图与 15 一样大。
 - **开销**：离屏一页 35 个文件夹时 35 块玻璃，整屏重画每帧 0.32 ms（15 为 0.16 ms）；MacBook 上 Launchpad 静止时 WindowServer 4.9%（15 为 4.8%），面板打开时 5.8%。
-- **测试机**：见各步与 C1 的证据。没做：拼音改名、开合手感（要用户看）。
+- **用户看过的**：打开文件夹的样子，用户认可；关着的文件夹缩略图大小与合上的做法是用户看过后要求改的。
 
 ## 后续项
 
 - **拖出文件夹后主页补空位的延时**：仍用 15 的 0.25 + 0.25 秒，比 iOS 合上的 0.15 秒长。
 - **主网格只设 2 行或 2 列时面板超出屏幕**：面板按 3 格的公式算，不夹到主页区域以内；只有改过偏好的人会遇到，先不处理。
+- **26 虚拟机上没做的**：只验了换 payload 的注入版（底板与面板是玻璃、各批 hook 装上）；独立版、拖进拖出、改名、合上时的图标缩放没在 26 上做。
+- **用户未确认**：拼音改名（切输入法的工具已不在测试机上）；合上改成图标缩回之后的手感。
 
 ## 决策日志
 

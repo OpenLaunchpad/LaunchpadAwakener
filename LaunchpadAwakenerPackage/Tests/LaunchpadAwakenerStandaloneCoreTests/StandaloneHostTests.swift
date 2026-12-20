@@ -90,6 +90,19 @@ struct StandaloneHostTests {
         #expect(SpringboardMetrics.dockThickness(desiredTileSize: 64) == SpringboardMetrics.defaultDockThickness)
     }
 
+    /// The window covers the Dock, so the grid leaves it no room; the Dock's own geometry is still reported as
+    /// it is, for the self-check's log. Reads this machine's own Dock preferences, never writes them.
+    @Test("the standalone host leaves the Dock no room but still reports the Dock's real thickness")
+    @MainActor
+    func standaloneHostLeavesTheDockNoRoom() {
+        let host = StandaloneSpringboardHost.shared
+        let displayIdentifier = CGMainDisplayID()
+        let geometry = host.dockGeometry(onDisplay: displayIdentifier)
+        #expect(host.reservesDockRoom == false)
+        #expect(geometry == StandaloneEnvironment.dockGeometry(onDisplay: displayIdentifier))
+        #expect(geometry.thickness > 0)
+    }
+
     @Test("the standalone library lives beside the injected one, in a folder of its own")
     func libraryLocation() {
         let databaseURL = StandaloneEnvironment.libraryConfiguration.databaseURL

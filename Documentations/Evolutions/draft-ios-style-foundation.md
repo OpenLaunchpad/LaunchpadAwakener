@@ -5,7 +5,7 @@
 - **创建日期**: 2026-12-18
 - **最后更新**: 2026-12-20
 - **所属愿景**: [iOS 风格的 Launchpad](../Visions/IOSStyleLaunchpad.md)
-- **关联提案**: [补上 macOS 15 的 App 角标与日历、时钟的实时图标](draft-badges-and-live-icons.md)（第 8 步用本提案的开关）、[iOS 式文件夹](draft-ios-style-folders.md)（用本提案的开关与玻璃）
+- **关联提案**: [补上 macOS 15 的 App 角标与日历、时钟的实时图标](draft-badges-and-live-icons.md)（第 8 步用本提案的开关）、[iOS 式文件夹](draft-ios-style-folders.md)（用本提案的开关与玻璃）、[把「iOS 风格」拆成四个独立开关](draft-split-ios-style-switches.md)（本提案的开关拆成了四个）
 - **实现分支 / PR**: `feature/ios-style-foundation`
 - **配套文档**: 实现说明 [Launchpad 复刻](../Internal/LaunchpadReplica.md)（「iOS 风格」各段、「自搭玻璃：参数从哪来」、验证里的「iOS 风格在测试机上」）、[独立版](../Internal/StandaloneLaunchpad.md)、[控制面板](../Internal/ControlPanel.md)
 - **网页版**: 同目录同名的 `.html`
@@ -17,7 +17,7 @@
 - 打开 Launchpad 时，图标像 iOS 解锁后那样从屏幕外围飞进各自的格位，外圈的晚到；收起时反过来飞出。
 - 顶部的搜索框变成一枚液态玻璃的小胶囊，点进去或直接打字时展开成输入框。
 
-本提案还搭好两个宿主共用的玻璃。整屏背景仍是 15 的模糊壁纸；文件夹的样子在另一份提案里。
+本提案还搭好两个宿主共用的玻璃。整屏背景仍是 15 的模糊壁纸；文件夹的样子在另一份提案里。这一个开关现在由提案《[把「iOS 风格」拆成四个独立开关](draft-split-ios-style-switches.md)》拆成四个：飞入飞出归「iOS 打开动画」，玻璃与搜索胶囊归「玻璃」，旧键 `springboard-style = ios` 读作四个都开。
 
 ## 动机
 
@@ -77,6 +77,7 @@
 
 ### 开关
 
+- **现状**：下面这个键与两行开关已换成拆开关提案的四个布尔键（`springboard-ios-opening-animation`、`springboard-ios-folders`、`springboard-glass`、`springboard-ios-badges`）与各自的开关；`springboard-style` 只在新键缺失时读，值为 `ios` 时四项都读作开。
 - **一个偏好键，两个 App 共用**：`com.apple.dock` 域的 `springboard-style`，值为 `ios` 时是 iOS 风格，其他或没有时是 15。和其他 `springboard-*` 键放在一起，注入版的 Dock 与独立版都已经读这个域，下次打开就生效，不需要经 payload 通道传。键名与取值定义在不依赖任何东西的 `LaunchpadAwakenerShared`，App 与界面层都从这里取。
 - **两个 App 各加一行**：
   - 注入版控制面板「Launchpad」一节加「iOS style」开关，副标题「Glass search field and iOS animations. Takes effect the next time Launchpad opens.」（文件夹的玻璃在另一份提案里，落地时再补进副标题）；SIP 开着、只装独立版时这一行同样显示。
@@ -92,7 +93,7 @@
 - **形状可以动画**：在一个动画事务里改 `shapeFrame` 与 `cornerRadius`，背板与形状按事务的时长和曲线一起动；文件夹的放大动画用它（另一份提案）。
 - **参数是内置的表**：活动窗口里 regular 的浅色、深色各一组，26 与 27 各一套；随尺寸变的输入按形状短边连续计算，规律是从两台测试机上的 `NSGlassEffectView` 读出来的，取自哪个构建写在代码注释与实现说明里。滤镜的每个输入都设（新建的滤镜输入全是空的），设之前按本机滤镜的 `inputKeys` 过滤，26 缺的输入自然不设。随尺寸变的输入经 `filters.glassBackground.<输入名>` 设，和形状一起随事务动画。明暗跟系统外观，每次 `show` 读一次。
 - **画不出就退回**：某个类或滤镜在当前系统上不存在（创建失败）时，`SpringboardGlassLayer` 退回 15 的模糊（`QuartzCorePrivate.blurAndSaturationFilters()` 的背板）加同样的圆角，并留一条日志；不会让 iOS 风格整个失效。
-- **按活动窗口的样子画，带高光层**：`NSGlassEffectView` 只在窗口是 key 时显示高光层，参数也换一套。Launchpad 的窗口从来不是 key，但用户在宣传视频与 Dock 上看到的是活动的样子：一圈柔和亮边。所以参数取活动窗口的读数，高光层一直画：一个与形状相同的 `CASDFLayer`，`effect` 是 `CASDFKeyFillHighlightEffect`，经 `vibrantColorMatrix` 滤镜着色，跟着形状一起动画。只照非活动窗口画时，滤镜自带的暗边露在外面，玻璃边上是一圈 1 像素的暗线（2026-12-20 前的样子）。目标是宣传视频的样子：左上角与右下角更亮，没有暗线。为此高光的角度从 SwiftUI 那棵 y 轴朝下的树换算到我们 y 轴朝上的树（π − θ）；27 的高光借 26 的几何、关掉滤镜的暗边，刻意不照 27 系统。
+- **按活动窗口的样子画，带高光层**：`NSGlassEffectView` 只在窗口是 key 时显示高光层，参数也换一套。Launchpad 的窗口从来不是 key，但用户在宣传视频与 Dock 上看到的是活动的样子：一圈柔和亮边。所以参数取活动窗口的读数，高光层一直画：一个与形状相同的 `CASDFLayer`，`effect` 是 `CASDFKeyFillHighlightEffect`，经 `vibrantColorMatrix` 滤镜着色，跟着形状一起动画。目标是宣传视频的样子：左上角与右下角更亮，没有暗线。为此高光的角度从 SwiftUI 那棵 y 轴朝下的树换算到我们 y 轴朝上的树（π − θ）；27 的高光借 26 的几何，背板滤镜暗边的色偏设 0、强度照读数，刻意不照 27 系统。
 - **整屏背景不变**：两种模式下都是 15 的模糊壁纸（或 `springboard-background` 选的 Dock 玻璃）。
 
 ### 搜索胶囊
@@ -139,11 +140,12 @@
 | `Sources/LaunchpadAwakenerSharedUI/LaunchpadStyleSetting.swift` · `LaunchpadStyleSetting` | 新增 | `@Observable`，读写偏好键（可注入 `UserDefaults`），关掉时删键 | 两个 App 的开关共用 | 2 |
 | `Sources/LaunchpadAwakenerAppUI/ControlPanel/ControlPanelViewController.swift` | 修改 | 「Launchpad」一节加「iOS style」一行 | 注入版的入口 | 2 |
 | `Sources/LaunchpadAwakenerStandaloneCore/StandaloneSettings.swift` | 修改 | 设置窗口加「iOS Style:」一行 | 独立版的入口 | 2 |
-| `Sources/LaunchpadAwakenerPrivateInterfaces/include/LaunchpadAwakenerPrivateInterfaces.h` | 修改 | 声明 `CABackdropLayer`（`groupName`、`scale`、`marginWidth`、`windowServerAware`）、`CASDFLayer`、`CASDFElementLayer`、`CASDFOutputEffect` 的用到的成员 | 系统框架的私有类一律声明后直接调 | 3 |
-| `Sources/LaunchpadAwakenerSpringboardCore/System/SpringboardGlassLayer.swift` · `SpringboardGlassLayer` | 新增 | 自搭玻璃；形状与背板一起设、一起动画；建不出时退回 15 的模糊；四个玻璃类弱链接，先 `NSClassFromString` 确认再用 | 两个宿主共用的玻璃 | 3 |
-| `Sources/LaunchpadAwakenerSpringboardCore/System/SpringboardGlassParameters.swift` · `SpringboardGlassParameters` | 新增 | 26、27 各一套、浅深各一组、按形状短边连续计算的参数表 | 参数单独一处，系统升级后照实现说明重取 | 3 |
+| `Sources/LaunchpadAwakenerPrivateInterfaces/include/LaunchpadAwakenerPrivateInterfaces.h` | 修改 | 声明 `CABackdropLayer`（`groupName`、`scale`、`marginWidth`、`windowServerAware`）、`CASDFLayer`、`CASDFElementLayer`、`CASDFOutputEffect`、高光用的 `CASDFEffect` 与 `CASDFKeyFillHighlightEffect` 的用到的成员 | 系统框架的私有类一律声明后直接调 | 3 |
+| `Sources/LaunchpadAwakenerSpringboardCore/System/SpringboardGlassLayer.swift` · `SpringboardGlassLayer` | 新增 | 自搭玻璃；背板之上一层高光；形状、背板与高光一起设、一起动画；建不出时退回 15 的模糊；玻璃类弱链接，先 `NSClassFromString` 确认再用 | 两个宿主共用的玻璃 | 3 |
+| `Sources/LaunchpadAwakenerSpringboardCore/System/SpringboardGlassParameters.swift` · `SpringboardGlassParameters` | 新增 | 26、27 各一套、浅深各一组、按形状短边连续计算的参数表，取自活动窗口，含高光的参数 | 参数单独一处，系统升级后照实现说明重取 | 3 |
 | `Tests/LaunchpadAwakenerSpringboardCoreTests/SpringboardGlassLayerTests.swift` | 新增 | 层级与滤镜输入、背板随形状、动画、退回；离屏渲染 | 第 3 步的行为 | 3 |
 | `Tests/LaunchpadAwakenerSpringboardCoreTests/SystemPrivateInterfaceTests.swift` | 修改 | 实际调用一次新声明的方法 | 项目规则 | 3 |
+| `Tests/LaunchpadAwakenerSpringboardCoreTests/SpringboardGlassReadingsTests.swift`、`Tests/LaunchpadAwakenerSpringboardCoreTests/Resources/GlassActiveReadings.json`、`Package.swift` | 新增 / 修改 | 两个系统 11 个尺寸、浅深两色的活动窗口读数存成夹具，逐项核对参数表；测试目标带上这份资源 | 下次重读后改表有据可查 | 3 |
 | `Sources/LaunchpadAwakenerSpringboardCore/Interface/SpringboardMetrics.swift` | 修改 | iOS 胶囊的收起与展开尺寸、位置；托管框的几何 | 搜索胶囊 | 4 |
 | `Sources/LaunchpadAwakenerSpringboardCore/Interface/SpringboardControlLayers.swift` · `SpringboardSearchCapsuleLayer` | 新增 | 玻璃底、放大镜、占位文字；收起与展开两种排布及其动画；复用 15 的文字区与清除按钮 | 搜索胶囊 | 4 |
 | `Sources/LaunchpadAwakenerSpringboardCore/Interface/SpringboardInterface.swift` | 修改 | 按样式建 15 的搜索框或胶囊；托管框的几何取展开后的 | 搜索胶囊 | 4 |
@@ -181,9 +183,10 @@ LaunchpadAwakenerSpringboardCore
 ~   SpringboardControlLayers    + SpringboardSearchCapsuleLayer
   System/
 +   SpringboardGlassLayer       CABackdropLayer(glassBackground) ▸ CASDFLayer ▸ CASDFElementLayer
+                                + highlight CASDFLayer (CASDFKeyFillHighlightEffect, vibrantColorMatrix) above
                                 fallback: 15 blur backdrop
 LaunchpadAwakenerPrivateInterfaces
-~   + CABackdropLayer / CASDFLayer / CASDFElementLayer / CASDFOutputEffect declarations
+~   + CABackdropLayer / CASDFLayer / CASDFElementLayer / CASDFOutputEffect / CASDFKeyFillHighlightEffect declarations
 ```
 
 打开与收起的流程（iOS 风格）：
@@ -229,7 +232,7 @@ collapsed (.ios)                          expanded (.ios, focused or typing)
     mainPages.pagerControlLayer : CALayer
 ~   searchFieldLayer : SpringboardSearchFieldLayer          .launchpad15 (unchanged)
 +   searchFieldLayer : SpringboardSearchCapsuleLayer        .ios
-+     glassLayer : SpringboardGlassLayer                     backdrop ▸ CASDFLayer ▸ element
++     glassLayer : SpringboardGlassLayer                     backdrop ▸ CASDFLayer ▸ element; highlight above
       loupeLayer : CALayer                                   15 texture
       placeholderLayer : CATextLayer                         "Search", Medium 12
       clippingLayer : CALayer                                selection, text, caret (as 15)
@@ -277,7 +280,8 @@ extension SpringboardPreferences {
 /// One shape of glass, drawn the way `NSGlassEffectView` draws it, inside our own layer tree.
 package final class SpringboardGlassLayer: CALayer {
     package enum Appearance: Sendable { case light, dark }
-    package init(appearance: Appearance, groupName: String)
+    /// `components`: the QuartzCore classes and filter it is built from; tests swap them to reach the fallback.
+    package init(appearance: Appearance, groupName: String, components: Components = .system)
     /// The shape, in this layer's coordinates. Set inside an animated transaction to animate it,
     /// together with the backdrop that follows it.
     package var shapeFrame: CGRect { get set }
@@ -344,7 +348,7 @@ package struct SpringboardFlyIn {
    - 证据：`queued-build swift test --filter LaunchpadStyleSettingTests` → 退出码 0（6 个）；两个 scheme 的 `RunScript.sh --no-launch` 退出码 0，切片校验通过；测试机上的切换与 `defaults read` 并入 C1
 3. **两个宿主共用的玻璃**（已完成） —— 私有接口头文件、`SpringboardGlassLayer`、`SpringboardGlassLayerTests`、`SystemPrivateInterfaceTests`、`CLAUDE.md`
    - 依赖：无
-   - 行为：`buildsBackdropWithGlassFilterAndSignedDistanceFieldShape`；`keepsBackdropAroundShapeWhenShapeMoves`；`animatesShapeAndBackdropInOneTransaction`；`picksParametersByShapeSize`；`picksLightOrDarkParameters`；`fallsBackToBlurWhenGlassCannotBeBuilt`；`rendersUnderScaleTransform`
+   - 行为：`buildsBackdropWithGlassFilterAndSignedDistanceFieldShape`；`keepsBackdropAroundShapeWhenShapeMoves`；`animatesShapeAndBackdropInOneTransaction`；`picksParametersByShapeSize`；`picksLightOrDarkParameters`；`fallsBackToBlurWhenGlassCannotBeBuilt`；`rendersUnderScaleTransform`；`buildsHighlightOverBackdrop`；`animatesHighlightWithShape`；`lightsTopLeftAndBottomRightCorners`；`leavesNoDarkLineAlongStraightEdges`；`turnsDarkEdgeOffByColorBias`；`tableEqualsReadings`；`highlightEqualsReadings`
    - 验收：先在 26 虚拟机与测试 MacBook 上用 `osascript -l JavaScript` 读新声明方法的类型编码，两边一致才写声明；26 虚拟机上跑「前期调研」那个离屏实验，记下能不能搭出（搭不出就在 26 上退回模糊）；离屏 `CARenderer` 渲染的单元测试退出码 0；参数表的数值与取自哪个系统写进实现说明
    - 证据：新声明的编码在 26.6.2 虚拟机、27.2.1 MacBook 与开发机上逐字相同；26 上同一搭法的离屏探针退出码 0（形状内差 62.98、形状外 0.00）；`swift test --filter "SpringboardGlassLayerTests|SystemPrivateInterfaceTests"` → 退出码 0（19 个），全量退出码 0
 4. **搜索胶囊**（已完成） —— `SpringboardMetrics`、`SpringboardSearchCapsuleLayer`、`SpringboardInterface`、`SpringboardSearchCapsuleTests`
@@ -365,29 +369,33 @@ package struct SpringboardFlyIn {
 
 C1. **检查点：iOS 风格的地基在两版、两个系统上都能用**（已完成） —— 依赖：步骤 2、3、4、5、6
    - 验收：要你看：测试 MacBook（27）与 26 虚拟机，注入版与独立版各打开开关、打开与收起一次 Launchpad、点一次搜索；关掉开关后一切回到 15
-   - 证据：MacBook 27.2.1 独立版：控制面板开关三次切换，`defaults read` 依次为 `ios`、无、`ios`；自检「the iOS style, search capsule collapsed 62×30 expanded 250×30, glass」；60 帧录屏里飞入约 0.4 秒、外圈最后到，收起修复后约 0.13 秒边放大边淡出（修前两三帧就没了，见决策日志），关掉开关后回到 15 的淡出；胶囊点进去展开、打「safari」出结果。26.6.2 虚拟机：独立版自检玻璃建成；只换 payload 的注入版签名 23 个全吻合、hook 装上，截图里有玻璃胶囊。MacBook 上注入版：开发版登录项记录指向正式版路径（与本分支无关，修 daemon 等待超时之外另用临时符号链接绕过），注入后 23 个签名全吻合，打开 Launchpad 是 iOS 风格、顶部玻璃胶囊；独立版设置窗口的开关没点（要从 Dock 菜单打开）
+   - 证据：MacBook 27.2.1 独立版：控制面板开关三次切换，`defaults read` 依次为 `ios`、无、`ios`；自检「the iOS style, search capsule collapsed 62×30 expanded 250×30, glass」；60 帧录屏里飞入约 0.4 秒、外圈最后到，收起约 0.13 秒边放大边淡出，关掉开关后回到 15 的淡出；胶囊点进去展开、打「safari」出结果。26.6.2 虚拟机：独立版自检玻璃建成；只换 payload 的注入版签名 23 个全吻合、hook 装上，截图里有玻璃胶囊。MacBook 上注入版：注入后 23 个签名全吻合，打开 Launchpad 是 iOS 风格、顶部玻璃胶囊；独立版设置窗口的开关没点（要从 Dock 菜单打开）
 
 ## 实测结果
 
-- **完整验证**：`queued-build swift test`（全量）退出码 0，SpringboardCore 415 个、其余各组全部通过；两个 scheme 的 `RunScript.sh --no-launch` 退出码 0，切片 `x86_64 arm64 arm64e`。
+- **完整验证**：（正式收尾时填：所有分支合进来后的全量 `swift test` 与两个 scheme 的构建。）
 - **测试机**（C1，详见实现说明「iOS 风格在测试机上」）：
 
 | 项目 | MacBook 27.2.1 | 26.6.2 虚拟机 |
 |---|---|---|
 | 开关写偏好 | 控制面板切三次，`defaults read` 依次为 `ios`、无、`ios` | 没测 |
 | 玻璃建成（自检） | 是，胶囊 62×30 / 250×30 | 是 |
-| 飞入 | 约 0.4 秒，外圈最后到（60 帧录屏） | 截图正常，录屏没录成 |
-| 收起 | 修前两三帧就没了，修后约 0.13 秒边放大边淡出 | 没录 |
+| 飞入 | 约 0.4 秒，外圈最后到（60 帧录屏） | 截图正常，没录屏 |
+| 收起 | 约 0.13 秒边放大边淡出 | 没录 |
 | 搜索胶囊 | 点进去展开、打「safari」出结果 | 截图里有玻璃胶囊 |
-| 注入版 | 注入后 23 个签名全吻合，打开是 iOS 风格与玻璃胶囊（绕过登录项记录问题后） | 只换 payload 注入，23 个签名全吻合 |
+| 注入版 | 23 个签名全吻合，打开是 iOS 风格与玻璃胶囊 | 只换 payload 注入，23 个签名全吻合 |
 
-- **没做的验证**：独立版设置窗口里的开关（要从 Dock 菜单打开）。
+- **玻璃按活动窗口画**（2026-12-20，详见实现说明「验证」）：新声明的 `CASDFKeyFillHighlightEffect` 各属性的类型编码在两个系统上一致；夹具逐项核对两个系统 11 个尺寸、浅深两色的读数。MacBook 注入版深色、iOS 风格下：文件夹底板左上、右下两个角的亮边比内侧高 17，左右直边没有暗线，面板一圈亮边、左上与右下的弧最亮，与宣传视频那一帧一致。26 虚拟机只换 payload：左上与右下的弧变亮，没有暗线。
+- **前期调研里待验证的那条已证实**：背板 `windowServerAware = NO` 采得到同一窗口里下层的内容，C1 截图里胶囊透出下面的壁纸，不是空白。
 
 ## 后续项
 
-- **全量测试里偶发失败的一条**：`DockAppsIconHostTests` 的「an executable that cannot run puts the cannot-open slash…」在负载高时失败过一次，单独跑与重跑都通过；与本分支无关，留给单独排查。
+- **全量测试里偶发失败的一条**：`DockAppsIconHostTests` 的「an executable that cannot run puts the cannot-open slash…」在负载高时失败过，单独跑与重跑都通过；与本分支无关，留给单独排查。
 - **补齐两处插值**：距离场的输出上限没找到公式，26 的高光 spread 在短边 160 到 400 之间只有 192 一个读数，两处都按读数之间直线插值。下次在测试机上取参时，在这两段加密采样，找到规律再改表。
 - **运行时取玻璃参数**：独立版可以离屏建一个隐藏的 `NSGlassEffectView`，按目标尺寸把滤镜的输入拷过来，参数就跟着系统走；注入版没有 AppKit，要由 App 取好经 payload 通道送进去。先用内置的表，系统升级后玻璃明显不对再做。
+- **26 虚拟机上没测的**：开关写偏好，飞入与收起的录屏（26 上只有截图）。
+- **没上屏的**：独立版设置窗口里的开关没点过（要从 Dock 菜单打开）；玻璃改成活动窗口的样子后，独立版只部署、没打开看。
+- **用户未确认**：玻璃改成活动窗口的样子后的亮边。
 
 ## 决策日志
 

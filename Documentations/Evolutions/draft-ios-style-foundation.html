@@ -189,7 +189,7 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
   </dl>
   <dl class="meta">
     <div><dt>所属愿景</dt><dd><a href="../Visions/IOSStyleLaunchpad.md">iOS 风格的 Launchpad</a></dd></div>
-    <div><dt>关联提案</dt><dd><a href="draft-badges-and-live-icons.md">补上 macOS 15 的 App 角标与日历、时钟的实时图标</a>（第 8 步用本提案的开关）、<a href="draft-ios-style-folders.md">iOS 式文件夹</a>（用本提案的开关与玻璃）</dd></div>
+    <div><dt>关联提案</dt><dd><a href="draft-badges-and-live-icons.md">补上 macOS 15 的 App 角标与日历、时钟的实时图标</a>（第 8 步用本提案的开关）、<a href="draft-ios-style-folders.md">iOS 式文件夹</a>（用本提案的开关与玻璃）、<a href="draft-split-ios-style-switches.md">把「iOS 风格」拆成四个独立开关</a>（本提案的开关拆成了四个）</dd></div>
     <div><dt>实现分支 / PR</dt><dd><code>feature/ios-style-foundation</code></dd></div>
     <div><dt>配套文档</dt><dd>实现说明 <a href="../Internal/LaunchpadReplica.md">Launchpad 复刻</a>（「iOS 风格」各段、「自搭玻璃：参数从哪来」、验证里的「iOS 风格在测试机上」）、<a href="../Internal/StandaloneLaunchpad.md">独立版</a>、<a href="../Internal/ControlPanel.md">控制面板</a></dd></div>
   </dl>
@@ -222,7 +222,7 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
     <li>打开 Launchpad 时，图标像 iOS 解锁后那样从屏幕外围飞进各自的格位，外圈的晚到；收起时反过来飞出。</li>
     <li>顶部的搜索框变成一枚液态玻璃的小胶囊，点进去或直接打字时展开成输入框。</li>
   </ul>
-  <p>本提案还搭好两个宿主共用的玻璃。整屏背景仍是 15 的模糊壁纸；文件夹的样子在另一份提案里。</p>
+  <p>本提案还搭好两个宿主共用的玻璃。整屏背景仍是 15 的模糊壁纸；文件夹的样子在另一份提案里。这一个开关现在由提案《<a href="draft-split-ios-style-switches.md">把「iOS 风格」拆成四个独立开关</a>》拆成四个：飞入飞出归「iOS 打开动画」，玻璃与搜索胶囊归「玻璃」，旧键 <code>springboard-style = ios</code> 读作四个都开。</p>
 </section>
 
 <section id="architecture">
@@ -233,7 +233,7 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
     <li><i class="swatch swatch-changed"></i>修改</li>
   </ul>
   <div class="figure">
-  <svg viewBox="0 0 1000 700" role="img" aria-label="Changed modules and types">
+  <svg viewBox="0 0 1000 720" role="img" aria-label="Changed modules and types">
     <!-- Row 1 -->
     <rect class="group" x="10" y="10" width="470" height="84" rx="10"/>
     <text class="group-label" x="22" y="30">LaunchpadAwakenerShared</text>
@@ -256,7 +256,7 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
     <path class="arrow" d="M 850 172 L 850 84"/>
 
     <!-- Row 3: SpringboardCore -->
-    <rect class="group" x="10" y="250" width="980" height="340" rx="10"/>
+    <rect class="group" x="10" y="250" width="980" height="360" rx="10"/>
     <text class="group-label" x="22" y="270">LaunchpadAwakenerSpringboardCore</text>
     <rect class="group" x="25" y="282" width="950" height="188" rx="8"/>
     <text class="group-label" x="37" y="300">Interface/</text>
@@ -267,14 +267,14 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
     <rect class="box-changed" x="40" y="416" width="455" height="44" rx="6"/><text x="50" y="434">SpringboardMetrics</text><text class="caption" x="50" y="451">+ capsule geometry (collapsed / expanded)</text>
     <rect class="box-changed" x="505" y="416" width="455" height="44" rx="6"/><text x="515" y="434">SpringboardControlLayers</text><text class="caption" x="515" y="451">+ SpringboardSearchCapsuleLayer</text>
 
-    <rect class="group" x="25" y="482" width="950" height="96" rx="8"/>
+    <rect class="group" x="25" y="482" width="950" height="116" rx="8"/>
     <text class="group-label" x="37" y="500">System/</text>
-    <rect class="box-added" x="40" y="510" width="920" height="56" rx="6"/><text x="50" y="528">SpringboardGlassLayer</text><text class="caption" x="50" y="544">CABackdropLayer(glassBackground) ▸ CASDFLayer ▸ CASDFElementLayer</text><text class="caption" x="50" y="559">fallback: 15 blur backdrop</text>
+    <rect class="box-added" x="40" y="510" width="920" height="76" rx="6"/><text x="50" y="528">SpringboardGlassLayer</text><text class="caption" x="50" y="544">CABackdropLayer(glassBackground) ▸ CASDFLayer ▸ CASDFElementLayer</text><text class="caption" x="50" y="559">+ highlight CASDFLayer (CASDFKeyFillHighlightEffect, vibrantColorMatrix) above</text><text class="caption" x="50" y="574">fallback: 15 blur backdrop</text>
 
     <!-- Row 4 -->
-    <rect class="group" x="10" y="610" width="980" height="84" rx="10"/>
-    <text class="group-label" x="22" y="630">LaunchpadAwakenerPrivateInterfaces</text>
-    <rect class="box-changed" x="25" y="642" width="950" height="40" rx="6"/><text x="35" y="660">LaunchpadAwakenerPrivateInterfaces.h</text><text class="caption" x="35" y="675">+ CABackdropLayer / CASDFLayer / CASDFElementLayer / CASDFOutputEffect declarations</text>
+    <rect class="group" x="10" y="630" width="980" height="84" rx="10"/>
+    <text class="group-label" x="22" y="650">LaunchpadAwakenerPrivateInterfaces</text>
+    <rect class="box-changed" x="25" y="662" width="950" height="40" rx="6"/><text x="35" y="680">LaunchpadAwakenerPrivateInterfaces.h</text><text class="caption" x="35" y="695">+ CABackdropLayer / CASDFLayer / CASDFElementLayer / CASDFOutputEffect / CASDFKeyFillHighlightEffect declarations</text>
   </svg>
   </div>
   <p class="figure-caption">虚线框是模块与目录；箭头表示两个 App 的设置界面都经 <code>LaunchpadStyleSetting</code> 读写开关。</p>
@@ -381,7 +381,7 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
         <li><span class="node node-changed">searchFieldLayer <span class="type">: SpringboardSearchFieldLayer</span></span><span class="note">.launchpad15 (unchanged)</span></li>
         <li><span class="node node-added">searchFieldLayer <span class="type">: SpringboardSearchCapsuleLayer</span></span><span class="note">.ios</span>
           <ul>
-            <li><span class="node node-added">glassLayer <span class="type">: SpringboardGlassLayer</span></span><span class="note">backdrop ▸ CASDFLayer ▸ element</span></li>
+            <li><span class="node node-added">glassLayer <span class="type">: SpringboardGlassLayer</span></span><span class="note">backdrop ▸ CASDFLayer ▸ element; highlight above</span></li>
             <li><span class="node">loupeLayer <span class="type">: CALayer</span></span><span class="note">15 texture</span></li>
             <li><span class="node">placeholderLayer <span class="type">: CATextLayer</span></span><span class="note">"Search", Medium 12</span></li>
             <li><span class="node">clippingLayer <span class="type">: CALayer</span></span><span class="note">selection, text, caret (as 15)</span></li>
@@ -436,11 +436,12 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
       <tr><td><code>Sources/LaunchpadAwakenerSharedUI/LaunchpadStyleSetting.swift</code> · <code>LaunchpadStyleSetting</code></td><td><span class="tag tag-added">新增</span></td><td><code>@Observable</code>，读写偏好键（可注入 <code>UserDefaults</code>），关掉时删键</td><td>两个 App 的开关共用</td><td class="numeric">2</td></tr>
       <tr><td><code>Sources/LaunchpadAwakenerAppUI/ControlPanel/ControlPanelViewController.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>「Launchpad」一节加「iOS style」一行</td><td>注入版的入口</td><td class="numeric">2</td></tr>
       <tr><td><code>Sources/LaunchpadAwakenerStandaloneCore/StandaloneSettings.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>设置窗口加「iOS Style:」一行</td><td>独立版的入口</td><td class="numeric">2</td></tr>
-      <tr><td><code>Sources/LaunchpadAwakenerPrivateInterfaces/include/LaunchpadAwakenerPrivateInterfaces.h</code></td><td><span class="tag tag-changed">修改</span></td><td>声明 <code>CABackdropLayer</code>（<code>groupName</code>、<code>scale</code>、<code>marginWidth</code>、<code>windowServerAware</code>）、<code>CASDFLayer</code>、<code>CASDFElementLayer</code>、<code>CASDFOutputEffect</code> 的用到的成员</td><td>系统框架的私有类一律声明后直接调</td><td class="numeric">3</td></tr>
-      <tr><td><code>Sources/LaunchpadAwakenerSpringboardCore/System/SpringboardGlassLayer.swift</code> · <code>SpringboardGlassLayer</code></td><td><span class="tag tag-added">新增</span></td><td>自搭玻璃；形状与背板一起设、一起动画；建不出时退回 15 的模糊；四个玻璃类弱链接，先 <code>NSClassFromString</code> 确认再用</td><td>两个宿主共用的玻璃</td><td class="numeric">3</td></tr>
-      <tr><td><code>Sources/LaunchpadAwakenerSpringboardCore/System/SpringboardGlassParameters.swift</code> · <code>SpringboardGlassParameters</code></td><td><span class="tag tag-added">新增</span></td><td>26、27 各一套、浅深各一组、按形状短边连续计算的参数表</td><td>参数单独一处，系统升级后照实现说明重取</td><td class="numeric">3</td></tr>
+      <tr><td><code>Sources/LaunchpadAwakenerPrivateInterfaces/include/LaunchpadAwakenerPrivateInterfaces.h</code></td><td><span class="tag tag-changed">修改</span></td><td>声明 <code>CABackdropLayer</code>（<code>groupName</code>、<code>scale</code>、<code>marginWidth</code>、<code>windowServerAware</code>）、<code>CASDFLayer</code>、<code>CASDFElementLayer</code>、<code>CASDFOutputEffect</code>、高光用的 <code>CASDFEffect</code> 与 <code>CASDFKeyFillHighlightEffect</code> 的用到的成员</td><td>系统框架的私有类一律声明后直接调</td><td class="numeric">3</td></tr>
+      <tr><td><code>Sources/LaunchpadAwakenerSpringboardCore/System/SpringboardGlassLayer.swift</code> · <code>SpringboardGlassLayer</code></td><td><span class="tag tag-added">新增</span></td><td>自搭玻璃；背板之上一层高光；形状、背板与高光一起设、一起动画；建不出时退回 15 的模糊；玻璃类弱链接，先 <code>NSClassFromString</code> 确认再用</td><td>两个宿主共用的玻璃</td><td class="numeric">3</td></tr>
+      <tr><td><code>Sources/LaunchpadAwakenerSpringboardCore/System/SpringboardGlassParameters.swift</code> · <code>SpringboardGlassParameters</code></td><td><span class="tag tag-added">新增</span></td><td>26、27 各一套、浅深各一组、按形状短边连续计算的参数表，取自活动窗口，含高光的参数</td><td>参数单独一处，系统升级后照实现说明重取</td><td class="numeric">3</td></tr>
       <tr><td><code>Tests/LaunchpadAwakenerSpringboardCoreTests/SpringboardGlassLayerTests.swift</code></td><td><span class="tag tag-added">新增</span></td><td>层级与滤镜输入、背板随形状、动画、退回；离屏渲染</td><td>第 3 步的行为</td><td class="numeric">3</td></tr>
       <tr><td><code>Tests/LaunchpadAwakenerSpringboardCoreTests/SystemPrivateInterfaceTests.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>实际调用一次新声明的方法</td><td>项目规则</td><td class="numeric">3</td></tr>
+      <tr><td><code>Tests/LaunchpadAwakenerSpringboardCoreTests/SpringboardGlassReadingsTests.swift</code>、<code>Tests/LaunchpadAwakenerSpringboardCoreTests/Resources/GlassActiveReadings.json</code>、<code>Package.swift</code></td><td><span class="tag tag-added">新增</span> / <span class="tag tag-changed">修改</span></td><td>两个系统 11 个尺寸、浅深两色的活动窗口读数存成夹具，逐项核对参数表；测试目标带上这份资源</td><td>下次重读后改表有据可查</td><td class="numeric">3</td></tr>
       <tr><td><code>Sources/LaunchpadAwakenerSpringboardCore/Interface/SpringboardMetrics.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>iOS 胶囊的收起与展开尺寸、位置；托管框的几何</td><td>搜索胶囊</td><td class="numeric">4</td></tr>
       <tr><td><code>Sources/LaunchpadAwakenerSpringboardCore/Interface/SpringboardControlLayers.swift</code> · <code>SpringboardSearchCapsuleLayer</code></td><td><span class="tag tag-added">新增</span></td><td>玻璃底、放大镜、占位文字；收起与展开两种排布及其动画；复用 15 的文字区与清除按钮</td><td>搜索胶囊</td><td class="numeric">4</td></tr>
       <tr><td><code>Sources/LaunchpadAwakenerSpringboardCore/Interface/SpringboardInterface.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>按样式建 15 的搜索框或胶囊；托管框的几何取展开后的</td><td>搜索胶囊</td><td class="numeric">4</td></tr>
@@ -547,6 +548,7 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
     <summary>开关</summary>
     <div class="details-body">
       <ul>
+        <li><strong>现状</strong>：下面这个键与两行开关已换成拆开关提案的四个布尔键（<code>springboard-ios-opening-animation</code>、<code>springboard-ios-folders</code>、<code>springboard-glass</code>、<code>springboard-ios-badges</code>）与各自的开关；<code>springboard-style</code> 只在新键缺失时读，值为 <code>ios</code> 时四项都读作开。</li>
         <li><strong>一个偏好键，两个 App 共用</strong>：<code>com.apple.dock</code> 域的 <code>springboard-style</code>，值为 <code>ios</code> 时是 iOS 风格，其他或没有时是 15。和其他 <code>springboard-*</code> 键放在一起，注入版的 Dock 与独立版都已经读这个域，下次打开就生效，不需要经 payload 通道传。键名与取值定义在不依赖任何东西的 <code>LaunchpadAwakenerShared</code>，App 与界面层都从这里取。</li>
         <li><strong>两个 App 各加一行</strong>：
           <ul>
@@ -569,7 +571,7 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
         <li><strong>形状可以动画</strong>：在一个动画事务里改 <code>shapeFrame</code> 与 <code>cornerRadius</code>，背板与形状按事务的时长和曲线一起动；文件夹的放大动画用它（另一份提案）。</li>
         <li><strong>参数是内置的表</strong>：活动窗口里 regular 的浅色、深色各一组，26 与 27 各一套；随尺寸变的输入按形状短边连续计算，规律是从两台测试机上的 <code>NSGlassEffectView</code> 读出来的，取自哪个构建写在代码注释与实现说明里。滤镜的每个输入都设（新建的滤镜输入全是空的），设之前按本机滤镜的 <code>inputKeys</code> 过滤，26 缺的输入自然不设。随尺寸变的输入经 <code>filters.glassBackground.&lt;输入名&gt;</code> 设，和形状一起随事务动画。明暗跟系统外观，每次 <code>show</code> 读一次。</li>
         <li><strong>画不出就退回</strong>：某个类或滤镜在当前系统上不存在（创建失败）时，<code>SpringboardGlassLayer</code> 退回 15 的模糊（<code>QuartzCorePrivate.blurAndSaturationFilters()</code> 的背板）加同样的圆角，并留一条日志；不会让 iOS 风格整个失效。</li>
-        <li><strong>按活动窗口的样子画，带高光层</strong>：<code>NSGlassEffectView</code> 只在窗口是 key 时显示高光层，参数也换一套。Launchpad 的窗口从来不是 key，但用户在宣传视频与 Dock 上看到的是活动的样子：一圈柔和亮边。所以参数取活动窗口的读数，高光层一直画：一个与形状相同的 <code>CASDFLayer</code>，<code>effect</code> 是 <code>CASDFKeyFillHighlightEffect</code>，经 <code>vibrantColorMatrix</code> 滤镜着色，跟着形状一起动画。只照非活动窗口画时，滤镜自带的暗边露在外面，玻璃边上是一圈 1 像素的暗线（2026-12-20 前的样子）。目标是宣传视频的样子：左上角与右下角更亮，没有暗线。为此高光的角度从 SwiftUI 那棵 y 轴朝下的树换算到我们 y 轴朝上的树（π − θ）；27 的高光借 26 的几何、关掉滤镜的暗边，刻意不照 27 系统。</li>
+        <li><strong>按活动窗口的样子画，带高光层</strong>：<code>NSGlassEffectView</code> 只在窗口是 key 时显示高光层，参数也换一套。Launchpad 的窗口从来不是 key，但用户在宣传视频与 Dock 上看到的是活动的样子：一圈柔和亮边。所以参数取活动窗口的读数，高光层一直画：一个与形状相同的 <code>CASDFLayer</code>，<code>effect</code> 是 <code>CASDFKeyFillHighlightEffect</code>，经 <code>vibrantColorMatrix</code> 滤镜着色，跟着形状一起动画。目标是宣传视频的样子：左上角与右下角更亮，没有暗线。为此高光的角度从 SwiftUI 那棵 y 轴朝下的树换算到我们 y 轴朝上的树（π − θ）；27 的高光借 26 的几何，背板滤镜暗边的色偏设 0、强度照读数，刻意不照 27 系统。</li>
         <li><strong>整屏背景不变</strong>：两种模式下都是 15 的模糊壁纸（或 <code>springboard-background</code> 选的 Dock 玻璃）。</li>
       </ul>
     </div>
@@ -649,7 +651,8 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
 <span class="token-comment">/// One shape of glass, drawn the way `NSGlassEffectView` draws it, inside our own layer tree.</span>
 <span class="token-keyword">package final class</span> <span class="token-type">SpringboardGlassLayer</span>: <span class="token-type">CALayer</span> {
     <span class="token-keyword">package enum</span> <span class="token-type">Appearance</span>: <span class="token-type">Sendable</span> { <span class="token-keyword">case</span> light, dark }
-    <span class="token-keyword">package init</span>(appearance: <span class="token-type">Appearance</span>, groupName: <span class="token-type">String</span>)
+    <span class="token-comment">/// `components`: the QuartzCore classes and filter it is built from; tests swap them to reach the fallback.</span>
+    <span class="token-keyword">package init</span>(appearance: <span class="token-type">Appearance</span>, groupName: <span class="token-type">String</span>, components: <span class="token-type">Components</span> = .system)
     <span class="token-comment">/// The shape, in this layer's coordinates. Set inside an animated transaction to animate it,</span>
     <span class="token-comment">/// together with the backdrop that follows it.</span>
     <span class="token-keyword">package var</span> shapeFrame: <span class="token-type">CGRect</span> { <span class="token-keyword">get set</span> }
@@ -707,7 +710,7 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
 <section id="steps">
   <h2>落地步骤</h2>
   <details>
-    <summary>6 步加 1 个检查点，全部完成（C1 中注入版在 27 上未验）</summary>
+    <summary>6 步加 1 个检查点，全部完成</summary>
     <div class="details-body">
       <ol>
         <li><strong>样式开关的偏好与界面层的分支</strong>（已完成） —— 改动地图 <code>LaunchpadStyleIdentity</code>、<code>SpringboardPreferences</code>、<code>SpringboardController</code> / <code>SpringboardInterface</code>（读一次）、术语表
@@ -729,7 +732,7 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
         <li><strong>两个宿主共用的玻璃</strong>（已完成） —— 私有接口头文件、<code>SpringboardGlassLayer</code>、<code>SpringboardGlassLayerTests</code>、<code>SystemPrivateInterfaceTests</code>、<code>CLAUDE.md</code>
           <ul>
             <li>依赖：无</li>
-            <li>行为：<code>buildsBackdropWithGlassFilterAndSignedDistanceFieldShape</code>；<code>keepsBackdropAroundShapeWhenShapeMoves</code>；<code>animatesShapeAndBackdropInOneTransaction</code>；<code>picksParametersByShapeSize</code>；<code>picksLightOrDarkParameters</code>；<code>fallsBackToBlurWhenGlassCannotBeBuilt</code>；<code>rendersUnderScaleTransform</code></li>
+            <li>行为：<code>buildsBackdropWithGlassFilterAndSignedDistanceFieldShape</code>；<code>keepsBackdropAroundShapeWhenShapeMoves</code>；<code>animatesShapeAndBackdropInOneTransaction</code>；<code>picksParametersByShapeSize</code>；<code>picksLightOrDarkParameters</code>；<code>fallsBackToBlurWhenGlassCannotBeBuilt</code>；<code>rendersUnderScaleTransform</code>；<code>buildsHighlightOverBackdrop</code>；<code>animatesHighlightWithShape</code>；<code>lightsTopLeftAndBottomRightCorners</code>；<code>leavesNoDarkLineAlongStraightEdges</code>；<code>turnsDarkEdgeOffByColorBias</code>；<code>tableEqualsReadings</code>；<code>highlightEqualsReadings</code></li>
             <li>验收：先在 26 虚拟机与测试 MacBook 上用 <code>osascript -l JavaScript</code> 读新声明方法的类型编码，两边一致才写声明；26 虚拟机上跑「前期调研」那个离屏实验，记下能不能搭出（搭不出就在 26 上退回模糊）；离屏 <code>CARenderer</code> 渲染的单元测试退出码 0；参数表的数值与取自哪个系统写进实现说明</li>
             <li>证据：新声明的编码在 26.6.2 虚拟机、27.2.1 MacBook 与开发机上逐字相同；26 上同一搭法的离屏探针退出码 0（形状内差 62.98、形状外 0.00）；<code>swift test --filter "SpringboardGlassLayerTests|SystemPrivateInterfaceTests"</code> → 退出码 0（19 个），全量退出码 0</li>
           </ul>
@@ -760,10 +763,10 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
         </li>
       </ol>
       <div class="callout callout-note">
-        <p class="callout-title">C1. 检查点：iOS 风格的地基在两版、两个系统上都能用（已完成，注入版在 27 上未验） —— 依赖：步骤 2、3、4、5、6</p>
+        <p class="callout-title">C1. 检查点：iOS 风格的地基在两版、两个系统上都能用（已完成） ——依赖：步骤 2、3、4、5、6</p>
         <ul>
           <li>验收：要你看：测试 MacBook（27）与 26 虚拟机，注入版与独立版各打开开关、打开与收起一次 Launchpad、点一次搜索；关掉开关后一切回到 15</li>
-          <li>证据：MacBook 27.2.1 独立版：控制面板开关三次切换，<code>defaults read</code> 依次为 <code>ios</code>、无、<code>ios</code>；自检「the iOS style, search capsule collapsed 62×30 expanded 250×30, glass」；60 帧录屏里飞入约 0.4 秒、外圈最后到，收起修复后约 0.13 秒边放大边淡出（修前两三帧就没了，见决策日志），关掉开关后回到 15 的淡出；胶囊点进去展开、打「safari」出结果。26.6.2 虚拟机：独立版自检玻璃建成；只换 payload 的注入版签名 23 个全吻合、hook 装上，截图里有玻璃胶囊。MacBook 上注入版的开发版卡在等 daemon 回话（与本分支无关），27 的注入版没验；独立版设置窗口的开关没点（要从 Dock 菜单打开）</li>
+          <li>证据：MacBook 27.2.1 独立版：控制面板开关三次切换，<code>defaults read</code> 依次为 <code>ios</code>、无、<code>ios</code>；自检「the iOS style, search capsule collapsed 62×30 expanded 250×30, glass」；60 帧录屏里飞入约 0.4 秒、外圈最后到，收起约 0.13 秒边放大边淡出，关掉开关后回到 15 的淡出；胶囊点进去展开、打「safari」出结果。26.6.2 虚拟机：独立版自检玻璃建成；只换 payload 的注入版签名 23 个全吻合、hook 装上，截图里有玻璃胶囊。MacBook 上注入版：注入后 23 个签名全吻合，打开 Launchpad 是 iOS 风格、顶部玻璃胶囊；独立版设置窗口的开关没点（要从 Dock 菜单打开）</li>
         </ul>
       </div>
     </div>
@@ -773,7 +776,7 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
 <section id="results">
   <h2>实测结果</h2>
   <ul>
-    <li><strong>完整验证</strong>：<code>queued-build swift test</code>（全量）退出码 0，SpringboardCore 415 个、其余各组全部通过；两个 scheme 的 <code>RunScript.sh --no-launch</code> 退出码 0，切片 <code>x86_64 arm64 arm64e</code>。</li>
+    <li><strong>完整验证</strong>：（正式收尾时填：所有分支合进来后的全量 <code>swift test</code> 与两个 scheme 的构建。）</li>
     <li><strong>测试机</strong>（C1，详见实现说明「iOS 风格在测试机上」）：</li>
   </ul>
   <div class="table-wrap">
@@ -782,24 +785,28 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
     <tbody>
       <tr><td>开关写偏好</td><td>控制面板切三次，<code>defaults read</code> 依次为 <code>ios</code>、无、<code>ios</code></td><td>没测</td></tr>
       <tr><td>玻璃建成（自检）</td><td>是，胶囊 62×30 / 250×30</td><td>是</td></tr>
-      <tr><td>飞入</td><td>约 0.4 秒，外圈最后到（60 帧录屏）</td><td>截图正常，录屏没录成</td></tr>
-      <tr><td>收起</td><td>修前两三帧就没了，修后约 0.13 秒边放大边淡出</td><td>没录</td></tr>
+      <tr><td>飞入</td><td>约 0.4 秒，外圈最后到（60 帧录屏）</td><td>截图正常，没录屏</td></tr>
+      <tr><td>收起</td><td>约 0.13 秒边放大边淡出</td><td>没录</td></tr>
       <tr><td>搜索胶囊</td><td>点进去展开、打「safari」出结果</td><td>截图里有玻璃胶囊</td></tr>
-      <tr><td>注入版</td><td>没验：开发版的 daemon 不回话</td><td>只换 payload 注入，23 个签名全吻合</td></tr>
+      <tr><td>注入版</td><td>23 个签名全吻合，打开是 iOS 风格与玻璃胶囊</td><td>只换 payload 注入，23 个签名全吻合</td></tr>
     </tbody>
   </table>
   </div>
-  <div class="callout callout-warning">
-    <p><strong>没做的验证</strong>：MacBook 上注入版（daemon 卡住，与本分支无关）；独立版设置窗口里的开关（要从 Dock 菜单打开）。</p>
-  </div>
+  <ul>
+    <li><strong>玻璃按活动窗口画</strong>（2026-12-20，详见实现说明「验证」）：新声明的 <code>CASDFKeyFillHighlightEffect</code> 各属性的类型编码在两个系统上一致；夹具逐项核对两个系统 11 个尺寸、浅深两色的读数。MacBook 注入版深色、iOS 风格下：文件夹底板左上、右下两个角的亮边比内侧高 17，左右直边没有暗线，面板一圈亮边、左上与右下的弧最亮，与宣传视频那一帧一致。26 虚拟机只换 payload：左上与右下的弧变亮，没有暗线。</li>
+    <li><strong>前期调研里待验证的那条已证实</strong>：背板 <code>windowServerAware = NO</code> 采得到同一窗口里下层的内容，C1 截图里胶囊透出下面的壁纸，不是空白。</li>
+  </ul>
 </section>
 
 <section id="follow-ups">
   <h2>后续项</h2>
   <ul>
-    <li><strong>全量测试里偶发失败的一条</strong>：<code>DockAppsIconHostTests</code> 的「an executable that cannot run puts the cannot-open slash…」在负载高时失败过一次，单独跑与重跑都通过；与本分支无关，留给单独排查。</li>
+    <li><strong>全量测试里偶发失败的一条</strong>：<code>DockAppsIconHostTests</code> 的「an executable that cannot run puts the cannot-open slash…」在负载高时失败过，单独跑与重跑都通过；与本分支无关，留给单独排查。</li>
     <li><strong>补齐两处插值</strong>：距离场的输出上限没找到公式，26 的高光 spread 在短边 160 到 400 之间只有 192 一个读数，两处都按读数之间直线插值。下次在测试机上取参时，在这两段加密采样，找到规律再改表。</li>
     <li><strong>运行时取玻璃参数</strong>：独立版可以离屏建一个隐藏的 <code>NSGlassEffectView</code>，按目标尺寸把滤镜的输入拷过来，参数就跟着系统走；注入版没有 AppKit，要由 App 取好经 payload 通道送进去。先用内置的表，系统升级后玻璃明显不对再做。</li>
+    <li><strong>26 虚拟机上没测的</strong>：开关写偏好，飞入与收起的录屏（26 上只有截图）。</li>
+    <li><strong>没上屏的</strong>：独立版设置窗口里的开关没点过（要从 Dock 菜单打开）；玻璃改成活动窗口的样子后，独立版只部署、没打开看。</li>
+    <li><strong>用户未确认</strong>：玻璃改成活动窗口的样子后的亮边。</li>
   </ul>
 </section>
 

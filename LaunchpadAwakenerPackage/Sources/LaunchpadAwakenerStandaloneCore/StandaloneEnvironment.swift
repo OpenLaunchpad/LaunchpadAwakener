@@ -19,9 +19,10 @@ enum StandaloneEnvironment {
     /// The Dock's icon size when the preference is missing.
     static let defaultDockIconSize: Float = 64
 
-    /// Where the Dock is and the room 15 left it, worked out from the Dock's preferences: 15 always left
-    /// the Dock its room, hidden or not (`LPSpringboard.showsDock` is always YES), so the grid matches
-    /// 15's even though the window covers the Dock here. The camera housing is the display's own.
+    /// Where the Dock is and the room 15 left it, worked out from the Dock's preferences (15 always left the
+    /// Dock its room, hidden or not: `LPSpringboard.showsDock` is always YES). This is the Dock's real
+    /// geometry, for the self-check's log; the grid leaves it no room, because the window covers the Dock here
+    /// (``StandaloneSpringboardHost/reservesDockRoom``). The camera housing is the display's own.
     @MainActor
     static func dockGeometry(onDisplay displayIdentifier: CGDirectDisplayID) -> SpringboardDockGeometry {
         let orientation = dockPreferences.string(forKey: "orientation").flatMap(DockOrientation.init(rawValue:)) ?? .bottom

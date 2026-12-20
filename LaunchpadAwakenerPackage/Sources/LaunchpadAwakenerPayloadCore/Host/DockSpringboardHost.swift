@@ -42,6 +42,11 @@ final class DockSpringboardHost: SpringboardHost {
         )
     }
 
+    /// The Dock shows above the springboard at its edge, as on macOS 15, so the grid keeps clear of it.
+    var reservesDockRoom: Bool {
+        true
+    }
+
     var iconStyle: SpringboardIconStyle? {
         DockEnvironment.iconAppearance.map(\.springboardIconStyle)
     }
