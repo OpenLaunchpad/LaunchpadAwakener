@@ -17,7 +17,7 @@
 - 点文件夹，它的图标直接放大成屏幕中央一块 3×3 的液态玻璃面板，里面的小图标长成完整的图标；面板上方是左对齐的粗体标题。
 - 背后的主页模糊并蒙上一层暗色，不缩小、不消失。
 - 每页 9 个，在面板里左右翻页，页码点在面板底部。
-- 合上时面板缩回文件夹图标。
+- 合上时面板缩回文件夹图标，图标从面板的大小一路缩回原处。
 - 关着的文件夹图标底板也是玻璃。
 
 布局库不变，切换开关不改用户的文件夹；默认模式仍是 15 的通栏面板。
@@ -91,9 +91,13 @@ iPhone 18 Pro 模拟器（iOS 27.2），打开、合上第 2 页的「Utilities�
   - 背后的主页加高斯模糊（半径 0 → 9）并盖一层暗色（灰 0.157，α 0 → 0.25；UIKit 的 white 0.157 是深灰），约 0.1 秒到位（easeOut）；主页不缩放、不消失。
   - 标题、图标标题与页码点延迟 0.1 秒、用 0.25 秒 easeIn 淡入（录屏里约 0.3 秒全显）。
 - **合上**：
-  - 同一个弹簧反过来，面板缩回文件夹图标的底板矩形，图标缩回缩略图的位置。
+  - 同一个弹簧反过来，面板从当前的形状缩回文件夹图标的底板矩形，当前显示页的图标缩回各自缩略图的位置。
+  - 文件夹图标照 iOS 的做法从面板的大小缩回来：底板（玻璃，以及按下时的压暗层）与缩略网格在合上开始时按每个轴各自的比例放大到面板当时的形状上，再用同一个弹簧缩回原处，每一刻都与面板的形状重合。玻璃的边缘与圆角随缩放一起变大。
+  - 面板当前页上有图标的那几格缩略图，每一刻都落在对应图标的图片上（iOS 的 `_SBInnerFolderIconZoomAnimator`），交叉淡化时两套图标大小、位置一致；没有对应图标的缩略图随网格一起缩放，滚在网格外的缩略图在缩放期间不显示。缩放期间网格不裁剪缩略图，结束后恢复。
+  - 文件夹的标题与角标留在原处、不缩放，随图标一起淡入。
   - 标题、图标标题与页码点 0.1 秒内淡出；背后的模糊与暗色随面板一起退去，约 0.15 秒，没有延迟。
-  - 面板约 0.15 秒缩回图标：合上用同一个弹簧，面板从 0.05 秒起用 0.1 秒线性淡出、文件夹图标同时淡入；0.15 秒交叉淡化结束即算合上完成、拿掉面板，不等弹簧剩下的约 0.35 秒。缩回的是当前显示的那一页。
+  - 面板从 0.05 秒起用 0.1 秒线性淡出、文件夹图标同时淡入；0.15 秒交叉淡化结束即算合上完成、拿掉面板。图标的缩放在图标自己的图层上接着走，约 0.3 秒看上去落定，弹簧的 `settlingDuration`（约 0.5 秒）结束时停。
+  - 缩放没走完时文件夹又打开，或面板被立即撤下，缩放当场拿掉、网格恢复裁剪。减少动态效果、或找不到文件夹图标时只淡入淡出，没有缩放。
 - **中途反转**：合上时打开还没结束，从当前的呈现值开始反向，与 15 的处理相同。
 - **恢复与减少动态效果**：`restore` 重新打开文件夹时直接显示打开状态；打开「减少动态效果」时面板与背景只淡入淡出。
 - **15 模式不变**：仍是通栏面板与 0.25 秒的拉伸。
@@ -126,9 +130,9 @@ iPhone 18 Pro 模拟器（iOS 27.2），打开、合上第 2 页的「Utilities�
 | `Sources/LaunchpadAwakenerSpringboardCore/Interface/SpringboardFolderDisplayPages.swift` · `SpringboardFolderDisplayPages` | 新增 | 把库里的页排成一列、每 9 个一页；显示位置与库里位置互相换算 | 库不变 | 2 |
 | `Sources/LaunchpadAwakenerSpringboardCore/Interface/SpringboardOpenFolder.swift` · `SpringboardOpenFolder` | 新增 | 两种面板共用的接口：开合、命中测试、页、标题编辑 | 界面不关心是哪种面板 | 3 |
 | `Sources/LaunchpadAwakenerSpringboardCore/Interface/SpringboardFolderPanel.swift` | 修改 | 实现 `SpringboardOpenFolder`，行为不变 | 15 模式 | 3 |
-| `Sources/LaunchpadAwakenerSpringboardCore/Interface/SpringboardIOSFolderPanel.swift` · `SpringboardIOSFolderPanel` | 新增 | 玻璃面板、标题、页、页码点；弹簧放大与合上、淡入淡出、中途反转、恢复与减少动态效果；背后主页的模糊与暗色 | iOS 的开合 | 3、4 |
+| `Sources/LaunchpadAwakenerSpringboardCore/Interface/SpringboardIOSFolderPanel.swift` · `SpringboardIOSFolderPanel`、`SpringboardFolderIconZoom` | 新增 | 玻璃面板、标题、页、页码点；弹簧放大与合上、淡入淡出、中途反转、恢复与减少动态效果；背后主页的模糊与暗色；合上时文件夹图标从面板大小缩回（`SpringboardFolderIconZoom`） | iOS 的开合 | 3、4 |
 | `Sources/LaunchpadAwakenerSpringboardCore/Interface/SpringboardInterface.swift` | 修改 | 按样式建面板；开合、`restore`、命中测试经 `SpringboardOpenFolder` | 接入 | 3 |
-| `Sources/LaunchpadAwakenerSpringboardCore/Interface/SpringboardItemLayer.swift` | 修改 | iOS 风格下底板换成 `SpringboardGlassLayer`，缩略网格沿用 15 的 | 关着的文件夹图标 | 4 |
+| `Sources/LaunchpadAwakenerSpringboardCore/Interface/SpringboardItemLayer.swift` | 修改 | iOS 风格下底板换成 `SpringboardGlassLayer`，缩略网格沿用 15 的；`folderIconZoom` 记着合上时留在图标上的缩放 | 关着的文件夹图标；缩放跨过面板的生命周期 | 3、4 |
 | `Sources/LaunchpadAwakenerSpringboardCore/Interface/SpringboardFolderMetrics.swift` · `SpringboardFolderMetrics` | 修改 | 加 `thumbnailFrames(inBackdrop:)` 与 `thumbnailSpacing`：15 的缩略网格把九个缩略图排在哪 | 两种风格共用，iOS 面板开合对着它 | 4 |
 | `Sources/LaunchpadAwakenerSpringboardCore/Interface/SpringboardInterface+Dragging.swift` | 修改 | `evaluateDrag` 用 iOS 面板的矩形；`editForDrop`、`carryDraggedItemIntoOpenFolder` 经 `SpringboardFolderDisplayPages` 换算；拖动时的空页 | 拖进拖出 | 5 |
 | `Sources/LaunchpadAwakenerSpringboardCore/Interface/SpringboardPagedGrids.swift`、`SpringboardPageGrid.swift`、`SpringboardMetrics.swift` | 修改 | 可选的列数与页码点的居中宽度，默认值不变 | 面板里是 3 列、页码点按面板居中 | 3 |
@@ -143,7 +147,7 @@ iPhone 18 Pro 模拟器（iOS 27.2），打开、合上第 2 页的「Utilities�
 | `Tests/LaunchpadAwakenerSpringboardCoreTests/SpringboardIOSFolderMetricsTests.swift` | 新增 | 面板尺寸公式、居中、圆角比例、标题与页码点的位置 | 第 1 步的行为 | 1 |
 | `Tests/LaunchpadAwakenerSpringboardCoreTests/SpringboardFolderMetricsTests.swift` | 修改 | 缩略图的位置 | 第 4 步的行为 | 4 |
 | `Tests/LaunchpadAwakenerSpringboardCoreTests/SpringboardFolderDisplayPagesTests.swift` | 新增 | 切页、换算、交界、满页、拖动时的空页 | 第 2 步的行为 | 2 |
-| `Tests/LaunchpadAwakenerSpringboardCoreTests/SpringboardIOSFolderAnimationTests.swift` | 新增 | 起止几何、弹簧参数、淡入淡出时序、中途反转、恢复、减少动态效果 | 第 3、4 步的行为 | 3、4 |
+| `Tests/LaunchpadAwakenerSpringboardCoreTests/SpringboardIOSFolderAnimationTests.swift` | 新增 | 起止几何、弹簧参数、淡入淡出时序、中途反转、恢复、减少动态效果；合上时图标的缩放与收尾 | 第 3、4 步的行为 | 3、4 |
 | `Tests/LaunchpadAwakenerSpringboardCoreTests/SpringboardIOSFolderDraggingTests.swift` | 新增 | 拖出面板关闭、拖进放在当前显示页末尾、放下的编辑换算正确 | 第 5 步的行为 | 5 |
 | `Tests/LaunchpadAwakenerSpringboardCoreTests/SpringboardIOSFolderRenamingTests.swift`、`Tests/LaunchpadAwakenerTextInputCoreTests/`（消息与建框的测试）、`Tests/LaunchpadAwakenerPayloadCoreTests/TextInputHelperClientTests.swift` | 新增 / 修改 | 新字段的编解码与缺省 | 第 6 步的行为 | 6 |
 | `Documentations/Internal/LaunchpadReplica.md` | 修改 | iOS 式文件夹：几何、显示分页的换算规则、开合时序 | 文档与代码同批 | 1–6 |
@@ -180,7 +184,12 @@ click folder icon
                   icons → their cells
        0 – 0.1 s  springboard blur 0 → 9, dark tint (gray 0.157) α 0 → 0.25 (easeOut)
        0.1 – 0.35 title, icon labels, page dots α 0 → 1                   (easeIn)
-close: labels out < 0.1 s · panel back to icon ≈ 0.15 s · blur / tint out alongside
+close: labels out < 0.1 s · blur / tint out within 0.15 s
+       spring     panel shape → icon plate; page icons → thumbnails
+                  + folder icon plate + thumbnail grid: zoomed onto panel shape → home (same spring)
+                  + thumbnails ride the panel icons' pictures
+       0.05 – 0.15 s  panel α 1 → 0, folder icon α 0 → 1 (linear); close done, panel removed
+       ≈ 0.3 s    folder icon lands; ≈ 0.5 s spring settles; title stays home, unscaled
 ```
 
 拖动放下的换算：
@@ -303,6 +312,10 @@ protocol SpringboardOpenFolder: AnyObject {       // internal, like SpringboardF
 
 - **弹簧**：`CASpringAnimation(mass: 1, stiffness: 341.51, damping: 36.96)`，`timingFunction` linear；动画时长取 `settlingDuration`。
 - **每个轴各自的比例**：起始矩形是文件夹图标的底板矩形（屏幕坐标），结束矩形是 `panelFrame`；形状矩形在两者之间插值，不强制正方形。
+- **合上时图标的缩放**（`SpringboardFolderIconZoom`，在图标的 `jitterLayer` 坐标里算）：S0 是合上开始时面板 `maskLayer` 的呈现矩形，P 是底板矩形，每个轴 s = S0 / P。剩余比例 g(t) = (1 + ωt)·e^(−ωt)，ω = √(k / m)（阻尼比与 1 相差不到 1e-6，按临界阻尼算）；t 时刻的缩放把点 p 映到 P 中心 + (S0 中心 − P 中心)·g + (1 + (s − 1)·g)·(p − P 中心)。
+  - 底板、压暗层与缩略网格（锚点在 a）各加一个 `transform` 弹簧：起点是自身的 transform 再缩放 s、平移 (S0 中心 − P 中心) + (s − 1)·(a − P 中心)，终点是自身的 transform。
+  - 第 i 格缩略图在屏幕上的矩形 R(t) = T + (I − T)·g，I 是面板第 i 个图标的图片开始时的呈现矩形，T 是缩略图的静止矩形；`position` 与 `bounds` 的关键帧取 R(t) 在缩放之前的位置，每 1/120 秒一帧、linear，最后一帧是模型值。只加动画，不改 Dock 的 `ECImageGridLayer` 里各层的模型值。
+  - 缩放期间关掉网格到缩略图之间各层的 `masksToBounds`，记在 `SpringboardItemLayer.folderIconZoom`。缩放结束（事务的完成回调，且仍是同一次缩放）、文件夹再打开（`showOpen` / `animateOpen`）或面板 `removeAtOnce` 时拿掉动画、恢复裁剪。
 - **交界的规则**：`storedPosition` 落在两页交界时取前一页末尾，前一页已满（等于 `itemsPerPage`）则取后一页的 0。
 
 ## 影响
@@ -333,7 +346,7 @@ iOS 风格下文件夹的开合、面板、标题、翻页与关着的图标都�
    - 证据：`--filter SpringboardFolderDisplayPagesTests` 退出码 0，12 个测试通过（先红：类型不存在），其中 `storesDropWhereItWasShown` 把换算结果经 `LaunchpadStore.moveItem` 写进库再读回核对；全量 `swift test` 退出码 0
 3. **iOS 面板的开与合**（已完成） —— `SpringboardOpenFolder`、`SpringboardFolderPanel`（遵循）、`SpringboardIOSFolderPanel`、`SpringboardInterface`、`SpringboardIOSFolderAnimationTests`
    - 依赖：步骤 1、2
-   - 行为：`growsPanelFromFolderIconPlateOnEachAxis`；`growsFirstPageIconsFromMiniGridCells`；`usesSpringBoardFolderSpring`；`blursAndTintsSpringboardWithoutScalingIt`；`fadesLabelsAfterDelay`；`reversesOpeningWhenClosedMidway`；`showsOpenWithoutAnimationOnRestore`；`onlyFadesWhenReduceMotionIsOn`；`keepsLaunchpad15PanelInDefaultStyle`
+   - 行为：`growsPanelFromFolderIconPlateOnEachAxis`；`growsFirstPageIconsFromMiniGridCells`；`usesSpringBoardFolderSpring`；`blursAndTintsSpringboardWithoutScalingIt`；`fadesLabelsAfterDelay`；`reversesOpeningWhenClosedMidway`；`showsOpenWithoutAnimationOnRestore`；`onlyFadesWhenReduceMotionIsOn`；`keepsLaunchpad15PanelInDefaultStyle`；`zoomsFolderIconPlateAlongClosingPanelShape`；`zoomsThumbnailsOntoClosingPanelIcons`；`keepsFolderTitleInPlaceWhileClosing`；`restoresThumbnailClippingWhenZoomEnds`；`leavesNoZoomWhenDismissedWhileClosing`；`leavesNoZoomWhenReopenedMidZoom`；`closesWithoutZoomWhenReduceMotionIsOn`
    - 验收：单元测试退出码 0；测试 MacBook 上录下开合，与模拟器的录屏（`/tmp/claude/folder-reference/`）逐帧对照：打开约 0.3 秒、模糊约 0.1 秒到位，合上约 0.15 秒；要你看：两段录屏
    - 证据：`--filter SpringboardIOSFolderAnimationTests` 11 个测试与 15 的两组文件夹动画测试退出码 0，全量 `swift test` 退出码 0，两个 scheme 构建退出码 0；MacBook 注入版录屏逐帧：打开约 0.3 秒、模糊约 0.07–0.1 秒到位、标题约 0.1 秒起淡入，合上约 0.13 秒、模糊同时退去，与模拟器录屏一致；要你看：两段录屏（面板底在第 4 步换成玻璃前几乎看不出）
 4. **玻璃面板与关着的文件夹底板**（已完成） —— `SpringboardIOSFolderPanel`（玻璃）、`SpringboardItemLayer`、`SpringboardIOSFolderAnimationTests`
@@ -405,3 +418,5 @@ C1. **检查点：iOS 式文件夹在两版、两个系统上都对**（已完�
 | 2026-12-19 | 文档按第 2 轮自审对齐：协议签名、时序图的暗色、配套文档、第 5 步的文件 | 正文与实现不符 |
 | 2026-12-19 | 实现完成，待用户看过后收尾 | 自审两轮：第 1 轮 5 条（修 3 条、文档 1 条、不修 1 条），第 2 轮 4 条建议（修 2 条、文档 1 条、疑似误报 1 条），复核全部通过 |
 | 2026-12-20 | 关着的文件夹的缩略图改回 15 的大小与排法，只保留玻璃底板；去掉 iOS 小格的换算与 152 点的参考底板 | 用户看过后觉得照 iOS 比例缩出来的预览太小；开合仍对着缩略图的位置，面板的打开与合上不变 |
+| 2026-12-20 | 合上时文件夹图标照 iOS 从面板的大小缩回：底板与缩略网格随面板的形状一起缩，缩略图落在面板图标的图片上，标题留在原处淡入；玻璃的边缘与圆角随缩放一起变大 | 60 fps 录屏里面板还差约四分之三路程、比图标大不少时就淡没了，图标在原处整个冒出来；用户选了 iOS 的做法，没选让面板再多缩一段 |
+| 2026-12-20 | 缩放期间网格不裁剪缩略图，滚在网格外的缩略图用一段透明的动画藏住 | 缩略图要跟着面板图标走出网格边界；文件夹多于 9 个 App 时网格下面还排着缩略图，不藏就会露出来 |
