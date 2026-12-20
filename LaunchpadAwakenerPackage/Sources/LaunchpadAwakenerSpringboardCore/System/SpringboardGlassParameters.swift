@@ -153,8 +153,9 @@ package struct SpringboardGlassParameters: Equatable, Sendable {
         }
     }
 
-    /// macOS 27.2.1, in a key window. Samples (short side: blur opacity 0 / 1, shadow opacity / radius,
-    /// margin, output maximum, highlight spread; light unless marked): 250 × 30: 0 / 0, 0.04 / 4, 16, 8.89035767,
+    /// macOS 27.2.1, in a key window, but for the highlight's shape and the filter's dark edge, which follow 26
+    /// (see below). Samples (short side: blur opacity 0 / 1, shadow opacity / radius, margin, output maximum,
+    /// highlight spread as read; light unless marked): 250 × 30: 0 / 0, 0.04 / 4, 16, 8.89035767,
     /// 80°. 84 × 84 dark: 0.166666657 / 0.0833333284, 0.156666666 / 8.16666667, 29.4, 10.5523387, 80°. 160 × 160:
     /// 0.8 / 0.4, 0.4 / 24, 56, 37.9027993, 86.67°. 560 × 640: 0.8 / 0.4, 0.4 / 24, 196, 37.9027993, 90°.
     private static func macOS27(appearance: SpringboardGlassLayer.Appearance, shortSide: Double) -> SpringboardGlassParameters {
@@ -194,7 +195,10 @@ package struct SpringboardGlassParameters: Equatable, Sendable {
             "inputKeyFillHighlightAngle": .number(Double.pi / 2),
             "inputKeyFillHighlightAmount": .number(0.4),
             "inputKeyFillHighlightEffectOffset": .number(-0.5),
-            "inputKeyFillHighlightColorBias": .number(-0.25),
+            // Deliberately off 27's reading of −0.25, which darkens: that dark edge shows as a line along the
+            // sides the highlight does not reach, which neither 26 nor Apple's pictures have. Its strength stays
+            // as read: a strength of 0 made the filter draw a column of garbage colours along the sides.
+            "inputKeyFillHighlightColorBias": .number(0),
             "inputBlurFillBlurRadius": .number(8),
             "inputBlurFillNormalOpacity": .number(0.5),
             "inputSDRHoldingToneEnabled": .flag(false),
@@ -255,8 +259,12 @@ package struct SpringboardGlassParameters: Equatable, Sendable {
                     : [(70, 8.89035767), (84, 10.5523387), (96, 14.9970132), (120, 24.3277396), (160, 39.8303031)]
             ),
             filterInputs: inputs,
+            // The highlight's shape deliberately follows 26's, not 27's readings, to match 26 and Apple's pictures:
+            // 27 lights the top and bottom (key at 0, fill at π, 80° wide up to a short side of 96 points and 90°
+            // from 192, curvature 0.75, smoothness 8), so its straight sides go unlit. Its colours, strength,
+            // diffuse scales and colour matrix are 27's.
             highlight: Highlight(
-                smoothness: 8,
+                smoothness: 0,
                 // Printed by the filter to four decimals; the same light and dark.
                 colorMatrix: [
                     1.1202, -0.1894, -0.019, 0, 0.1471,
@@ -264,12 +272,10 @@ package struct SpringboardGlassParameters: Equatable, Sendable {
                     -0.0563, -0.1893, 1.1574, 0, 0.1471,
                     0, 0, 0, 1, 0,
                 ],
-                // The key light at an angle of 0, the fill opposite it; each 80° wide up to a short side of 96
-                // points, 90° from 192, straight between.
-                keyAngle: 0,
-                fillAngle: .pi,
-                spread: degrees(80 + 10 * clamped((shortSide - 96) / 96)),
-                curvature: 0.75,
+                keyAngle: -Double.pi / 4,
+                fillAngle: 3 * Double.pi / 4,
+                spread: macOS26HighlightSpread(shortSide: shortSide),
+                curvature: 0.7,
                 diffuseScales: Highlight.DiffuseScales(height: 8, amount: 0.15, spread: 0.65)
             )
         )
@@ -383,16 +389,21 @@ package struct SpringboardGlassParameters: Equatable, Sendable {
                         -0.3509, -1.1799, 2.8809, 0, 0.15,
                         0, 0, 0, 1, 0,
                     ],
-                // The key light at −45°, the fill opposite it at 135°. 90° wide up to a short side of 160 points,
-                // 141.56° at 192 and 160° from 400: only one reading lies between, so a straight line between the
-                // readings.
+                // The key light at −45°, the fill opposite it at 135°, as read: in SwiftUI's layer tree, whose y runs
+                // down. `SpringboardGlassLayer` turns them for its own.
                 keyAngle: -Double.pi / 4,
                 fillAngle: 3 * Double.pi / 4,
-                spread: interpolated(at: shortSide, through: [(160, Double.pi / 2), (192, 2.47065447), (400, degrees(160))]),
+                spread: macOS26HighlightSpread(shortSide: shortSide),
                 curvature: 0.7,
                 diffuseScales: nil
             )
         )
+    }
+
+    /// 26's highlight spread: 90° up to a short side of 160 points, 141.56° at 192 and 160° from 400. Only one
+    /// reading lies between, so a straight line between the readings.
+    private static func macOS26HighlightSpread(shortSide: Double) -> Double {
+        interpolated(at: shortSide, through: [(160, Double.pi / 2), (192, 2.47065447), (400, degrees(160))])
     }
 
     /// `value` held between 0 and 1.

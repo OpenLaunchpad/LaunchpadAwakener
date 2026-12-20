@@ -67,6 +67,11 @@ struct SpringboardGlassReadingsTests {
         }
     }
 
+    /// Where 27's table deliberately departs from its readings, to match 26 and Apple's pictures: the filter's
+    /// dark edge is off (its colour bias 0), and the highlight takes 26's shape. Checked against 26's table instead.
+    static let departingFilterInputsOn27: Set<String> = ["inputKeyFillHighlightColorBias"]
+    static let departingHighlightPropertiesOn27: Set<String> = ["keyAngle", "fillAngle", "keySpread", "fillSpread", "curvature"]
+
     static func isClose(_ read: Double, _ table: Double) -> Bool {
         abs(read - table) <= 1e-6 * max(1, abs(read))
     }
@@ -132,6 +137,10 @@ struct SpringboardGlassReadingsTests {
         #expect(Set(parameters.filterInputs.keys) == Set(reading.filterInputs.keys))
         for (inputName, readValue) in reading.filterInputs.sorted(by: { $0.key < $1.key }) {
             let input = parameters.filterInputs[inputName]
+            if reading.operatingSystemMajorVersion == 27, Self.departingFilterInputsOn27.contains(inputName) {
+                #expect(input == .number(0), "\(inputName) is meant to be off on 27, not \(String(describing: input))")
+                continue
+            }
             #expect(input.map(readValue.matches) == true, "\(inputName): table \(String(describing: input)), read \(readValue)")
         }
     }
@@ -144,16 +153,27 @@ struct SpringboardGlassReadingsTests {
             operatingSystemMajorVersion: reading.operatingSystemMajorVersion
         ))
         let highlight = try #require(parameters.highlight)
+        let isDeparting = reading.operatingSystemMajorVersion == 27
+        let shapeOf26 = try #require(SpringboardGlassParameters.regular(appearance: reading.appearance, shapeSize: reading.size, operatingSystemMajorVersion: 26)?.highlight)
 
-        #expect(Self.isClose(reading.highlightSmoothness, highlight.smoothness))
+        if isDeparting {
+            #expect(highlight.smoothness == shapeOf26.smoothness)
+        } else {
+            #expect(Self.isClose(reading.highlightSmoothness, highlight.smoothness))
+        }
         // Read to the four decimals the filter prints its matrix with.
         #expect(highlight.colorMatrix.map(Double.init).map { ($0 * 10000).rounded() } == reading.highlightColorMatrix.map { ($0 * 10000).rounded() })
         #expect(Self.isClose(reading.highlightColorMatrixClamp, highlight.colorMatrixClamp))
         let effectProperties = Self.effectProperties(of: highlight)
         // 26's effect has no diffuse scales; the table leaves them out there.
         #expect(Set(effectProperties.keys) == Set(reading.highlightEffect.keys))
+        let propertiesOf26 = Self.effectProperties(of: shapeOf26)
         for (propertyName, readValue) in reading.highlightEffect.sorted(by: { $0.key < $1.key }) {
             let property = effectProperties[propertyName]
+            if isDeparting, Self.departingHighlightPropertiesOn27.contains(propertyName) {
+                #expect(property == propertiesOf26[propertyName], "\(propertyName) is meant to be 26's on 27")
+                continue
+            }
             #expect(property.map(readValue.matches) == true, "\(propertyName): table \(String(describing: property)), read \(readValue)")
         }
     }

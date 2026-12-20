@@ -97,7 +97,10 @@ struct SpringboardGlassLayerTests {
         // Opaque white.
         #expect(effect.keyColor?.components == [1, 1, 1, 1])
         #expect(effect.fillColor?.components == [1, 1, 1, 1])
-        #expect(effect.keyAngle == highlight.keyAngle && effect.fillAngle == highlight.fillAngle)
+        // Read as −45° and 135° in SwiftUI's tree, whose y runs down; turned top to bottom for this one: the key
+        // light at the bottom right, the fill at the top left, on both systems.
+        #expect(highlight.keyAngle == -Double.pi / 4 && highlight.fillAngle == 3 * Double.pi / 4)
+        #expect(effect.keyAngle.isApproximately(5 * Double.pi / 4) && effect.fillAngle.isApproximately(Double.pi / 4))
         #expect(effect.keySpread == highlight.keySpread && effect.fillSpread == highlight.fillSpread)
         #expect(effect.keyAmount == 0.5 && effect.fillAmount == 0.5)
         #expect(effect.keyHeight == 1 && effect.fillHeight == 1)
@@ -187,33 +190,120 @@ struct SpringboardGlassLayerTests {
         #expect((cornerRadius.toValue as? NSNumber)?.doubleValue == 40)
     }
 
-    @Test("draws the highlight: the glass's edge is brighter with it than without it, its middle the same")
-    func rendersHighlightAlongEdge() throws {
+    /// An 84-point dark folder plate's glass, with corners of 18, on the canvas — over the stripes, or over a
+    /// plain grey where an edge's own brightness is to be read — with its highlight shown or hidden.
+    private static func renderPlate(
+        operatingSystemMajorVersion: Int,
+        isHighlightHidden: Bool = false,
+        overPlainGrey: Bool = false
+    ) throws -> GlassPixels {
+        var components = SpringboardGlassLayer.Components.system
+        components.operatingSystemMajorVersion = operatingSystemMajorVersion
+        let canvas = try GlassCanvas()
+        if overPlainGrey {
+            let greyLayer = CALayer()
+            greyLayer.frame = canvas.rootLayer.bounds
+            greyLayer.backgroundColor = CGColor(gray: 0.5, alpha: 1)
+            canvas.rootLayer.addSublayer(greyLayer)
+        }
+        let glassLayer = makeGlassLayer(appearance: .dark, components: components, shapeFrame: plateFrame, cornerRadius: plateCornerRadius)
+        glassLayer.highlightLayer?.isHidden = isHighlightHidden
+        canvas.rootLayer.addSublayer(glassLayer)
+        return try canvas.render()
+    }
+
+    private static let plateFrame = CGRect(x: 150, y: 100, width: 84, height: 84)
+    private static let plateCornerRadius: CGFloat = 18
+
+    /// A 3-point square just inside the plate's rim, halfway round the corner on the side of `horizontal` and
+    /// `vertical`. The canvas's y runs up, so the top is maxY.
+    private static func cornerRim(horizontal: CGRectEdge, vertical: CGRectEdge) -> CGRect {
+        let radius = plateCornerRadius
+        let centerX = horizontal == .minXEdge ? plateFrame.minX + radius : plateFrame.maxX - radius
+        let centerY = vertical == .maxYEdge ? plateFrame.maxY - radius : plateFrame.minY + radius
+        let reach = (radius - 2) * 0.7071
+        let pointX = centerX + (horizontal == .minXEdge ? -reach : reach)
+        let pointY = centerY + (vertical == .maxYEdge ? reach : -reach)
+        return CGRect(x: (pointX - 1.5).rounded(), y: (pointY - 1.5).rounded(), width: 3, height: 3)
+    }
+
+    @Test("lights the rim's top-left and bottom-right corners more than the other two, as Apple's pictures do", arguments: [26, 27])
+    func lightsTopLeftAndBottomRightCorners(operatingSystemMajorVersion: Int) throws {
+        let highlighted = try Self.renderPlate(operatingSystemMajorVersion: operatingSystemMajorVersion)
+        let bare = try Self.renderPlate(operatingSystemMajorVersion: operatingSystemMajorVersion, isHighlightHidden: true)
+        func gain(_ horizontal: CGRectEdge, _ vertical: CGRectEdge) -> Double {
+            let rim = Self.cornerRim(horizontal: horizontal, vertical: vertical)
+            return highlighted.meanBrightness(in: rim) - bare.meanBrightness(in: rim)
+        }
+
+        let topLeft = gain(.minXEdge, .maxYEdge)
+        let bottomRight = gain(.maxXEdge, .minYEdge)
+        let topRight = gain(.maxXEdge, .maxYEdge)
+        let bottomLeft = gain(.minXEdge, .minYEdge)
+
+        let description = String(format: "top-left %.1f, bottom-right %.1f, top-right %.1f, bottom-left %.1f", topLeft, bottomRight, topRight, bottomLeft)
+        #expect(min(topLeft, bottomRight) > max(topRight, bottomLeft) + 2, "Corner gains: \(description)")
+    }
+
+    @Test("leaves no dark line along the plate's straight left and right edges", arguments: [26, 27])
+    func leavesNoDarkLineAlongStraightEdges(operatingSystemMajorVersion: Int) throws {
+        let rendered = try Self.renderPlate(operatingSystemMajorVersion: operatingSystemMajorVersion, overPlainGrey: true)
+        // Columns across each straight edge, averaged over its middle 20 points: none of the columns at the edge
+        // may be darker than both the glass just inside and the grey just outside.
+        func columnBrightness(_ column: CGFloat) -> Double {
+            rendered.meanBrightness(in: CGRect(x: column, y: Self.plateFrame.midY - 10, width: 1, height: 20))
+        }
+        for (name, edge, inward) in [("left", Self.plateFrame.minX, CGFloat(1)), ("right", Self.plateFrame.maxX - 1, CGFloat(-1))] {
+            let outside = columnBrightness(edge - 4 * inward)
+            let inside = columnBrightness(edge + 4 * inward)
+            let darkest = [-1, 0, 1, 2].map { columnBrightness(edge + CGFloat($0) * inward) }.min() ?? 0
+            #expect(darkest >= min(outside, inside) - 2, "\(name) edge: darkest \(darkest), outside \(outside), inside \(inside)")
+        }
+    }
+
+    @Test("turns 27's dark edge off by its colour bias and keeps its strength, which at 0 draws garbage on screen")
+    func turnsDarkEdgeOffByColorBias() throws {
+        for appearance in [SpringboardGlassLayer.Appearance.light, .dark] {
+            for size in [CGSize(width: 250, height: 30), CGSize(width: 84, height: 84), CGSize(width: 560, height: 640)] {
+                let parameters = try #require(SpringboardGlassParameters.regular(appearance: appearance, shapeSize: size, operatingSystemMajorVersion: 27))
+                // Read as −0.25, which darkens; 0 leaves the edge as it is.
+                #expect(parameters.filterInputs["inputKeyFillHighlightColorBias"] == .number(0))
+                // As read. A strength of 0 drew a one-pixel column of green and magenta just outside the straight
+                // sides on the test MacBook (27.2.1, 2026-12-20); off screen it draws nothing wrong, so this is
+                // the only check that keeps it away.
+                #expect(parameters.filterInputs["inputKeyFillHighlightAmount"] == .number(0.4))
+            }
+        }
+    }
+
+    @Test("draws the highlight: the glass's rim is brighter with it than without it, its middle the same")
+    func rendersHighlightAlongRim() throws {
         let shapeFrame = CGRect(x: 100, y: 80, width: 150, height: 120)
+        let cornerRadius: CGFloat = 36
         let withHighlight = try GlassCanvas()
-        withHighlight.rootLayer.addSublayer(Self.makeGlassLayer(appearance: .dark, shapeFrame: shapeFrame))
+        withHighlight.rootLayer.addSublayer(Self.makeGlassLayer(appearance: .dark, shapeFrame: shapeFrame, cornerRadius: cornerRadius))
         let withoutHighlight = try GlassCanvas()
-        let bareGlassLayer = Self.makeGlassLayer(appearance: .dark, shapeFrame: shapeFrame)
+        let bareGlassLayer = Self.makeGlassLayer(appearance: .dark, shapeFrame: shapeFrame, cornerRadius: cornerRadius)
         try #require(bareGlassLayer.highlightLayer).isHidden = true
         withoutHighlight.rootLayer.addSublayer(bareGlassLayer)
 
         let highlighted = try withHighlight.render()
         let bare = try withoutHighlight.render()
 
-        // Bands two points wide just inside each edge, clear of the corners. The canvas's rows run up from the
-        // bottom, so the top edge is the shape's maxY.
-        let edges: [(name: String, band: CGRect)] = [
-            ("top", CGRect(x: shapeFrame.minX + 40, y: shapeFrame.maxY - 3, width: 70, height: 2)),
-            ("bottom", CGRect(x: shapeFrame.minX + 40, y: shapeFrame.minY + 1, width: 70, height: 2)),
-            ("left", CGRect(x: shapeFrame.minX + 1, y: shapeFrame.minY + 40, width: 2, height: 40)),
-            ("right", CGRect(x: shapeFrame.maxX - 3, y: shapeFrame.minY + 40, width: 2, height: 40)),
-        ]
-        let gains = edges.map { highlighted.meanBrightness(in: $0.band) - bare.meanBrightness(in: $0.band) }
-        let description = zip(edges, gains).map { "\($0.name) \(String(format: "%.1f", $1))" }.joined(separator: ", ")
-        // A thin line, a few levels brighter on dark glass over the stripes; at 27's angles along the top and
-        // bottom edges.
-        #expect(gains.max() ?? 0 > 3, "Edge gains: \(description)")
-        #expect(gains.allSatisfy { $0 > -1 }, "Edge gains: \(description)")
+        // 3-point squares just inside the rim, halfway round each corner. The canvas's rows run up from the
+        // bottom, so the top is the shape's maxY.
+        let reach = (cornerRadius - 2) * 0.7071
+        let rims: [(name: String, square: CGRect)] = [
+            ("top-left", CGPoint(x: shapeFrame.minX + cornerRadius - reach, y: shapeFrame.maxY - cornerRadius + reach)),
+            ("top-right", CGPoint(x: shapeFrame.maxX - cornerRadius + reach, y: shapeFrame.maxY - cornerRadius + reach)),
+            ("bottom-left", CGPoint(x: shapeFrame.minX + cornerRadius - reach, y: shapeFrame.minY + cornerRadius - reach)),
+            ("bottom-right", CGPoint(x: shapeFrame.maxX - cornerRadius + reach, y: shapeFrame.minY + cornerRadius - reach)),
+        ].map { ($0.0, CGRect(x: ($0.1.x - 1.5).rounded(), y: ($0.1.y - 1.5).rounded(), width: 3, height: 3)) }
+        let gains = rims.map { highlighted.meanBrightness(in: $0.square) - bare.meanBrightness(in: $0.square) }
+        let description = zip(rims, gains).map { "\($0.name) \(String(format: "%.1f", $1))" }.joined(separator: ", ")
+        // A thin line, a few levels brighter on dark glass over the stripes, strongest at two opposite corners.
+        #expect(gains.max() ?? 0 > 3, "Rim gains: \(description)")
+        #expect(gains.allSatisfy { $0 > -1 }, "Rim gains: \(description)")
         // The middle of the glass is not lit.
         let middle = shapeFrame.insetBy(dx: 40, dy: 40)
         #expect(highlighted.meanDifference(from: bare, in: middle) < 2)
@@ -388,18 +478,16 @@ struct SpringboardGlassLayerTests {
             #expect(highlight.keySpread == highlight.fillSpread)
             return highlight.keySpread * 180 / .pi
         }
-        // macOS 27: 80° up to 96 points, 90° from 192, straight between.
-        #expect(try spread(48, 27).isApproximately(80))
-        #expect(try spread(96, 27).isApproximately(80))
-        #expect(try spread(144, 27).isApproximately(85))
-        #expect(try spread(192, 27).isApproximately(90))
-        #expect(try spread(600, 27).isApproximately(90))
         // macOS 26: 90° up to 160 points, 141.56° at 192, 160° from 400; straight between the readings.
         #expect(try spread(120, 26).isApproximately(90))
         #expect(try spread(160, 26).isApproximately(90))
         #expect(try spread(192, 26).isApproximately(2.47065447 * 180 / .pi))
         #expect(try spread(296, 26).isApproximately((2.47065447 * 180 / .pi + 160) / 2))
         #expect(try spread(560, 26).isApproximately(160))
+        // macOS 27 takes 26's, not its own 80° to 90°: see `SpringboardGlassParameters.macOS27`.
+        for side: CGFloat in [48, 96, 144, 192, 296, 600] {
+            #expect(try spread(side, 27) == spread(side, 26))
+        }
     }
 
     @Test("puts the parameters for the new size into the filter when the shape changes size")

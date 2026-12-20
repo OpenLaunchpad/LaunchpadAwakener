@@ -25,8 +25,10 @@ import QuartzCore
 ///   adds one made by the caller to everything that follows the shape.
 /// - It is drawn as `NSGlassEffectView` draws it in a key window — the highlight on, the parameters a key
 ///   window has — though the springboard's window is never key: in a window that is not key the filter's dark
-///   edge shows all round, a thin dark line. The Dock's own glass, which is not an `NSGlassEffectView`, lights
-///   other parts of the rim; see `Documentations/Internal/LaunchpadReplica.md`, 已知降级.
+///   edge shows all round, a thin dark line. The aim is Apple's pictures: a bright rim, brightest at the top
+///   left and bottom right. So the read highlight angles are turned for this layer tree
+///   (``angleInThisLayerTree(readAngle:)``), and 27's table takes 26's highlight shape and turns the filter's
+///   dark edge off (see `SpringboardGlassParameters`).
 /// - When this system cannot build the glass — a class or the filter missing, or a macOS before 26 —
 ///   it shows macOS 15's blur with the same corners instead, and says so in the log once.
 @Loggable(subsystem: "com.MxIris.LaunchpadAwakener", category: "SpringboardGlassLayer")
@@ -242,7 +244,7 @@ package final class SpringboardGlassLayer: CALayer {
         let effect = CASDFKeyFillHighlightEffect()
         effect.keyColor = highlight.keyColor.colorValue
         effect.keyHeight = highlight.keyHeight
-        effect.keyAngle = highlight.keyAngle
+        effect.keyAngle = angleInThisLayerTree(readAngle: highlight.keyAngle)
         effect.keySpread = highlight.keySpread
         effect.keyAmount = highlight.keyAmount
         effect.keyHeightScale = highlight.keyHeightScale
@@ -251,7 +253,7 @@ package final class SpringboardGlassLayer: CALayer {
         effect.keySpreadOffset = highlight.keySpreadOffset
         effect.fillColor = highlight.fillColor.colorValue
         effect.fillHeight = highlight.fillHeight
-        effect.fillAngle = highlight.fillAngle
+        effect.fillAngle = angleInThisLayerTree(readAngle: highlight.fillAngle)
         effect.fillSpread = highlight.fillSpread
         effect.fillAmount = highlight.fillAmount
         effect.fillHeightScale = highlight.fillHeightScale
@@ -268,6 +270,14 @@ package final class SpringboardGlassLayer: CALayer {
             effect.diffuseSpreadScale = diffuseScales.spread
         }
         return effect
+    }
+
+    /// A highlight angle as read off `NSGlassEffectView`, turned for this layer tree. The system's highlight
+    /// lies in SwiftUI's layer tree, whose y runs down; this one's runs up, so the same angle lights the mirror
+    /// image top to bottom — 26's −45° and 135° the top-right and bottom-left instead of the top-left and
+    /// bottom-right. Mirroring top to bottom takes an angle θ to π − θ.
+    static func angleInThisLayerTree(readAngle: Double) -> Double {
+        .pi - readAngle
     }
 
     private static func makeOutputEffect(_ parameters: SpringboardGlassParameters) -> CASDFOutputEffect {
