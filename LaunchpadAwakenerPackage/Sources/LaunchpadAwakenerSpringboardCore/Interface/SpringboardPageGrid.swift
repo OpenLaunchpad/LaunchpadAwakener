@@ -66,7 +66,8 @@ final class SpringboardPageGrid {
     let source: SpringboardGridSource
     let rowCount: Int
     let columnCount: Int
-    let cellSize: CGSize
+    /// The main grid's cell, the size until the grid is first laid out.
+    private let metricsCellSize: CGSize
 
     /// `rowCount` is the main grid's for pages, fewer for a small open folder. `columnCount` is the main
     /// grid's unless given, as an iOS-style folder gives 3. `folderStyle` is how the folders on the page
@@ -101,7 +102,19 @@ final class SpringboardPageGrid {
         self.source = source
         self.rowCount = rowCount
         self.columnCount = columnCount
-        self.cellSize = metrics.cellSize
+        self.metricsCellSize = metrics.cellSize
+    }
+
+    /// The size the grid gives each cell: its bounds over its rows and columns, truncated, as
+    /// `-[ECGridLayer layout]` does. A main page's is the main grid's cell; an open folder's page is 30
+    /// points shorter when its panel does not stretch (``SpringboardFolderMetrics``), and so are its rows.
+    var cellSize: CGSize {
+        let bounds = gridLayer.bounds
+        guard bounds.width > 0, bounds.height > 0 else { return metricsCellSize }
+        return CGSize(
+            width: CGFloat(Int(bounds.width / CGFloat(columnCount))),
+            height: CGFloat(Int(bounds.height / CGFloat(rowCount)))
+        )
     }
 
     var items: [LaunchpadItem] {
@@ -125,6 +138,7 @@ final class SpringboardPageGrid {
     /// The cell of item `itemIndex`, in the grid layer, as `ECGridLayer` lays it out: from the top left,
     /// row by row, no gaps.
     func cellFrame(at itemIndex: Int) -> CGRect {
+        let cellSize = cellSize
         let row = itemIndex / columnCount
         let column = itemIndex % columnCount
         return CGRect(
