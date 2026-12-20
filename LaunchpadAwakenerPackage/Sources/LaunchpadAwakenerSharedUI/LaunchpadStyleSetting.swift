@@ -7,7 +7,7 @@ import Observation
 ///
 /// The whole effect of the switch is the `springboard-style` key it leaves in the Dock's preferences
 /// domain (``LaunchpadStyleIdentity``), which the springboard reads the next time it opens. So there is
-/// nothing to send anywhere; switching on writes ``LaunchpadStyleIdentity/iOSValue``, switching off
+/// nothing to send anywhere; switching on writes ``LaunchpadStyleIdentity/legacyIOSValue``, switching off
 /// removes the key rather than leaving a value behind in a domain that is not ours.
 ///
 /// The key can also be written from Terminal, so the settings call ``refresh()`` each time they appear.
@@ -15,7 +15,7 @@ import Observation
 @MainActor
 public final class LaunchpadStyleSetting {
     /// Whether the springboard opens in the iOS style. Read as the springboard reads it: only the exact
-    /// ``LaunchpadStyleIdentity/iOSValue`` counts, so a value it would ignore shows as off.
+    /// ``LaunchpadStyleIdentity/legacyIOSValue`` counts, so a value it would ignore shows as off.
     public private(set) var isIOSStyle: Bool
 
     @ObservationIgnored
@@ -30,9 +30,9 @@ public final class LaunchpadStyleSetting {
     /// Records the choice. Takes effect the next time the springboard opens.
     public func setIOSStyle(_ shouldUseIOSStyle: Bool) {
         if shouldUseIOSStyle {
-            userDefaults.set(LaunchpadStyleIdentity.iOSValue, forKey: LaunchpadStyleIdentity.key)
+            userDefaults.set(LaunchpadStyleIdentity.legacyIOSValue, forKey: LaunchpadStyleIdentity.legacyKey)
         } else {
-            userDefaults.removeObject(forKey: LaunchpadStyleIdentity.key)
+            userDefaults.removeObject(forKey: LaunchpadStyleIdentity.legacyKey)
         }
         isIOSStyle = shouldUseIOSStyle
     }
@@ -53,6 +53,6 @@ public final class LaunchpadStyleSetting {
     }
 
     private static func readIsIOSStyle(from userDefaults: UserDefaults) -> Bool {
-        userDefaults.string(forKey: LaunchpadStyleIdentity.key) == LaunchpadStyleIdentity.iOSValue
+        userDefaults.string(forKey: LaunchpadStyleIdentity.legacyKey) == LaunchpadStyleIdentity.legacyIOSValue
     }
 }

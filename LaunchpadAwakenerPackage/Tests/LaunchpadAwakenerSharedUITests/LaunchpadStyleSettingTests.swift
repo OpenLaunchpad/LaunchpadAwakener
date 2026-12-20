@@ -24,7 +24,7 @@ struct LaunchpadStyleSettingTests {
             let setting = LaunchpadStyleSetting(userDefaults: userDefaults)
 
             #expect(!setting.isIOSStyle)
-            #expect(userDefaults.object(forKey: LaunchpadStyleIdentity.key) == nil)
+            #expect(userDefaults.object(forKey: LaunchpadStyleIdentity.legacyKey) == nil)
         }
     }
 
@@ -36,7 +36,7 @@ struct LaunchpadStyleSettingTests {
             setting.setIOSStyle(true)
 
             #expect(setting.isIOSStyle)
-            #expect(userDefaults.string(forKey: LaunchpadStyleIdentity.key) == LaunchpadStyleIdentity.iOSValue)
+            #expect(userDefaults.string(forKey: LaunchpadStyleIdentity.legacyKey) == LaunchpadStyleIdentity.legacyIOSValue)
         }
     }
 
@@ -49,7 +49,7 @@ struct LaunchpadStyleSettingTests {
             setting.setIOSStyle(false)
 
             #expect(!setting.isIOSStyle)
-            #expect(userDefaults.object(forKey: LaunchpadStyleIdentity.key) == nil)
+            #expect(userDefaults.object(forKey: LaunchpadStyleIdentity.legacyKey) == nil)
         }
     }
 
@@ -58,11 +58,11 @@ struct LaunchpadStyleSettingTests {
         withPreferences { userDefaults in
             let setting = LaunchpadStyleSetting(userDefaults: userDefaults)
 
-            userDefaults.set(LaunchpadStyleIdentity.iOSValue, forKey: LaunchpadStyleIdentity.key)
+            userDefaults.set(LaunchpadStyleIdentity.legacyIOSValue, forKey: LaunchpadStyleIdentity.legacyKey)
             setting.refresh()
             #expect(setting.isIOSStyle)
 
-            userDefaults.removeObject(forKey: LaunchpadStyleIdentity.key)
+            userDefaults.removeObject(forKey: LaunchpadStyleIdentity.legacyKey)
             setting.refresh()
             #expect(!setting.isIOSStyle)
         }
@@ -71,7 +71,7 @@ struct LaunchpadStyleSettingTests {
     @Test("a value the springboard does not take as the iOS style reads as off, as the springboard reads it")
     func readsUnknownValueAsOff() {
         withPreferences { userDefaults in
-            userDefaults.set("IOS", forKey: LaunchpadStyleIdentity.key)
+            userDefaults.set("IOS", forKey: LaunchpadStyleIdentity.legacyKey)
 
             let setting = LaunchpadStyleSetting(userDefaults: userDefaults)
 
@@ -82,12 +82,12 @@ struct LaunchpadStyleSettingTests {
     @Test("reading back does not touch a value it did not write")
     func refreshingLeavesTheStoredValueAlone() {
         withPreferences { userDefaults in
-            userDefaults.set("IOS", forKey: LaunchpadStyleIdentity.key)
+            userDefaults.set("IOS", forKey: LaunchpadStyleIdentity.legacyKey)
             let setting = LaunchpadStyleSetting(userDefaults: userDefaults)
 
             setting.refresh()
 
-            #expect(userDefaults.string(forKey: LaunchpadStyleIdentity.key) == "IOS")
+            #expect(userDefaults.string(forKey: LaunchpadStyleIdentity.legacyKey) == "IOS")
         }
     }
 }

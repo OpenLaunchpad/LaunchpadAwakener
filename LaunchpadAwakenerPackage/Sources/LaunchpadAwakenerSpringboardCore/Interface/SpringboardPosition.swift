@@ -68,19 +68,19 @@ package struct SpringboardPosition: Equatable, Sendable, CustomStringConvertible
     /// `openFolder`'s page among the pages `folder` shows in `style`.
     private static func folderPageIndex(of openFolder: OpenFolder, in folder: LaunchpadFolder, style: SpringboardStyle) -> Int {
         let displayPages = SpringboardFolderDisplayPages(folder: folder, addsEmptyPageWhenFull: false)
-        switch (openFolder.pageStyle, style) {
-        case (.launchpad15, .launchpad15):
+        switch (openFolder.pageStyle == .ios, style == .ios) {
+        case (false, false):
             return min(max(openFolder.pageIndex, 0), max(folder.pages.count - 1, 0))
-        case (.ios, .ios):
+        case (true, true):
             return min(max(openFolder.pageIndex, 0), displayPages.pages.count - 1)
-        case (.launchpad15, .ios):
+        case (false, true):
             guard folder.pages.indices.contains(openFolder.pageIndex) else { return 0 }
             let storedPage = folder.pages[openFolder.pageIndex]
             guard !storedPage.applications.isEmpty,
                   let displayPosition = displayPages.displayPosition(forStoredPage: storedPage.identifier, index: 0)
             else { return 0 }
             return displayPosition.displayPageIndex
-        case (.ios, .launchpad15):
+        case (true, false):
             guard displayPages.pages.indices.contains(openFolder.pageIndex),
                   let firstApplication = displayPages.pages[openFolder.pageIndex].first
             else { return 0 }

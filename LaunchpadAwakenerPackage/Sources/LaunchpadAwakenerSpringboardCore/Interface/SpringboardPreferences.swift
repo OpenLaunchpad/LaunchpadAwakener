@@ -1,17 +1,42 @@
 import Foundation
 import LaunchpadAwakenerShared
 
-/// How the springboard looks and moves: macOS 15's Launchpad, or the iOS style — glass search capsule,
-/// icons flying in and out. Chosen by ``SpringboardPreferences/style``.
-package enum SpringboardStyle: Sendable, Equatable, CustomStringConvertible {
-    case launchpad15
-    case ios
+/// How the springboard looks and moves: four options taken from the iOS style, each switched on its own,
+/// macOS 15's Launchpad where it is off. Chosen by ``SpringboardPreferences/style``.
+package struct SpringboardStyle: OptionSet, Sendable, Hashable, CustomStringConvertible {
+    package let rawValue: Int
 
+    package init(rawValue: Int) {
+        self.rawValue = rawValue
+    }
+
+    /// Icons flying in as the springboard opens and out as it closes, spreading with a pinch; macOS 15's
+    /// whole-page zoom from 1.05 where off.
+    package static let iOSOpeningAnimation = SpringboardStyle(rawValue: 1 << 0)
+    /// The iOS style's folders: the 3×3 panel, its display pages of nine and its dragging rules; macOS 15's
+    /// full-width panel where off.
+    package static let iOSFolders = SpringboardStyle(rawValue: 1 << 1)
+    /// Glass for the folder panel, the closed folder's plate and the search field; macOS 15's materials
+    /// where off.
+    package static let glass = SpringboardStyle(rawValue: 1 << 2)
+    /// The iOS style's badges and the Clock icon's sweeping second hand; the host's badges and the Clock
+    /// plug-in's own second hand where off.
+    package static let iOSBadges = SpringboardStyle(rawValue: 1 << 3)
+
+    /// macOS 15's Launchpad: every option off.
+    package static let launchpad15: SpringboardStyle = []
+    /// Every option on: what the single "iOS style" switch turned on.
+    package static let ios: SpringboardStyle = [.iOSOpeningAnimation, .iOSFolders, .glass, .iOSBadges]
+
+    /// "iOS opening animation on, iOS folders off, glass on, iOS badges off", for the logs.
     package var description: String {
-        switch self {
-        case .launchpad15: "macOS 15's"
-        case .ios: "the iOS"
-        }
+        let namedOptions: [(option: SpringboardStyle, name: String)] = [
+            (.iOSOpeningAnimation, "iOS opening animation"),
+            (.iOSFolders, "iOS folders"),
+            (.glass, "glass"),
+            (.iOSBadges, "iOS badges"),
+        ]
+        return namedOptions.map { "\($0.name) \(contains($0.option) ? "on" : "off")" }.joined(separator: ", ")
     }
 }
 
@@ -90,14 +115,28 @@ package enum SpringboardPreferences {
         SpringboardHostSystem.preferences.integer(forKey: "springboard-glass-variant")
     }
 
-    /// `springboard-style`: `ios` for the iOS style; anything else, or nothing, is macOS 15's. Not one of
-    /// macOS 15's keys; read once each time the springboard opens, and kept by that showing.
+    /// The four style switches, `springboard-ios-opening-animation`, `springboard-ios-folders`,
+    /// `springboard-glass` and `springboard-ios-badges` (``LaunchpadStyleIdentity``). Not macOS 15's keys;
+    /// read once each time the springboard opens, and kept by that showing.
     package static var style: SpringboardStyle {
         style(in: SpringboardHostSystem.preferences)
     }
 
+    /// Each option as its own key has it — any spelling `bool(forKey:)` takes as true, such as Terminal's
+    /// `-bool YES`, `-int 1` or `YES`, is on. A key that is absent reads as the single switch before the
+    /// four has it: on while `springboard-style` is exactly `ios`, off otherwise. So someone who switched
+    /// the iOS style on sees all four on until the settings write the four keys and remove the old one.
     static func style(in preferences: UserDefaults) -> SpringboardStyle {
-        preferences.string(forKey: LaunchpadStyleIdentity.key) == LaunchpadStyleIdentity.iOSValue ? .ios : .launchpad15
+        let legacyIsIOS = preferences.string(forKey: LaunchpadStyleIdentity.legacyKey) == LaunchpadStyleIdentity.legacyIOSValue
+        func isOn(_ key: String) -> Bool {
+            preferences.object(forKey: key) == nil ? legacyIsIOS : preferences.bool(forKey: key)
+        }
+        var style: SpringboardStyle = []
+        if isOn(LaunchpadStyleIdentity.iOSOpeningAnimationKey) { style.insert(.iOSOpeningAnimation) }
+        if isOn(LaunchpadStyleIdentity.iOSFoldersKey) { style.insert(.iOSFolders) }
+        if isOn(LaunchpadStyleIdentity.glassKey) { style.insert(.glass) }
+        if isOn(LaunchpadStyleIdentity.iOSBadgesKey) { style.insert(.iOSBadges) }
+        return style
     }
 
     /// Where Clock's Dock tile plug-in reads its preferences: it calls `+[NSUserDefaults standardUserDefaults]`,
@@ -116,7 +155,7 @@ package enum SpringboardPreferences {
     /// hand that is to sweep.
     /// `defaults write com.apple.dock.extra com.apple.clock.docktile.showSecondHand -bool YES` turns it on.
     static func showsClockSecondHand(style: SpringboardStyle, in preferences: UserDefaults) -> Bool {
-        style == .launchpad15 && preferences.bool(forKey: "com.apple.clock.docktile.showSecondHand")
+        style != .ios && preferences.bool(forKey: "com.apple.clock.docktile.showSecondHand")
     }
 
     /// `springboard-edit-group-title`: whether clicking an open folder's title renames it. On unless set.

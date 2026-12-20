@@ -214,10 +214,7 @@ final class SpringboardInterface {
         self.metrics = metrics
         self.style = style
         self.scale = scale
-        searchFieldLayer = switch style {
-        case .launchpad15: SpringboardSearchFieldLayer()
-        case .ios: SpringboardSearchCapsuleLayer(glassAppearance: .system)
-        }
+        searchFieldLayer = style == .ios ? SpringboardSearchCapsuleLayer(glassAppearance: .system) : SpringboardSearchFieldLayer()
         self.applyEdit = applyEdit
         mainPages = SpringboardPagedGrids(
             metrics: metrics,
@@ -320,10 +317,9 @@ final class SpringboardInterface {
         containerLayer.opacity = Float(min(max(visibility, 0), 1))
         if !reducesMotion {
             let gridScale = SpringboardPinch.gridScale(forVisibility: visibility)
-            switch style {
-            case .launchpad15:
+            if style != .ios {
                 scalingLayer.transform = CATransform3DMakeScale(gridScale, gridScale, 1)
-            case .ios:
+            } else {
                 folderPanel?.folderLayer.transform = CATransform3DMakeScale(gridScale, gridScale, 1)
                 if let pageGrid = mainPages.currentPageGrid, let iconAreaLayer = pageGrid.itemLayers.first?.superlayer {
                     SpringboardFlyIn.setSpread(
@@ -745,11 +741,10 @@ final class SpringboardInterface {
         case .application(let application):
             badgeLabels.displayLabel(forBundleIdentifier: application.bundleIdentifier)
         case .folder(let folder):
-            switch style {
-            case .launchpad15:
-                badgeLabels.folderCount(forBundleIdentifiers: folder.applications.map(\.bundleIdentifier)).map { String($0) }
-            case .ios:
+            if style == .ios {
                 badgeLabels.folderLabel(forBundleIdentifiers: folder.applications.map(\.bundleIdentifier))
+            } else {
+                badgeLabels.folderCount(forBundleIdentifiers: folder.applications.map(\.bundleIdentifier)).map { String($0) }
             }
         case nil:
             nil
@@ -827,12 +822,10 @@ final class SpringboardInterface {
         let itemLayerWasFilled: (SpringboardItemLayer) -> Void = { [weak self] itemLayer in
             self?.putIcons(in: itemLayer)
         }
-        return switch style {
-        case .launchpad15:
-            SpringboardFolderPanel(folder: folder, metrics: metrics, scale: scale, pageIndex: pageIndex, isNew: isNew, itemLayerWasFilled: itemLayerWasFilled)
-        case .ios:
-            SpringboardIOSFolderPanel(folder: folder, metrics: metrics, scale: scale, pageIndex: pageIndex, isNew: isNew, itemLayerWasFilled: itemLayerWasFilled)
+        if style == .ios {
+            return SpringboardIOSFolderPanel(folder: folder, metrics: metrics, scale: scale, pageIndex: pageIndex, isNew: isNew, itemLayerWasFilled: itemLayerWasFilled)
         }
+        return SpringboardFolderPanel(folder: folder, metrics: metrics, scale: scale, pageIndex: pageIndex, isNew: isNew, itemLayerWasFilled: itemLayerWasFilled)
     }
 
     /// Closes the open folder; one still opening turns back from where it is, as 15's did
@@ -1151,19 +1144,14 @@ final class SpringboardInterface {
     /// The search field layer's frame in the springboard layer: 15's field, or the iOS style's capsule as it
     /// is once expanded, the shape inside it narrowing and widening.
     private static func searchFieldLayerFrame(style: SpringboardStyle, metrics: SpringboardMetrics) -> CGRect {
-        switch style {
-        case .launchpad15: metrics.searchFieldFrame
-        case .ios: metrics.searchCapsuleExpandedFrame
-        }
+        style == .ios ? metrics.searchCapsuleExpandedFrame : metrics.searchFieldFrame
     }
 
     /// Where a press is the search field's, in the springboard layer: 15's whole field, or the capsule as
     /// wide as it shows now.
     private var searchFieldPressFrame: CGRect {
-        switch style {
-        case .launchpad15: metrics.searchFieldFrame
-        case .ios: searchFieldLayer.shownFieldFrame.offsetBy(dx: metrics.searchCapsuleExpandedFrame.minX, dy: metrics.searchCapsuleExpandedFrame.minY)
-        }
+        guard style == .ios else { return metrics.searchFieldFrame }
+        return searchFieldLayer.shownFieldFrame.offsetBy(dx: metrics.searchCapsuleExpandedFrame.minX, dy: metrics.searchCapsuleExpandedFrame.minY)
     }
 
     // MARK: - The hosted search field
@@ -1175,10 +1163,8 @@ final class SpringboardInterface {
     var searchFieldTextAreaFrame: CGRect {
         let fieldFrame = Self.searchFieldLayerFrame(style: style, metrics: metrics)
             .offsetBy(dx: metrics.springboardFrame.minX, dy: metrics.springboardFrame.minY)
-        return switch style {
-        case .launchpad15: SpringboardSearchFieldLayer.hostedTextAreaFrame(inFieldFrame: fieldFrame)
-        case .ios: SpringboardSearchCapsuleLayer.hostedTextAreaFrame(inCapsuleFrame: fieldFrame)
-        }
+        guard style == .ios else { return SpringboardSearchFieldLayer.hostedTextAreaFrame(inFieldFrame: fieldFrame) }
+        return SpringboardSearchCapsuleLayer.hostedTextAreaFrame(inCapsuleFrame: fieldFrame)
     }
 
     /// Shows the hosted field in the search field, or goes back to drawing the text here.
@@ -1577,7 +1563,7 @@ final class SpringboardInterface {
             // main pages stay in sight around its small panel, so a press on one of their icons closes the
             // folder there as anywhere else outside the panel.
             let isOutside = !folderPanel.isInsidePanel(containerPoint) && !folderPanel.isOnTitle(containerPoint)
-            let isOnCoveredIcon = style == .launchpad15 && isOnMainPageIcon(containerPoint)
+            let isOnCoveredIcon = style != .ios && isOnMainPageIcon(containerPoint)
             pointerTracking = isOutside && !isOnCoveredIcon ? .outsideFolder : .none
             return .none
         }
@@ -1887,14 +1873,12 @@ final class SpringboardInterface {
     /// The search field, for the self-check's log: 15's field, or the capsule collapsed and expanded in the
     /// springboard layer and whether its glass could be built.
     var searchFieldDescription: String {
-        switch style {
-        case .launchpad15:
+        guard style == .ios else {
             return "search field \(NSStringFromRect(metrics.searchFieldFrame)), macOS 15's"
-        case .ios:
-            let placeholderWidth = SpringboardTypography.width(of: SpringboardStrings.search, in: SpringboardTypography.searchCapsulePlaceholderFont)
-            let isGlass = (searchFieldLayer as? SpringboardSearchCapsuleLayer)?.glassLayer.isGlass ?? false
-            return "search capsule collapsed \(NSStringFromRect(metrics.searchCapsuleCollapsedFrame(placeholderWidth: placeholderWidth))) expanded \(NSStringFromRect(metrics.searchCapsuleExpandedFrame)), \(isGlass ? "glass" : "no glass, macOS 15's blur instead")"
         }
+        let placeholderWidth = SpringboardTypography.width(of: SpringboardStrings.search, in: SpringboardTypography.searchCapsulePlaceholderFont)
+        let isGlass = (searchFieldLayer as? SpringboardSearchCapsuleLayer)?.glassLayer.isGlass ?? false
+        return "search capsule collapsed \(NSStringFromRect(metrics.searchCapsuleCollapsedFrame(placeholderWidth: placeholderWidth))) expanded \(NSStringFromRect(metrics.searchCapsuleExpandedFrame)), \(isGlass ? "glass" : "no glass, macOS 15's blur instead")"
     }
 
     /// The geometry, for the log.

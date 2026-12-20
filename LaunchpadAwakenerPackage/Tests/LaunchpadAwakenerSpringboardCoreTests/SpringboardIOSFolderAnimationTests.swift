@@ -850,10 +850,9 @@ struct SpringboardIOSFolderAnimationTests {
         // One thumbnail grid per folder, never thrown away and made again in the other style.
         #expect(thumbnailGridsByFolder.values.allSatisfy { $0.count == 1 })
         #expect(platesAtFill.count == Self.pageOfFolders.count)
-        switch style {
-        case .ios:
+        if style == .ios {
             #expect(platesAtFill.allSatisfy { $0 is SpringboardGlassLayer })
-        case .launchpad15:
+        } else {
             #expect(platesAtFill.allSatisfy { !($0 is SpringboardGlassLayer) && $0.backgroundColor == SpringboardItemLayer.folderBackdropColor })
         }
         // The plates the page shows are the ones made as it was filled.

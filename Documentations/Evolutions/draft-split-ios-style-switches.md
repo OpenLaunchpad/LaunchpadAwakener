@@ -1,6 +1,6 @@
 # Draft - 把「iOS 风格」拆成四个独立开关
 
-- **状态**: Accepted
+- **状态**: In Progress
 - **作者**: JH
 - **创建日期**: 2026-12-20
 - **最后更新**: 2026-12-20
@@ -455,11 +455,11 @@ protocol SpringboardOpenFolder {
 
 ## 落地步骤
 
-1. **样式模型、四个键、迁移与读取** —— 改动地图 `LaunchpadStyleIdentity`、`SpringboardStyle` / `SpringboardPreferences`、`SpringboardSelfCheck` / `SpringboardController`、`SpringboardInterface`（判断改成「四项全开」）、`SpringboardPreferencesTests`
+1. **样式模型、四个键、迁移与读取**（已完成） —— 改动地图 `LaunchpadStyleIdentity`、`SpringboardStyle` / `SpringboardPreferences`、`SpringboardSelfCheck` / `SpringboardController`、`SpringboardInterface`（判断改成「四项全开」）、`SpringboardPreferencesTests`
    - 依赖：无
    - 行为：`readsEveryOptionOffWhenNoKeyIsSet`；`readsEachOptionFromItsOwnKey`；`readsAbsentKeysAsOnWhileLegacyStyleIsIOS`；`prefersNewKeyOverLegacyStyle`；`ignoresLegacyValueOtherThanLowercaseIOS`；`launchpad15IsEmptyAndIOSHoldsAllFourOptions`；`describesEachOptionForTheLogs`；`readsStyleOncePerShow`
    - 验收：`queued-build swift test --filter SpringboardPreferencesTests` → 退出码 0；不带过滤的全量 `swift test` 退出码 0，证明界面行为不变（只有单元测试）
-   - 证据：
+   - 证据：`--filter SpringboardPreferencesTests` 10 个测试退出码 0（改前新 API 不存在、编译失败）；全量 `swift test` 退出码 0（566 个测试等全部通过）。混搭组合这一步整体按 15 画，由第 2–5 步各自拆开
 2. **iOS 打开动画单独成立** —— `SpringboardInterface`（`setVisibility`、`animateEntrance`、`animateExit`）、`SpringboardOpenFolder.hidesMainPages`、`SpringboardFlyInTests`、`SpringboardFlyOutVisibilityTests`
    - 依赖：步骤 1
    - 行为：`fliesInWithIOSOpeningAnimationAlone`；`zoomsFrom105WithoutIOSOpeningAnimationEvenWithIOSFolders`；`scalesOpenIOSPanelAndMainPagesTogetherInLaunchpad15Opening`；`scalesOpenLaunchpad15PanelInIOSOpening`；`skipsFlyInWhileLaunchpad15PanelHidesMainPages`；`pinchSpreadsMainPagesOnlyWhenTheyShow`

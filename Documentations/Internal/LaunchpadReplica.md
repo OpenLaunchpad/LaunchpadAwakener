@@ -183,7 +183,7 @@ payload 注入 macOS 26.0 到 27.2 的 Dock，接管所有「打开 Apps」的�
 
 选玻璃时 App 的窗口会被模糊进背景，与 15（只有壁纸）不同。`springboard-glass-variant` 偏好可以换成 Dock 的另外两种玻璃（2 去掉前景效果，4 是 Cmd-Tab 的），下次打开生效。
 
-**样式开关每次打开读一次，这次的界面一直用它。** `springboard-style` 设为 `ios` 时是 [iOS 风格](../Glossary.md#ios-styleios-风格)，其他值（大小写不同的 `iOS`、非字符串）或没有这个键都是 15 的样子。键名与取值定义在不依赖任何东西的 `LaunchpadStyleIdentity`，两个 App 写、两个宿主读用的是同一份。`SpringboardController.show` 读一次 `SpringboardPreferences.style`，交给新建的 `SpringboardInterface` 存成 `style`；显示期间改开关不动已经开着的界面，下次打开才换，和其他 `springboard-*` 键一样。离屏自检也照当前的开关建界面。打开时的日志（`Shown (…) … in macOS 15's style` 或 `in the iOS style`）写出这次用的样式，在测试机上不打开界面也能确认开关读到了。界面层按 `style` 分支的地方随 iOS 风格的各项功能逐步加上，见提案《[iOS 风格开关、液态玻璃、搜索胶囊与飞入动画](../Evolutions/draft-ios-style-foundation.md)》。
+**样式开关每次打开读一次，这次的界面一直用它。** [iOS 风格](../Glossary.md#ios-styleios-风格)拆成四个各自独立的开关，`SpringboardStyle` 是对应的 `OptionSet`：`.iOSOpeningAnimation`、`.iOSFolders`、`.glass`、`.iOSBadges`，`.launchpad15` 是空集，`.ios` 是四项全开。四个布尔键 `springboard-ios-opening-animation`、`springboard-ios-folders`、`springboard-glass`、`springboard-ios-badges` 都在 `com.apple.dock`；每项只看自己的键，键存在就按 `bool(forKey:)` 读（终端里的 `-bool YES`、`-int 1`、字符串 `YES` 都算开）。键不存在时退回此前唯一的那个开关 `springboard-style`：它恰好是 `ios` 就读作开，其他值（大小写不同的 `iOS`、非字符串）或没有都读作关，所以开过「iOS 风格」的用户升级后四项全开。键名与取值定义在不依赖任何东西的 `LaunchpadStyleIdentity`（旧键是 `legacyKey` / `legacyIOSValue`），两个 App 写、两个宿主读用的是同一份。`SpringboardController.show` 读一次 `SpringboardPreferences.style`，交给新建的 `SpringboardInterface` 存成 `style`；显示期间改开关不动已经开着的界面，下次打开才换，和其他 `springboard-*` 键一样。离屏自检也照当前的开关建界面。打开时的日志（`Shown (…) … with style iOS opening animation on, iOS folders off, glass on, iOS badges off: …`）逐项写出这次读到的开关，在测试机上不打开界面也能确认。界面层按 `style` 分支的地方随 iOS 风格的各项功能逐步加上，见提案《[iOS 风格开关、液态玻璃、搜索胶囊与飞入动画](../Evolutions/draft-ios-style-foundation.md)》。
 
 **玻璃是自己搭的，两个宿主共用一份。** iOS 风格的搜索胶囊与文件夹要一块能画成任意圆角形状、能跟着外层图层缩放淡出、能做形状动画、两个宿主都有的玻璃，所以 `SpringboardGlassLayer`（`SpringboardCore/System/`）照 `NSGlassEffectView` 在 26 与 27 上实际建出的图层，只用 QuartzCore 自己的类搭一份，术语叫[自搭玻璃](../Glossary.md#self-built-glass自搭玻璃)：
 
@@ -206,7 +206,7 @@ payload 注入 macOS 26.0 到 27.2 的 Dock，接管所有「打开 Apps」的�
 - **图层不变大小**：胶囊图层的 frame 一直是展开后的 250×30（`metrics.searchCapsuleExpandedFrame`），只让玻璃的 `shapeFrame` 与放大镜、占位文字动画。文字区与清除按钮按展开的几何固定放：文字区就是 15 那个 25 高的框在胶囊里上下居中，绝对位置与 15 的文字区完全相同；收起时没有字、也没有焦点，光标与清除按钮都不显示，所以看不到它们。托管给输入法辅助进程的框（`searchFieldTextAreaFrame`）因此按展开后的几何算，收起时也一样，辅助进程不用改，独立版本地编辑也走同一套。
 - **点击范围跟着形状**：哪里算点进搜索框按胶囊当前的形状判断（`shownFieldFrame`），收起时点胶囊旁边、展开后才会盖到的地方不算。
 - **15 模式不变**：`style` 为 `.launchpad15` 时仍建 `SpringboardSearchFieldLayer`，贴图、250×25、排布与点击范围都和以前一样；重构只把它的 `layoutSublayers` 拆成 `layOutField()` 与 `layOutText(in:)` 两段，数值没动。
-- 离屏自检多写一行 `Self-check: the iOS style, search capsule collapsed {…} expanded {…}, glass`（或 `no glass, macOS 15's blur instead`；15 模式写 `search field {…}, macOS 15's`），坐标在 springboard 图层里，测试机上不打开界面也能确认胶囊的几何与玻璃有没有建成。
+- 离屏自检多写一行 `Self-check: style iOS opening animation on, …; search capsule collapsed {…} expanded {…}, glass`（或 `no glass, macOS 15's blur instead`；15 模式写 `search field {…}, macOS 15's`），坐标在 springboard 图层里，测试机上不打开界面也能确认胶囊的几何与玻璃有没有建成。
 - 玻璃的背板只看得到成组绘制的祖先里的内容：胶囊在 `containerLayer` 里，壁纸背景也在里面，进场淡入时整组半透明也照样折射得到壁纸。用 Dock 玻璃当整屏背景（`springboard-background`）时，那层是窗口服务器画的背板，胶囊的背板采不采得到它还没在真机上看过。
 
 **iOS 风格打开时图标飞入、收起时飞出，动画只加在网格不设的属性上。** 照 iOS 27.2 解锁那一套（`SBCoverSheetIconFlyInAnimator`），不用开机进主屏的 center zoom。`SpringboardFlyIn` 算数、挂动画，`SpringboardInterface` 的 `animateEntrance`、`animateExit` 与 `setVisibility` 按样式分支：

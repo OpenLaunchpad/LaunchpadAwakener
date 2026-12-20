@@ -150,7 +150,7 @@ package final class SpringboardController {
         case .glass:
             newInterface.background?.isGlass == true ? "the Dock's glass, variant \(SpringboardPreferences.glassVariant)" : "the stand-in blur"
         }
-        #log(.info, "Shown (\(reason, privacy: .public)) on display \(displayIdentifier, privacy: .public) at \(newInterface.position.description, privacy: .public) over \(backgroundDescription, privacy: .public) in \(newInterface.style.description, privacy: .public) style: \(newInterface.geometryDescription, privacy: .public)")
+        #log(.info, "Shown (\(reason, privacy: .public)) on display \(displayIdentifier, privacy: .public) at \(newInterface.position.description, privacy: .public) over \(backgroundDescription, privacy: .public) with style \(newInterface.style.description, privacy: .public): \(newInterface.geometryDescription, privacy: .public)")
         #if DEBUG
         SpringboardSelfCheck.logShownBackground(of: newInterface, rootLayer: newWindow.rootLayer)
         #endif

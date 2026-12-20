@@ -389,15 +389,13 @@ final class SpringboardItemLayer: CALayer {
     /// macOS 15's frosted square, or the iOS style's glass: the springboard's glass group, the system's
     /// appearance, and 15's blur with the same corners where the glass cannot be built.
     private func makeFolderPlate() -> CALayer {
-        switch folderStyle {
-        case .launchpad15:
-            let plateLayer = CALayer()
-            plateLayer.backgroundColor = Self.folderBackdropColor
-            plateLayer.cornerCurve = .continuous
-            return plateLayer
-        case .ios:
+        if folderStyle == .ios {
             return SpringboardGlassLayer(appearance: .system, groupName: SpringboardGlassLayer.springboardGroupName, components: glassComponents)
         }
+        let plateLayer = CALayer()
+        plateLayer.backgroundColor = Self.folderBackdropColor
+        plateLayer.cornerCurve = .continuous
+        return plateLayer
     }
 
     /// Puts the darkening over a pressed folder's glass plate, or takes it away.
@@ -659,8 +657,7 @@ final class SpringboardItemLayer: CALayer {
             statusLabelLayer = nil
             return
         }
-        switch style {
-        case .launchpad15:
+        if style != .ios {
             if statusLabelLayer == nil {
                 guard let newStatusLabelLayer = layerFactory.makeStatusLabelLayer(scaleFactor: Float(contentsScale), appearance: appearance) else {
                     // No badge to show it on: hold no label either, so that nothing counts this icon as showing one.
@@ -674,7 +671,7 @@ final class SpringboardItemLayer: CALayer {
                 layerFactory.setAppearance(appearance, ofStatusLabelLayer: statusLabelLayer)
                 layerFactory.setStatusLabel(label, of: statusLabelLayer, in: iconFrame)
             }
-        case .ios:
+        } else {
             if let badgeLayer = statusLabelLayer as? SpringboardBadgeLayer {
                 badgeLayer.appearance = appearance
                 badgeLayer.setLabel(label, animated: animated)
