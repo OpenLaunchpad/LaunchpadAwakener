@@ -10,7 +10,7 @@ import QuartzCore
 ///
 /// Opening grows the panel out of the folder icon's plate on SpringBoard's folder spring, each axis by its
 /// own amount, its corners with it (`SBHFolderOpenSettings`, iOS 27.2 `0x1C4CCB218`: mass 1, stiffness
-/// 341.51, damping 36.96, linear). The shown page's icons grow out of the plate's mini cells into their
+/// 341.51, damping 36.96, linear). The shown page's icons grow out of the plate's thumbnails into their
 /// cells on the same spring. Behind it the main pages blur by 9 under a 25 % tint (the recipe
 /// `folderExpandedBackgroundHome`), reaching it within 0.1 s, and neither shrink nor fade. The title, the
 /// icons' titles and the page dots fade in 0.1 s later, over 0.25 s. A recording of the iOS 27.2 simulator
@@ -306,7 +306,7 @@ final class SpringboardIOSFolderPanel: SpringboardOpenFolder {
         if reducesMotion {
             folderLayer.opacity = 0
         } else {
-            // Where everything starts: the panel on the plate, the pictures on its mini cells, the titles
+            // Where everything starts: the panel on the plate, the pictures on its thumbnails, the titles
             // and the dots out. The pictures grow out without their badges, which come back once the panel
             // is open.
             setShape(frame: plateFrame, cornerRadius: plateCornerRadius)
@@ -473,10 +473,10 @@ final class SpringboardIOSFolderPanel: SpringboardOpenFolder {
     }
 
     /// Where each icon's picture and title go while the panel is shut, in its jitter layer: the picture on
-    /// its mini cell of the plate `plateFrame` (in the folder layer), the title centred under it, as 15's
-    /// `_minimizeItemLayers` put it. A display page has at most nine icons, one to a mini cell.
+    /// its thumbnail on the plate `plateFrame` (in the folder layer), the title centred under it, as 15's
+    /// `_minimizeItemLayers` put it. A display page has at most nine icons, one to a thumbnail.
     private func minimizedFrames(of itemLayers: [SpringboardItemLayer], onPlate plateFrame: CGRect) -> [(icon: CGRect, label: CGRect)] {
-        let thumbnailFrames = SpringboardIOSFolderMetrics.thumbnailFrames(inPlate: plateFrame)
+        let thumbnailFrames = SpringboardFolderMetrics.thumbnailFrames(inBackdrop: plateFrame)
         return itemLayers.enumerated().map { itemIndex, itemLayer in
             let iconFrame = thumbnailFrames[min(itemIndex, thumbnailFrames.count - 1)]
             let labelFrame = SpringboardFolderPanel.minimizedLabelFrame(under: iconFrame, labelSize: itemLayer.restingLabelFrame.size)

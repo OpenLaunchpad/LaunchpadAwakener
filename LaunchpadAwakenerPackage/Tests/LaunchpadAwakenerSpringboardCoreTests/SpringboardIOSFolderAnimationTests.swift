@@ -9,7 +9,7 @@ import Testing
 /// The iOS style's folder opening and closing, as an iPhone's does: the panel grows out of the folder
 /// icon's plate on SpringBoard's folder spring (`SBHFolderOpenSettings` and `SBHFolderCloseSettings`, iOS
 /// 27.2 `0x1C4CCB218` and `0x1C4CCB414`: mass 1, stiffness 341.51, damping 36.96), the first page's icons
-/// grow out of the plate's mini cells, and the main pages behind blur by 9 under a 25 % tint without
+/// grow out of the plate's thumbnails, and the main pages behind blur by 9 under a 25 % tint without
 /// shrinking or fading. The timings come from a 30 fps recording of the iOS 27.2 simulator.
 @Suite("iOS folder opening and closing")
 @MainActor
@@ -173,27 +173,14 @@ struct SpringboardIOSFolderAnimationTests {
         }
     }
 
-    @Test("the closed folder's mini cells are 11/76 of the plate, 3/76 apart, centred on it, top row first")
-    func laysMiniCellsOutOnPlate() {
-        let plateFrame = CGRect(x: 10, y: 20, width: 76, height: 76)
-        let thumbnailFrames = SpringboardIOSFolderMetrics.thumbnailFrames(inPlate: plateFrame)
-
-        #expect(thumbnailFrames.count == 9)
-        // 3 · 11 + 2 · 3 = 39 across, so 18.5 in from each side.
-        #expect(Self.isClose(thumbnailFrames[0], CGRect(x: 28.5, y: 20 + 18.5 + 28, width: 11, height: 11)))
-        #expect(Self.isClose(thumbnailFrames[1], CGRect(x: 28.5 + 14, y: 20 + 18.5 + 28, width: 11, height: 11)))
-        #expect(Self.isClose(thumbnailFrames[3], CGRect(x: 28.5, y: 20 + 18.5 + 14, width: 11, height: 11)))
-        #expect(Self.isClose(thumbnailFrames[8], CGRect(x: 28.5 + 28, y: 20 + 18.5, width: 11, height: 11)))
-    }
-
-    @Test("the first page's icons grow out of the plate's mini cells into their cells, their titles under them")
+    @Test("the first page's icons grow out of the plate's thumbnails into their cells, their titles under them")
     func growsFirstPageIconsFromMiniGridCells() throws {
         let (rootLayer, renderer) = try Self.makeCommittedRootLayer()
         let interface = Self.makeInterface(rootLayer: rootLayer)
         defer { interface.tearDown() }
         Self.commit(renderer)
         let (panel, folderItemLayer) = try Self.openFolder(in: interface)
-        let thumbnailFrames = SpringboardIOSFolderMetrics.thumbnailFrames(inPlate: Self.plateFrame(of: folderItemLayer, in: interface))
+        let thumbnailFrames = SpringboardFolderMetrics.thumbnailFrames(inBackdrop: Self.plateFrame(of: folderItemLayer, in: interface))
         let firstPage = try #require(panel.pages.pageGrids.first)
         #expect(panel.pages.pageGrids.count == 2)
         #expect(firstPage.itemLayers.count == 9)
@@ -694,7 +681,7 @@ struct SpringboardIOSFolderAnimationTests {
         #expect(glassLayer.shapeFrame == plateFrame)
     }
 
-    @Test("a closed folder's plate is a glass of its own in the iOS style, its thumbnails on the mini cells the panel closes onto")
+    @Test("a closed folder's plate is a glass of its own in the iOS style, under 15's thumbnails, where the panel closes onto")
     func drawsFolderIconPlateAsGlass() throws {
         let interface = Self.makeInterface()
         defer { interface.tearDown() }
@@ -716,16 +703,12 @@ struct SpringboardIOSFolderAnimationTests {
         #expect(applicationLayers.allSatisfy { $0.backdropLayer == nil })
 
         // The thumbnails sit exactly where the closing panel's icons shrink to.
-        let thumbnailFrames = SpringboardIOSFolderMetrics.thumbnailFrames(inPlate: folderItemLayer.folderBackdropFrame)
+        let thumbnailFrames = SpringboardFolderMetrics.thumbnailFrames(inBackdrop: folderItemLayer.folderBackdropFrame)
         #expect(folderItemLayer.thumbnailLayers.count == 12)
         for slot in 0 ..< 9 {
             let thumbnailFrame = try #require(folderItemLayer.thumbnailFrame(atSlot: slot))
             #expect(Self.isClose(thumbnailFrame, thumbnailFrames[slot], tolerance: 1e-3), "Slot \(slot): \(thumbnailFrame) is not \(thumbnailFrames[slot])")
         }
-        // Rendered at the mini cell's size, not at 15's larger thumbnails'.
-        let miniCellSide = SpringboardIOSFolderMetrics.thumbnailCell(forIconSide: folderItemLayer.folderBackdropFrame.width).side
-        #expect(SpringboardItemLayer.thumbnailSide(forIconSide: Self.metrics.iconSide, style: .ios) == ceil(miniCellSide))
-        #expect(SpringboardItemLayer.thumbnailSide(forIconSide: Self.metrics.iconSide) > miniCellSide + 2)
 
         // macOS 15's style keeps its frosted square and its grid.
         let launchpad15Interface = Self.makeInterface(style: .launchpad15)
@@ -737,6 +720,14 @@ struct SpringboardIOSFolderAnimationTests {
         #expect(launchpad15Plate.backgroundColor == SpringboardItemLayer.folderBackdropColor)
         #expect(launchpad15Plate.cornerRadius == launchpad15FolderLayer.folderCornerRadius)
         #expect(launchpad15FolderLayer.thumbnailGridLayer?.frame == launchpad15FolderLayer.thumbnailGridFrame)
+
+        // Only the plate differs: the glass carries 15's thumbnails, as large and where 15 put them.
+        #expect(folderItemLayer.iconFrame == launchpad15FolderLayer.iconFrame)
+        for slot in 0 ..< 9 {
+            let thumbnailFrame = try #require(folderItemLayer.thumbnailFrame(atSlot: slot))
+            let launchpad15ThumbnailFrame = try #require(launchpad15FolderLayer.thumbnailFrame(atSlot: slot))
+            #expect(Self.isClose(thumbnailFrame, launchpad15ThumbnailFrame, tolerance: 1e-3), "Slot \(slot): \(thumbnailFrame) is not 15's \(launchpad15ThumbnailFrame)")
+        }
     }
 
     @Test("without the glass, the panel and the plate fall back to 15's blur with the same corners, and the panel springs as before")
@@ -802,8 +793,8 @@ struct SpringboardIOSFolderAnimationTests {
         let plateLayer = try #require(itemLayer.backdropLayer as? SpringboardGlassLayer)
         try #require(plateLayer.isGlass)
         let plateInCanvas = itemLayer.convert(itemLayer.folderBackdropFrame, to: canvas.rootLayer)
-        // Between the mini cells, where only the glass is.
-        let glassOnly = CGRect(x: plateInCanvas.minX + 4, y: plateInCanvas.minY + 4, width: 8, height: plateInCanvas.height - 8)
+        // Left of the thumbnails, where only the glass is.
+        let glassOnly = CGRect(x: plateInCanvas.minX + 2, y: plateInCanvas.minY + 4, width: 5, height: plateInCanvas.height - 8)
         let atRest = try canvas.render()
         #expect(atRest.meanDifference(from: plain, in: glassOnly) > 10)
 

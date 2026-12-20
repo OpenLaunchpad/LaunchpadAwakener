@@ -189,7 +189,7 @@ svg .wire-dot-dim { fill: var(--separator); }
   <h1><span class="proposal-number">Draft</span> iOS 式文件夹</h1>
   <dl class="meta">
     <div><dt>状态</dt><dd><span class="status status-in-progress">In Progress</span></dd></div>
-    <div><dt>最后更新</dt><dd>2026-12-19</dd></div>
+    <div><dt>最后更新</dt><dd>2026-12-20</dd></div>
     <div><dt>创建日期</dt><dd>2026-12-18</dd></div>
     <div><dt>作者</dt><dd>JH</dd></div>
     <div><dt>项目类型</dt><dd>App</dd></div>
@@ -256,7 +256,7 @@ svg .wire-dot-dim { fill: var(--separator); }
     <rect class="box-changed" x="25" y="45" width="460" height="44" rx="6"/><text x="35" y="63">SpringboardInterface</text><text class="caption" x="35" y="80">style → which SpringboardOpenFolder</text>
     <rect class="box-changed" x="25" y="115" width="460" height="44" rx="6"/><text x="35" y="133">SpringboardInterface+Dragging</text><text class="caption" x="35" y="150">drop edits mapped through SpringboardFolderDisplayPages</text>
     <rect class="box-added" x="25" y="185" width="460" height="44" rx="6"/><text x="35" y="203">SpringboardFolderDisplayPages</text><text class="caption" x="35" y="220">stored pages ⇄ flat order ⇄ display pages of 9</text>
-    <rect class="box-changed" x="25" y="255" width="460" height="44" rx="6"/><text x="35" y="273">SpringboardItemLayer</text><text class="caption" x="35" y="290">.ios: glass plate, mini grid i × 11/76, gap i × 3/76</text>
+    <rect class="box-changed" x="25" y="255" width="460" height="44" rx="6"/><text x="35" y="273">SpringboardItemLayer</text><text class="caption" x="35" y="290">.ios: glass plate under 15's thumbnail grid</text>
 
     <rect class="box-added" x="515" y="45" width="460" height="44" rx="6"/><text x="525" y="63">SpringboardOpenFolder (protocol)</text><text class="caption" x="525" y="80">open / close / restore / hit tests / pages / title editing</text>
     <rect class="box-changed" x="560" y="115" width="415" height="44" rx="6"/><text x="570" y="133">SpringboardFolderPanel</text><text class="caption" x="570" y="150">conforms; macOS 15 behaviour unchanged</text>
@@ -467,7 +467,7 @@ svg .wire-dot-dim { fill: var(--separator); }
                 <li><span class="node node-added">glassLayer <span class="type">: SpringboardGlassLayer</span></span><span class="note">radius = icon radius</span></li>
               </ul>
             </li>
-            <li><span class="node node-changed">thumbnailGridLayer <span class="type">: ECImageGridLayer / replica</span></span><span class="note">cell i × 11/76, gap i × 3/76</span></li>
+            <li><span class="node node-changed">thumbnailGridLayer <span class="type">: ECImageGridLayer / replica</span></span><span class="note">15's grid in both styles</span></li>
             <li><span class="node">labelLayer</span></li>
           </ul>
         </li>
@@ -484,13 +484,14 @@ svg .wire-dot-dim { fill: var(--separator); }
   <table>
     <thead><tr><th>文件 / 类型</th><th>动作</th><th>改什么</th><th>为什么</th><th>步骤</th></tr></thead>
     <tbody>
-      <tr><td><code>Sources/LaunchpadAwakenerSpringboardCore/Interface/SpringboardIOSFolderMetrics.swift</code> · <code>SpringboardIOSFolderMetrics</code></td><td><span class="tag tag-added">新增</span></td><td>面板、标题、页码点、各页的矩形；面板圆角；关着的图标的小格尺寸</td><td>iOS 面板的几何，可单元测试</td><td class="numeric">1</td></tr>
+      <tr><td><code>Sources/LaunchpadAwakenerSpringboardCore/Interface/SpringboardIOSFolderMetrics.swift</code> · <code>SpringboardIOSFolderMetrics</code></td><td><span class="tag tag-added">新增</span></td><td>面板、标题、页码点、各页的矩形；面板圆角</td><td>iOS 面板的几何，可单元测试</td><td class="numeric">1</td></tr>
       <tr><td><code>Sources/LaunchpadAwakenerSpringboardCore/Interface/SpringboardFolderDisplayPages.swift</code> · <code>SpringboardFolderDisplayPages</code></td><td><span class="tag tag-added">新增</span></td><td>把库里的页排成一列、每 9 个一页；显示位置与库里位置互相换算</td><td>库不变</td><td class="numeric">2</td></tr>
       <tr><td><code>Sources/LaunchpadAwakenerSpringboardCore/Interface/SpringboardOpenFolder.swift</code> · <code>SpringboardOpenFolder</code></td><td><span class="tag tag-added">新增</span></td><td>两种面板共用的接口：开合、命中测试、页、标题编辑</td><td>界面不关心是哪种面板</td><td class="numeric">3</td></tr>
       <tr><td><code>Sources/LaunchpadAwakenerSpringboardCore/Interface/SpringboardFolderPanel.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>实现 <code>SpringboardOpenFolder</code>，行为不变</td><td>15 模式</td><td class="numeric">3</td></tr>
       <tr><td><code>Sources/LaunchpadAwakenerSpringboardCore/Interface/SpringboardIOSFolderPanel.swift</code> · <code>SpringboardIOSFolderPanel</code></td><td><span class="tag tag-added">新增</span></td><td>玻璃面板、标题、页、页码点；弹簧放大与合上、淡入淡出、中途反转、恢复与减少动态效果；背后主页的模糊与暗色</td><td>iOS 的开合</td><td class="numeric">3、4</td></tr>
       <tr><td><code>Sources/LaunchpadAwakenerSpringboardCore/Interface/SpringboardInterface.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>按样式建面板；开合、<code>restore</code>、命中测试经 <code>SpringboardOpenFolder</code></td><td>接入</td><td class="numeric">3</td></tr>
-      <tr><td><code>Sources/LaunchpadAwakenerSpringboardCore/Interface/SpringboardItemLayer.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>iOS 风格下底板换成 <code>SpringboardGlassLayer</code>，小格尺寸按 iOS 换算</td><td>关着的文件夹图标</td><td class="numeric">4</td></tr>
+      <tr><td><code>Sources/LaunchpadAwakenerSpringboardCore/Interface/SpringboardItemLayer.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>iOS 风格下底板换成 <code>SpringboardGlassLayer</code>，缩略网格沿用 15 的</td><td>关着的文件夹图标</td><td class="numeric">4</td></tr>
+      <tr><td><code>Sources/LaunchpadAwakenerSpringboardCore/Interface/SpringboardFolderMetrics.swift</code> · <code>SpringboardFolderMetrics</code></td><td><span class="tag tag-changed">修改</span></td><td>加 <code>thumbnailFrames(inBackdrop:)</code> 与 <code>thumbnailSpacing</code>：15 的缩略网格把九个缩略图排在哪</td><td>两种风格共用，iOS 面板开合对着它</td><td class="numeric">4</td></tr>
       <tr><td><code>Sources/LaunchpadAwakenerSpringboardCore/Interface/SpringboardInterface+Dragging.swift</code></td><td><span class="tag tag-changed">修改</span></td><td><code>evaluateDrag</code> 用 iOS 面板的矩形；<code>editForDrop</code>、<code>carryDraggedItemIntoOpenFolder</code> 经 <code>SpringboardFolderDisplayPages</code> 换算；拖动时的空页</td><td>拖进拖出</td><td class="numeric">5</td></tr>
       <tr><td><code>Sources/LaunchpadAwakenerSpringboardCore/Interface/SpringboardPagedGrids.swift</code>、<code>SpringboardPageGrid.swift</code>、<code>SpringboardMetrics.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>可选的列数与页码点的居中宽度，默认值不变</td><td>面板里是 3 列、页码点按面板居中</td><td class="numeric">3</td></tr>
       <tr><td><code>Sources/LaunchpadAwakenerSpringboardCore/Interface/SpringboardControlLayers.swift</code>、<code>SpringboardTypography.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>标签层可换字体；加 Bold 34 的文件夹标题字体</td><td>标题</td><td class="numeric">1、3</td></tr>
@@ -501,7 +502,8 @@ svg .wire-dot-dim { fill: var(--separator); }
       <tr><td><code>Sources/LaunchpadAwakenerPayloadCore/Host/TextInputHelperClient.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>开始托管的请求带上两个新字段</td><td>注入版</td><td class="numeric">6</td></tr>
       <tr><td><code>Sources/LaunchpadAwakenerTextInputCore/TextInputService.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>照字重与对齐建 <code>NSTextField</code></td><td>辅助进程</td><td class="numeric">6</td></tr>
       <tr><td><code>Sources/LaunchpadAwakenerSpringboardCore/Interface/SpringboardFolderPanel.swift</code>（<code>SpringboardTitleEditorLayer</code>）</td><td><span class="tag tag-changed">修改</span></td><td>本地编辑时的字体、对齐与圆角底跟着配置</td><td>独立版</td><td class="numeric">6</td></tr>
-      <tr><td><code>Tests/LaunchpadAwakenerSpringboardCoreTests/SpringboardIOSFolderMetricsTests.swift</code></td><td><span class="tag tag-added">新增</span></td><td>面板尺寸公式、居中、圆角比例、标题与页码点的位置、小格换算</td><td>第 1 步的行为</td><td class="numeric">1</td></tr>
+      <tr><td><code>Tests/LaunchpadAwakenerSpringboardCoreTests/SpringboardIOSFolderMetricsTests.swift</code></td><td><span class="tag tag-added">新增</span></td><td>面板尺寸公式、居中、圆角比例、标题与页码点的位置</td><td>第 1 步的行为</td><td class="numeric">1</td></tr>
+      <tr><td><code>Tests/LaunchpadAwakenerSpringboardCoreTests/SpringboardFolderMetricsTests.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>缩略图的位置</td><td>第 4 步的行为</td><td class="numeric">4</td></tr>
       <tr><td><code>Tests/LaunchpadAwakenerSpringboardCoreTests/SpringboardFolderDisplayPagesTests.swift</code></td><td><span class="tag tag-added">新增</span></td><td>切页、换算、交界、满页、拖动时的空页</td><td>第 2 步的行为</td><td class="numeric">2</td></tr>
       <tr><td><code>Tests/LaunchpadAwakenerSpringboardCoreTests/SpringboardIOSFolderAnimationTests.swift</code></td><td><span class="tag tag-added">新增</span></td><td>起止几何、弹簧参数、淡入淡出时序、中途反转、恢复、减少动态效果</td><td>第 3、4 步的行为</td><td class="numeric">3、4</td></tr>
       <tr><td><code>Tests/LaunchpadAwakenerSpringboardCoreTests/SpringboardIOSFolderDraggingTests.swift</code></td><td><span class="tag tag-added">新增</span></td><td>拖出面板关闭、拖进放在当前显示页末尾、放下的编辑换算正确</td><td>第 5 步的行为</td><td class="numeric">5</td></tr>
@@ -583,7 +585,7 @@ svg .wire-dot-dim { fill: var(--separator); }
         <li><strong>照 iPhone 的公式换算</strong>：设主网格的格宽 w、格高 h、图标边长 i，列间距 s = w − i。面板宽 = 3·w + s，高 = 3·h + 16 + 36。圆角 = 面板宽 × 55/487（iPad 的比例），面板在主页区域里水平、竖直居中。</li>
         <li><strong>标题</strong>：system 34 pt Bold，白色，左对齐，左边与面板左边对齐再内缩 15，底边在面板顶上 8 pt；放不下时缩小到最小 20 pt。</li>
         <li><strong>页码点</strong>：在面板底部 36 pt 高的区域里居中，只有一页时不显示。</li>
-        <li><strong>关着的文件夹图标</strong>：小格按底板边长等比换算 76 pt 的那一档（格边长 = b × 11/76，间距 = b × 3/76，b 是底板边长：iOS 的文件夹底板就是整个图标，Mac 上底板比图标小一圈），底板是玻璃（见下）。</li>
+        <li><strong>关着的文件夹图标</strong>：缩略图照 15 的网格排（底板内缩十分之一、三等分取整、每格减去 4 点间距），只把底板换成玻璃（见下）。不照 iOS 的小格缩小：按 iOS 的比例，Mac 上的预览太小。</li>
       </ul>
     </div>
   </details>
@@ -606,14 +608,14 @@ svg .wire-dot-dim { fill: var(--separator); }
           <ul>
             <li>文件夹图标所在的格子留空，面板从图标的底板矩形开始，按每个轴各自的比例放大到最终的面板矩形，同时圆角从图标的圆角变到面板的圆角。</li>
             <li>用 mass 1、stiffness 341.51、damping 36.96 的 <code>CASpringAnimation</code>，曲线 linear。</li>
-            <li>面板里第一页的 9 个图标从文件夹图标上各自的小格位置放大到各自的格位：复用 15 的「缩小到缩略图格」那套几何，换成 iOS 的小格尺寸。</li>
+            <li>面板里第一页的 9 个图标从文件夹图标上各自的缩略图位置放大到各自的格位：复用 15 的「缩小到缩略图格」那套几何。</li>
             <li>背后的主页加高斯模糊（半径 0 → 9）并盖一层暗色（灰 0.157，α 0 → 0.25；UIKit 的 white 0.157 是深灰），约 0.1 秒到位（easeOut）；主页不缩放、不消失。</li>
             <li>标题、图标标题与页码点延迟 0.1 秒、用 0.25 秒 easeIn 淡入（录屏里约 0.3 秒全显）。</li>
           </ul>
         </li>
         <li><strong>合上</strong>：
           <ul>
-            <li>同一个弹簧反过来，面板缩回文件夹图标的底板矩形，图标缩回小格。</li>
+            <li>同一个弹簧反过来，面板缩回文件夹图标的底板矩形，图标缩回缩略图的位置。</li>
             <li>标题、图标标题与页码点 0.1 秒内淡出；背后的模糊与暗色随面板一起退去，约 0.15 秒，没有延迟。</li>
             <li>面板约 0.15 秒缩回图标：合上用同一个弹簧，面板从 0.05 秒起用 0.1 秒线性淡出、文件夹图标同时淡入；0.15 秒交叉淡化结束即算合上完成、拿掉面板，不等弹簧剩下的约 0.35 秒。缩回的是当前显示的那一页。</li>
           </ul>
@@ -676,8 +678,12 @@ svg .wire-dot-dim { fill: var(--separator); }
     <span class="token-keyword">package let</span> pageControlFrame: <span class="token-type">CGRect</span>
     <span class="token-keyword">package init</span>(metrics: <span class="token-type">SpringboardMetrics</span>)
     <span class="token-keyword">package func</span> pageFrame(at pageIndex: <span class="token-type">Int</span>) -&gt; <span class="token-type">CGRect</span>
-    <span class="token-comment">/// The closed folder icon's mini grid for an icon side `iconSide`.</span>
-    <span class="token-keyword">package static func</span> thumbnailCell(forIconSide iconSide: <span class="token-type">CGFloat</span>) -&gt; (side: <span class="token-type">CGFloat</span>, spacing: <span class="token-type">CGFloat</span>)
+}
+
+<span class="token-keyword">extension</span> <span class="token-type">SpringboardFolderMetrics</span> {
+    <span class="token-keyword">package static let</span> thumbnailSpacing: <span class="token-type">UInt</span> = <span class="token-number">4</span>
+    <span class="token-comment">/// Where a folder icon's nine thumbnails sit on its square, in both styles: ECImageGridLayer's layout.</span>
+    <span class="token-keyword">package static func</span> thumbnailFrames(inBackdrop backdropFrame: <span class="token-type">CGRect</span>) -&gt; [<span class="token-type">CGRect</span>]
 }
 
 <span class="token-keyword">package struct</span> <span class="token-type">SpringboardFolderDisplayPages</span>: <span class="token-type">Sendable</span>, <span class="token-type">Equatable</span> {
@@ -819,7 +825,7 @@ svg .wire-dot-dim { fill: var(--separator); }
 <section id="log">
   <h2>决策日志</h2>
   <details>
-    <summary>32 条，最近一条：实现完成，待用户看过后收尾</summary>
+    <summary>33 条，最近一条：关着的文件夹的缩略图改回 15 的大小</summary>
     <div class="details-body">
       <div class="table-wrap">
       <table>
@@ -857,6 +863,7 @@ svg .wire-dot-dim { fill: var(--separator); }
           <tr><td class="numeric">2026-12-19</td><td>iOS 文件夹里拖动时不设库里新页的标记</td><td>第 2 轮自审：它拿显示页号比库里的页数，含义不对；iOS 的放下路径本来就不读它</td></tr>
           <tr><td class="numeric">2026-12-19</td><td>文档按第 2 轮自审对齐：协议签名、时序图的暗色、配套文档、第 5 步的文件</td><td>正文与实现不符</td></tr>
           <tr><td class="numeric">2026-12-19</td><td>实现完成，待用户看过后收尾</td><td>自审两轮：第 1 轮 5 条（修 3 条、文档 1 条、不修 1 条），第 2 轮 4 条建议（修 2 条、文档 1 条、疑似误报 1 条），复核全部通过</td></tr>
+          <tr><td class="numeric">2026-12-20</td><td>关着的文件夹的缩略图改回 15 的大小与排法，只保留玻璃底板；去掉 iOS 小格的换算与 152 点的参考底板</td><td>用户看过后觉得照 iOS 比例缩出来的预览太小；开合仍对着缩略图的位置，面板的打开与合上不变</td></tr>
         </tbody>
       </table>
       </div>

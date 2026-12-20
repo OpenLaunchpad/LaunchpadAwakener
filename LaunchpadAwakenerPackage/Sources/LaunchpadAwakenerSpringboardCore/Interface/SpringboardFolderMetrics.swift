@@ -102,4 +102,31 @@ package struct SpringboardFolderMetrics: Sendable, Equatable {
     package static func thumbnailGridInset(forBackdropSide backdropSide: CGFloat) -> CGFloat {
         CGFloat(Int(backdropSide * 0.1))
     }
+
+    /// The spacing `+[ECSBGroupItemLayer …]` gave the folder icon's `ECImageGridLayer`.
+    package static let thumbnailSpacing: UInt = 4
+
+    /// Where the folder icon's nine thumbnails sit on its square `backdropFrame`, in the square's
+    /// coordinate space, y up, in reading order — top row first, left to right — as `ECImageGridLayer`
+    /// lays them out unscrolled (15.5 `_layoutItemLayers`, `0x100023EE8`): the grid a tenth in from each
+    /// side, cut into whole-point thirds, each thumbnail its cell less the spacing, the items moved half
+    /// the spacing left and up. Both styles draw their thumbnails here; an iOS-style panel's first page
+    /// grows out of them and shrinks back onto them.
+    package static func thumbnailFrames(inBackdrop backdropFrame: CGRect) -> [CGRect] {
+        let gridInset = thumbnailGridInset(forBackdropSide: backdropFrame.width)
+        let gridFrame = backdropFrame.insetBy(dx: gridInset, dy: gridInset)
+        let cellSide = floor(gridFrame.width / 3)
+        let spacing = CGFloat(thumbnailSpacing)
+        let halfSpacing = floor(spacing / 2)
+        return (0 ..< 9).map { slot in
+            let row = CGFloat(slot / 3)
+            let column = CGFloat(slot % 3)
+            return CGRect(
+                x: gridFrame.minX - halfSpacing + spacing + column * cellSide,
+                y: gridFrame.minY + halfSpacing + floor(gridFrame.height) - (row + 1) * cellSide,
+                width: cellSide - spacing,
+                height: cellSide - spacing
+            )
+        }
+    }
 }
