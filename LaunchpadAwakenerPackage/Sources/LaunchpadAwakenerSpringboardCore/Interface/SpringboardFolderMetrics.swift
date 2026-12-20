@@ -4,8 +4,10 @@ import Foundation
 /// The geometry of an open folder, computed the way macOS 15.5's Launchpad computed it.
 ///
 /// The panel spans almost the whole width, sits centred in the springboard whatever folder was opened,
-/// and uses the main grid's cells (`-[ECSBPager showGroupForItemLayer:onPage:selectingFirstItem:]`,
-/// 15.5 `0x100057AEC`, and `-[ECSBGroupLayer layout]`, `0x10004C734`). The folder layer shares the
+/// and sizes its page from the main grid's cells (`-[ECSBPager showGroupForItemLayer:onPage:selectingFirstItem:]`,
+/// 15.5 `0x100057AEC`, and `-[ECSBGroupLayer layout]`, `0x10004C734`): stretched 30 points down, the page
+/// holds its rows of main-grid cells exactly; left where it was centred, it is 30 points shorter and the
+/// page grid's rows shrink to fit (``SpringboardPageGrid/cellSize``). The folder layer shares the
 /// springboard layer's coordinate space; everything else is inside the folder layer, origin at the
 /// bottom left, y up.
 package struct SpringboardFolderMetrics: Sendable, Equatable {
@@ -48,8 +50,13 @@ package struct SpringboardFolderMetrics: Sendable, Equatable {
         var folderHeight = CGFloat(rowCount) * metrics.cellSize.height + bottomMargin + topMargin + 30
         let notchHeight = rowCount >= 5 ? metrics.input.notchHeight : 0
         var folderY = springboardFrame.minY + CGFloat(Int((springboardFrame.height - folderHeight - notchHeight) * 0.5))
-        if folderY > 30 {
-            folderY -= 30
+        // 15 stretches the panel 30 points down into the gap above the Dock's room. Where no room is left for
+        // the Dock (the standalone app's window covers it), a full panel would stretch onto the screen's edge, so
+        // it stays where it was centred instead: 15's own path when there is no room to stretch, its page 30
+        // points shorter.
+        let stretchedBottom = folderY - 30
+        if folderY > 30, metrics.input.reservesDockRoom || stretchedBottom >= SpringboardMetrics.edgeGap {
+            folderY = stretchedBottom
             folderHeight += 30
         }
         folderFrame = CGRect(x: springboardFrame.minX, y: folderY, width: springboardFrame.width, height: folderHeight)

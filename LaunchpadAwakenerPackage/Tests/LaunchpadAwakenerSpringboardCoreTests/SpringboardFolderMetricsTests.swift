@@ -80,4 +80,70 @@ struct SpringboardFolderMetricsTests {
         #expect(thumbnailFrames[3] == CGRect(x: 19, y: 51, width: 16, height: 16))
         #expect(thumbnailFrames[8] == CGRect(x: 59, y: 31, width: 16, height: 16))
     }
+
+    // MARK: - Room for the Dock
+
+    /// The test MacBook's display, 1920 × 1080 points, 7 × 5, the Dock reported at its default 79 points.
+    private static func mainMetrics(dockOrientation: DockOrientation, reservesDockRoom: Bool) -> SpringboardMetrics {
+        SpringboardMetrics(
+            SpringboardMetrics.Input(
+                screenSize: CGSize(width: 1920, height: 1080),
+                dockGeometry: SpringboardDockGeometry(orientation: dockOrientation, thickness: 79, notchHeight: 0),
+                reservesDockRoom: reservesDockRoom,
+                rowCount: 5,
+                columnCount: 7,
+                zoomStyle: 0,
+                labelLineHeight: 17
+            )
+        )
+    }
+
+    /// Stretched 30 points down, a panel's page is exactly its rows of main-grid cells; left where it was
+    /// centred, it is 30 points shorter.
+    private static func isStretched(_ folderMetrics: SpringboardFolderMetrics, in metrics: SpringboardMetrics) -> Bool {
+        folderMetrics.pageSize.height == CGFloat(folderMetrics.rowCount) * metrics.cellSize.height
+    }
+
+    @Test("leaving the Dock no room, a full folder stops 30 points above the screen's bottom edge instead of stretching to it")
+    func standaloneFullFolderStopsAboveTheBottomEdge() {
+        let metrics = Self.mainMetrics(dockOrientation: .bottom, reservesDockRoom: false)
+        let folderMetrics = SpringboardFolderMetrics(metrics: metrics, applicationCount: 35, isDragging: false)
+        let expectedBottom: CGFloat = 31
+        let expectedPageHeight: CGFloat = 900
+        #expect(folderMetrics.rowCount == 5)
+        #expect(folderMetrics.folderFrame.minY == expectedBottom)
+        #expect(folderMetrics.folderFrame.minY >= SpringboardMetrics.edgeGap)
+        #expect(folderMetrics.pageSize.height == expectedPageHeight)
+        #expect(!Self.isStretched(folderMetrics, in: metrics))
+    }
+
+    @Test("leaving the Dock no room, a folder of four rows still stretches 30 points down, as macOS 15 did")
+    func standaloneShorterFolderStillStretches() {
+        let metrics = Self.mainMetrics(dockOrientation: .bottom, reservesDockRoom: false)
+        let folderMetrics = SpringboardFolderMetrics(metrics: metrics, applicationCount: 28, isDragging: false)
+        let expectedBottom: CGFloat = 94
+        let expectedPageHeight: CGFloat = 744
+        #expect(folderMetrics.rowCount == 4)
+        #expect(folderMetrics.folderFrame.minY == expectedBottom)
+        #expect(folderMetrics.pageSize.height == expectedPageHeight)
+        #expect(Self.isStretched(folderMetrics, in: metrics))
+    }
+
+    @Test("leaving a bottom Dock its room, a full folder stretches down to the Dock, as macOS 15 did")
+    func injectedFullFolderStretchesAsMacOS15Did() {
+        let metrics = Self.mainMetrics(dockOrientation: .bottom, reservesDockRoom: true)
+        let folderMetrics = SpringboardFolderMetrics(metrics: metrics, applicationCount: 35, isDragging: false)
+        let dockTop: CGFloat = 79
+        #expect(folderMetrics.folderFrame.minY == dockTop)
+        #expect(Self.isStretched(folderMetrics, in: metrics))
+    }
+
+    @Test("leaving a side Dock its room, a full folder still stretches to the screen's bottom edge, as macOS 15 did")
+    func injectedSideDockFolderStillReachesTheBottom() {
+        let metrics = Self.mainMetrics(dockOrientation: .left, reservesDockRoom: true)
+        let folderMetrics = SpringboardFolderMetrics(metrics: metrics, applicationCount: 35, isDragging: false)
+        let expectedBottom: CGFloat = 2
+        #expect(folderMetrics.folderFrame.minY == expectedBottom)
+        #expect(Self.isStretched(folderMetrics, in: metrics))
+    }
 }
