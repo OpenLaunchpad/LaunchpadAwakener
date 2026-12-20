@@ -486,12 +486,12 @@ protocol SpringboardOpenFolder {
    - 验收：`queued-build swift test --filter LaunchpadStyleSettingTests` → 退出码 0；两个 scheme 的 `queued-build ./RunScript.sh --no-launch` 退出码 0、切片校验通过；测试 MacBook 上 `defaults write com.apple.dock springboard-style ios` 后打开控制面板四项都开，切一项后 `defaults read com.apple.dock` 有四个新键、没有 `springboard-style`；要你看：两边四行开关的位置与文字
    - 证据：`--filter LaunchpadStyleSettingTests` 9 个测试退出码 0（改前新 API 不存在、编译失败）；全量退出码 0（595 个）；两个 scheme 的 RunScript 退出码 0，daemon / payload 切片 x86_64 arm64 arm64e。控制面板四项与迁移的实机核对并入 C1
 
-C1. **检查点：四个开关在两版上各自成立、任意组合都画得通** —— 依赖：步骤 2、3、4、5、6
+C1. **检查点：四个开关在两版上各自成立、任意组合都画得通**（已完成） —— 依赖：步骤 2、3、4、5、6
    - 验收：
      - 在测试 MacBook（macOS 27）上，注入版与独立版各做：每个开关单开一次、四项全开、四项全关，各打开一次 Launchpad；用 `screencapture -v` 录下文件夹的开与合、Launchpad 的打开与收起，或在关键帧截图。
      - 看到什么算成功：四项全开与原「iOS 风格」相同，四项全关与 15 相同；单开玻璃时 15 通栏面板是玻璃、从底板长出，搜索框是胶囊；单开 iOS 文件夹时 iOS 面板是 15 的模糊、底板是白色，合上时缩回白色底板；单开打开动画时图标飞入、文件夹是 15 的；单开角标时角标与秒针是 iOS 的。录屏里 15 面板配玻璃开合不掉帧。
      - 26 虚拟机：照「只换 payload」的做法换上新 payload，验四项全开（注入后签名全吻合、打开是 iOS 风格），测完还原。
-   - 证据：
+   - 证据：MacBook 27.2.1 两个 App 部署后 23 个 Dock 方法 0 不符、各批 hook 装上；只有旧键时控制面板四项全开，拨「Glass」写下四个新键并删掉旧键；A–F 六种配置逐一截图与录屏，样子与提案一致（只开玻璃时 15 通栏玻璃面板开合 60 fps），每次「Shown」行与设置一致；独立版自检全开写 `search capsule …, glass`、全关写 `search field …, macOS 15's`；26.6.2 虚拟机只换 payload、四项全开后 0 不符、文件夹开成 3×3 玻璃面板，测完还原。要你看：只开 iOS 文件夹时面板的模糊边缘很淡；角标没有可显示的计数，iOS 角标的样子没上屏
 
 ## 实测结果
 
