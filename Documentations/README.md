@@ -4,7 +4,7 @@
 - [Visions/IOSStyleLaunchpad.md](Visions/IOSStyleLaunchpad.md) —— 愿景：iOS 风格的 Launchpad，开关、照 SpringBoard 的真实常量、两个宿主共用的自搭玻璃、数据层不变（Active）
 - [Evolutions/draft-ios-style-foundation.md](Evolutions/draft-ios-style-foundation.md) —— iOS 风格开关、两个宿主共用的液态玻璃、搜索胶囊、打开与收起的飞入飞出（In Progress）
 - [Evolutions/draft-badges-and-live-icons.md](Evolutions/draft-badges-and-live-icons.md) —— 补上 macOS 15 的 App 角标与日历、时钟的实时图标，两种模式都有（In Progress）
-- [Evolutions/draft-ios-style-folders.md](Evolutions/draft-ios-style-folders.md) —— iOS 式文件夹：3×3 玻璃面板从图标放大、显示时分页、库不变（Accepted）
+- [Evolutions/draft-ios-style-folders.md](Evolutions/draft-ios-style-folders.md) —— iOS 式文件夹：3×3 玻璃面板从图标放大、显示时分页、库不变（In Progress）
 - [Evolutions/draft-split-ios-style-switches.md](Evolutions/draft-split-ios-style-switches.md) —— 把「iOS 风格」拆成四个独立开关：iOS 打开动画、iOS 文件夹、玻璃、iOS 角标与秒针，任意组合，老用户迁移后样子不变（Accepted）
 - [Evolutions/draft-standalone-fills-dock-strip.md](Evolutions/draft-standalone-fills-dock-strip.md) —— 独立版不再给 Dock 留位置：窗口盖住了 Dock，网格铺到屏幕底边，注入版不变（Accepted）
 - [Evolutions/0015-automatic-updates.md](Evolutions/0015-automatic-updates.md) —— 两个 App 用 Sparkle 自动更新：各有一个挂在 GitHub Release 上的更新源，后台 App 的温和提醒，注入版更新后重启一次 Dock（Implemented）
