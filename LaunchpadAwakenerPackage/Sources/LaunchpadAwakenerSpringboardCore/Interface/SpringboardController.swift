@@ -105,6 +105,11 @@ package final class SpringboardController {
         let backgroundStyle = SpringboardHostSystem.host.offersGlassBackground ? SpringboardPreferences.backgroundStyle : .wallpaper
         // 15 captured the wallpaper afresh each time it opened.
         let wallpaperImage = backgroundStyle == .wallpaper ? SpringboardHostSystem.host.wallpaperImage(onDisplay: displayIdentifier) : nil
+        // Read once, like the style: changing a key while it shows changes the next showing.
+        let flyInPreferences = SpringboardPreferences.flyInConfiguration
+        for ignoredKey in flyInPreferences.ignoredKeys {
+            #log(.default, "\(ignoredKey.logDescription, privacy: .public); the fly-in keeps its standard value")
+        }
         let newInterface = SpringboardInterface(
             layout: layout,
             metrics: metrics,
@@ -112,6 +117,7 @@ package final class SpringboardController {
             rootLayer: newWindow.rootLayer,
             // Read once: the showing keeps it, however the preference changes while it shows.
             style: SpringboardPreferences.style,
+            flyInConfiguration: flyInPreferences.configuration,
             backgroundStyle: backgroundStyle,
             wallpaperImage: wallpaperImage,
             position: lastPosition,
@@ -150,7 +156,7 @@ package final class SpringboardController {
         case .glass:
             newInterface.background?.isGlass == true ? "the Dock's glass, variant \(SpringboardPreferences.glassVariant)" : "the stand-in blur"
         }
-        #log(.info, "Shown (\(reason, privacy: .public)) on display \(displayIdentifier, privacy: .public) at \(newInterface.position.description, privacy: .public) over \(backgroundDescription, privacy: .public) with style \(newInterface.style.description, privacy: .public): \(newInterface.geometryDescription, privacy: .public)")
+        #log(.info, "Shown (\(reason, privacy: .public)) on display \(displayIdentifier, privacy: .public) at \(newInterface.position.description, privacy: .public) over \(backgroundDescription, privacy: .public) with style \(newInterface.style.description, privacy: .public)\(flyInPreferences.shownLogSuffix, privacy: .public): \(newInterface.geometryDescription, privacy: .public)")
         #if DEBUG
         SpringboardSelfCheck.logShownBackground(of: newInterface, rootLayer: newWindow.rootLayer)
         #endif

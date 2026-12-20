@@ -176,6 +176,86 @@ extension SpringboardFlyIn {
     }
 }
 
+// MARK: - The keys that override the numbers
+
+extension SpringboardFlyIn.Configuration {
+    /// One of the numbers, with the `com.apple.dock` key that overrides it and the values that key may take:
+    /// `defaults write com.apple.dock springboard-fly-in-start-scale -float 2`, read the next time the
+    /// springboard opens.
+    package struct Parameter: Sendable {
+        /// The key's name after `springboard-fly-in-`, such as `start-scale`.
+        package let name: String
+        /// The field it overrides.
+        package let field: PartialKeyPath<SpringboardFlyIn.Configuration> & Sendable
+        /// The values taken. It keeps out only what would break the animation or make no sense — a response
+        /// of 0, a damping ratio above 1, a start smaller than the icon — never what merely looks odd.
+        package let range: ClosedRange<Double>
+        private let read: @Sendable (SpringboardFlyIn.Configuration) -> Double
+        private let write: @Sendable (inout SpringboardFlyIn.Configuration, Double) -> Void
+
+        init<Value: BinaryFloatingPoint & Sendable>(
+            _ name: String,
+            _ field: WritableKeyPath<SpringboardFlyIn.Configuration, Value> & Sendable,
+            _ range: ClosedRange<Double>
+        ) {
+            self.name = name
+            self.field = field
+            self.range = range
+            read = { configuration in Double(configuration[keyPath: field]) }
+            write = { configuration, value in configuration[keyPath: field] = Value(value) }
+        }
+
+        /// `springboard-fly-in-<name>`.
+        package var key: String {
+            "springboard-fly-in-\(name)"
+        }
+
+        /// The field's value in `configuration`.
+        package func value(in configuration: SpringboardFlyIn.Configuration) -> Double {
+            read(configuration)
+        }
+
+        /// Sets the field in `configuration` to `value`, whether or not it is in ``range``.
+        package func setValue(_ value: Double, in configuration: inout SpringboardFlyIn.Configuration) {
+            write(&configuration, value)
+        }
+    }
+
+    /// Every number, in the order the logs list them.
+    package static let parameters: [Parameter] = [
+        Parameter("start-scale", \.startScale, 1 ... 20),
+        Parameter("spread-factor", \.spreadFactor, 0 ... 5),
+        Parameter("center-raise", \.centerRaise, -500 ... 500),
+        Parameter("eye-distance", \.eyeDistance, 100 ... 100_000),
+        Parameter("spread-response", \.spreadResponse, 0.01 ... 5),
+        Parameter("spread-damping-ratio", \.spreadDampingRatio, 0.05 ... 1),
+        Parameter("depth-response", \.depthResponse, 0.01 ... 5),
+        Parameter("depth-response-growth", \.depthResponseGrowth, 0 ... 5),
+        Parameter("depth-damping-ratio", \.depthDampingRatio, 0.05 ... 1),
+        Parameter("minimum-exit-depth-response", \.minimumExitDepthResponse, 0.01 ... 5),
+        Parameter("reference-radius", \.referenceRadius, 1 ... 10000),
+        Parameter("exit-scale", \.exitScale, 1 ... 20),
+        Parameter("entrance-blur", \.entranceBlurRadius, 0 ... 100),
+        Parameter("exit-blur", \.exitBlurRadius, 0 ... 100),
+    ]
+
+    /// The numbers that differ from ``standard``, as the logs show them: `start-scale 2, exit-blur 4`;
+    /// nil when there are none.
+    package var differencesFromStandardDescription: String? {
+        let differences = Self.parameters.compactMap { parameter -> String? in
+            let value = parameter.value(in: self)
+            guard value != parameter.value(in: .standard) else { return nil }
+            return "\(parameter.name) \(Self.logDescription(of: value))"
+        }
+        return differences.isEmpty ? nil : differences.joined(separator: ", ")
+    }
+
+    /// A number as the logs show it: `2`, `0.5`, `5082.2`.
+    static func logDescription(of value: Double) -> String {
+        String(format: "%g", value)
+    }
+}
+
 // MARK: - The spread over time
 
 extension SpringboardFlyIn {

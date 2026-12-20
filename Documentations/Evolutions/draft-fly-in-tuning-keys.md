@@ -127,7 +127,7 @@ extension SpringboardFlyIn {
 1. **配置值，行为不变**（已完成）：新增 `Configuration` 与 `standard`，`SpringboardFlyIn` 与 `SpringboardInterface` 改为带配置，删掉被取代的常量。
    - 行为：`standard` 的每个字段等于 1.3.2 的值；用 `standard` 飞入、飞出、捏合时挂的动画与改动前逐项相同（现有测试改用 `standard` 后全过）。
    - 行为：换一份配置（如起始 2 倍、散开 0.5、深度响应 0.6），飞入挂的纵深起点、平移起点、弹簧参数都跟着变。
-2. **偏好覆盖与日志**：`SpringboardPreferences.flyInConfiguration`、`SpringboardController.show` 读取与传递、日志。
+2. **偏好覆盖与日志**（已完成）：`SpringboardPreferences.flyInConfiguration`、`SpringboardController.show` 读取与传递、日志。
    - 行为：没有任何键时得到 `standard`；设了某个键，只有那一项变。
    - 行为：越界、NaN、类型不对的值被忽略，其余照常生效，日志写明忽略了哪个键。
    - 行为：显示期间改键不影响这一次，关掉再开才用新值。
@@ -149,3 +149,5 @@ extension SpringboardFlyIn {
 | 2026-12-20 | 第 1 步：`SpringboardFlyIn` 的 `init`、`animate`、`setSpread` 都必须显式传配置，只有 `SpringboardInterface` 的构造参数默认 `.standard` | 调用方不会漏传；界面在第 2 步改由控制器传入读到的配置 |
 | 2026-12-20 | 第 1 步：散开曲线 `spread(atTime:…)` 改为按传入的响应与阻尼比算，阻尼比小于 1 时用欠阻尼的解析解，淡出关键帧在平方前把散开值限制在 0 到 1 | 散开弹簧的阻尼比可调到 1 以下后，原来只对临界阻尼成立的公式会与弹簧对不上，冲过头时页面还会再显出来 |
 | 2026-12-20 | 第 1 步：被配置取代的 `static let`（`startZPosition`、`exitZPosition`、`eyeDistance`、`perspective` 等）全部删掉，只留 `referenceScreenLongerSide`；配置另有 `perspective` 与 `depth(forScale:)` 两个计算值 | 一个数只在一处；1376 是 iPad 13 寸的长边，不随手感调 |
+| 2026-12-20 | 第 2 步：键名、字段与范围放在一张表 `SpringboardFlyIn.Configuration.parameters` 里，偏好读取与测试都照它走；测试逐项核对它与本提案详细设计的表一致 | 一处定义，不会漏改 |
+| 2026-12-20 | 第 2 步：`SpringboardPreferences.flyInConfiguration` 一次返回配置与被忽略的键及原因；布尔值算类型不对，字符串去掉首尾空白再解析，`nan`、`inf` 按非有限数忽略；不论「iOS 打开动画」开没开都读、都记日志 | 控制器只读一遍；日志让用户在测试机上确认改动被读到 |

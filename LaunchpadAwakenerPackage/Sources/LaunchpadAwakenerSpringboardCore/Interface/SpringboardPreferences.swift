@@ -40,6 +40,34 @@ package struct SpringboardStyle: OptionSet, Sendable, Hashable, CustomStringConv
     }
 }
 
+/// The fly-in's numbers as the `springboard-fly-in-*` keys leave them, read by
+/// ``SpringboardPreferences/flyInConfiguration``.
+package struct SpringboardFlyInPreferences: Equatable, Sendable {
+    /// A key that was set but not taken.
+    package struct IgnoredKey: Equatable, Sendable {
+        /// The whole key, `springboard-fly-in-start-scale`.
+        package let key: String
+        /// Why it was passed over: `0.5 is outside 1…20`.
+        package let reason: String
+
+        /// "Ignored springboard-fly-in-start-scale: 0.5 is outside 1…20", for the logs.
+        package var logDescription: String {
+            "Ignored \(key): \(reason)"
+        }
+    }
+
+    /// The numbers the next showing flies with.
+    package let configuration: SpringboardFlyIn.Configuration
+    /// The keys that were set but not taken, in the order of ``SpringboardFlyIn/Configuration/parameters``.
+    package let ignoredKeys: [IgnoredKey]
+
+    /// What the springboard's "Shown" line adds: `, fly-in start-scale 2, exit-blur 4` when some number
+    /// differs from standard, nothing otherwise.
+    package var shownLogSuffix: String {
+        configuration.differencesFromStandardDescription.map { ", fly-in \($0)" } ?? ""
+    }
+}
+
 /// The Dock preferences macOS 15's Launchpad read, for example
 /// `defaults write com.apple.dock springboard-columns -int 8` followed by `killall Dock`.
 ///
@@ -144,6 +172,77 @@ package enum SpringboardPreferences {
         if isOn(LaunchpadStyleIdentity.glassKey) { style.insert(.glass) }
         if isOn(LaunchpadStyleIdentity.iOSBadgesKey) { style.insert(.iOSBadges) }
         return style
+    }
+
+    /// The iOS opening animation's numbers: ``SpringboardFlyIn/Configuration/standard`` with whatever the
+    /// `springboard-fly-in-*` keys (``SpringboardFlyIn/Configuration/parameters``) override. Not macOS 15's
+    /// keys; read once each time the springboard opens, and kept by that showing.
+    package static var flyInConfiguration: SpringboardFlyInPreferences {
+        flyInConfiguration(in: SpringboardHostSystem.preferences)
+    }
+
+    /// Each key as Terminal's `defaults write` may leave it — `-float 2.5`, `-int 3` or the string `2.5` —
+    /// taken when it is a finite number within its parameter's range. Any other value is passed over, with
+    /// the reason, and the number stays standard; the other keys count all the same.
+    static func flyInConfiguration(in preferences: UserDefaults) -> SpringboardFlyInPreferences {
+        var configuration = SpringboardFlyIn.Configuration.standard
+        var ignoredKeys: [SpringboardFlyInPreferences.IgnoredKey] = []
+        for parameter in SpringboardFlyIn.Configuration.parameters {
+            guard let storedValue = preferences.object(forKey: parameter.key) else { continue }
+            switch flyInNumber(from: storedValue, range: parameter.range) {
+            case .success(let value):
+                parameter.setValue(value, in: &configuration)
+            case .failure(let rejection):
+                ignoredKeys.append(SpringboardFlyInPreferences.IgnoredKey(key: parameter.key, reason: rejection.reason))
+            }
+        }
+        return SpringboardFlyInPreferences(configuration: configuration, ignoredKeys: ignoredKeys)
+    }
+
+    /// Why a `springboard-fly-in-*` value was not taken.
+    private struct FlyInValueRejection: Error {
+        let reason: String
+    }
+
+    /// The number `storedValue` holds, if it is a finite one within `range`.
+    private static func flyInNumber(from storedValue: Any, range: ClosedRange<Double>) -> Result<Double, FlyInValueRejection> {
+        let value: Double
+        switch storedValue {
+        case let number as NSNumber:
+            // `-bool YES` is an NSNumber too.
+            guard CFGetTypeID(number) != CFBooleanGetTypeID() else {
+                return .failure(FlyInValueRejection(reason: "a boolean is not a number"))
+            }
+            value = number.doubleValue
+        case let string as String:
+            guard let parsedValue = Double(string.trimmingCharacters(in: .whitespacesAndNewlines)) else {
+                return .failure(FlyInValueRejection(reason: "\"\(string)\" is not a number"))
+            }
+            value = parsedValue
+        default:
+            return .failure(FlyInValueRejection(reason: "a value of type \(propertyListTypeName(of: storedValue)) is not a number"))
+        }
+        let valueDescription = SpringboardFlyIn.Configuration.logDescription(of: value)
+        guard value.isFinite else {
+            return .failure(FlyInValueRejection(reason: "\(valueDescription) is not a finite number"))
+        }
+        guard range.contains(value) else {
+            let lowerBound = SpringboardFlyIn.Configuration.logDescription(of: range.lowerBound)
+            let upperBound = SpringboardFlyIn.Configuration.logDescription(of: range.upperBound)
+            return .failure(FlyInValueRejection(reason: "\(valueDescription) is outside \(lowerBound)…\(upperBound)"))
+        }
+        return .success(value)
+    }
+
+    /// The `defaults` name of a property list value's type, for the logs.
+    private static func propertyListTypeName(of value: Any) -> String {
+        switch value {
+        case is Data: "data"
+        case is Date: "date"
+        case is [Any]: "array"
+        case is [String: Any]: "dictionary"
+        default: String(describing: type(of: value))
+        }
     }
 
     /// Where Clock's Dock tile plug-in reads its preferences: it calls `+[NSUserDefaults standardUserDefaults]`,
