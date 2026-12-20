@@ -340,7 +340,7 @@ iOS 风格下文件夹的开合、面板、标题、翻页与关着的图标都�
    - 依赖：步骤 3，以及提案《iOS 风格开关、液态玻璃、搜索胶囊与飞入动画》第 3 步
    - 行为：`animatesGlassShapeWithPanelSpring`；`drawsFolderIconPlateAsGlass`；`fallsBackToBlurWhenGlassUnavailable`；`keepsPlateGlassUnderJiggleAndDrag`
    - 验收：离屏渲染单元测试退出码 0；要你看：测试 MacBook 与 26 虚拟机上面板与底板的样子
-   - 证据：`SpringboardIOSFolderAnimationTests` 等 32 个测试与全量 `swift test` 退出码 0，两个 scheme 构建退出码 0；离屏一页 35 个文件夹：35 块玻璃，整屏重画每帧 0.32 ms（15 为 0.16 ms）；MacBook 注入版截图：底板是玻璃、小格居中，面板是玻璃、背后主页模糊压暗，WindowServer 占用 4.9%（15 为 4.8%）；要你看：26 虚拟机上的样子（并入 C1）
+   - 证据：`SpringboardIOSFolderAnimationTests` 等 32 个测试与全量 `swift test` 退出码 0，两个 scheme 构建退出码 0；离屏一页 35 个文件夹：35 块玻璃，整屏重画每帧 0.32 ms（15 为 0.16 ms）；MacBook 注入版截图：底板是玻璃、缩略图与 15 一样大（2026-12-20 改回 15 的网格后重截），面板是玻璃、背后主页模糊压暗，WindowServer 占用 4.9%（15 为 4.8%）；要你看：26 虚拟机上的样子（并入 C1）
 5. **拖进拖出、悬停打开与新建文件夹**（已完成） —— `SpringboardInterface+Dragging`、`SpringboardIOSFolderDraggingTests`
    - 依赖：步骤 2、3
    - 行为：`closesFolderWhenDragLeavesIOSPanel`；`carriesDraggedItemToEndOfCurrentDisplayPage`；`writesDropEditAtMappedStoredPosition`；`opensNewFolderWithIOSAnimation`；`springLoadsFolderWithIOSAnimation`；`closesFolderOnClickOverBlurredMainPageIcon`（iOS 风格下主页看得见，点面板外的任何地方都合上，不沿用 15 打开期间点主页图标不合上的规则）；`writesForwardDropEditAtMappedStoredPosition`；`waitsForCarriedIconToReachIOSPanel`；`addsEmptyDisplayPageOnlyPastFullLastPage`
