@@ -579,29 +579,76 @@ struct LiveIconRendererTests {
         #expect(abs((minuteLiveIcons.nextClockTickDelay ?? 0) - (0.75 + margin)) < 0.000_1)
         minuteLiveIcons.stop()
 
-        // A minute boundary a hundredth of a second away: the timer wakes and tells of it.
+        // A minute boundary a hundredth of a second away: when the clock's timer wakes, it tells of the new time
+        // and sets itself for the minute after. The timers are fired by hand: when a real one fires is up to the
+        // machine, and on a busy runner the main queue it fires on may not get round to it for a long while.
         final class Changes {
             var changes: [SpringboardLiveIcons.Change] = []
         }
+        final class ScheduledTimers {
+            var timers: [(delay: TimeInterval, handler: @MainActor () -> Void, isCancelled: Bool)] = []
+        }
         let reported = Changes()
+        let scheduled = ScheduledTimers()
         let almostAMinute = Date(timeIntervalSinceReferenceDate: minuteBoundary - 0.01)
         let tickingLiveIcons = SpringboardLiveIcons(
             notificationCenter: NotificationCenter(),
             iconAppearanceNotificationCenter: NotificationCenter(),
             now: { almostAMinute },
             showsSecondHand: { false },
+            scheduleTimer: { delay, _, handler in
+                let index = scheduled.timers.count
+                scheduled.timers.append((delay, handler, false))
+                return { scheduled.timers[index].isCancelled = true }
+            },
             iconsMayHaveChanged: { reported.changes.append($0) }
         )
         tickingLiveIcons.start()
-        // Generous: the timer fires on the main run loop, which other suites' tests may keep busy for tens of
-        // seconds on a slow runner. The tick that comes ends the wait at once.
-        let deadline = ContinuousClock.now + .seconds(30)
-        while reported.changes.isEmpty, ContinuousClock.now < deadline {
-            try await Task.sleep(for: .milliseconds(10))
-        }
-        tickingLiveIcons.stop()
+        let clockDelay = 0.01 + margin
+        let clockTimerIndex = try #require(scheduled.timers.firstIndex { abs($0.delay - clockDelay) < 0.000_1 })
+
+        scheduled.timers[clockTimerIndex].handler()
 
         #expect(reported.changes.first == .time)
+        // Set again for the next minute, the timer that fired standing cancelled.
+        let rescheduled = try #require(scheduled.timers.last)
+        #expect(scheduled.timers.count > clockTimerIndex + 1)
+        #expect(abs(rescheduled.delay - clockDelay) < 0.000_1)
+        #expect(!rescheduled.isCancelled)
+        // Stopping cancels the day's timer and the clock's next one; the one that fired was cancelled as it was set again.
+        tickingLiveIcons.stop()
+        let everyTimerIsCancelled = scheduled.timers.allSatisfy { $0.isCancelled }
+        #expect(everyTimerIsCancelled)
+    }
+
+    /// The live icons' real timers. On GitHub's runners a main-queue timer set 0.06 s ahead did not fire within
+    /// 30 s, in two runs on 2026-12-20, while the other suites' tests kept the main thread busy; whether the main
+    /// queue never got round to it or the timer was throttled was not told apart. What a tick does is tested above
+    /// with timers fired by hand, everywhere; this checks the wall-clock timer itself, on the development machines.
+    @Test(
+        "a wall-clock timer on the main queue fires once, and never once cancelled",
+        .enabled(if: !isContinuousIntegration, "Main-queue timers did not fire in time on GitHub's runners; see above")
+    )
+    func wallClockTimerFiresOnceUnlessCancelled() async throws {
+        final class Firings {
+            var fired = 0
+            var firedAfterCancel = 0
+        }
+        let firings = Firings()
+        // What cancels a timer also keeps it alive, as the live icons keep theirs: dropped, the timer goes with it.
+        let cancelFiring = SpringboardLiveIcons.scheduleWallClockTimer(after: 0.01, leeway: .milliseconds(1)) { firings.fired += 1 }
+        defer { cancelFiring() }
+        let cancel = SpringboardLiveIcons.scheduleWallClockTimer(after: 0.01, leeway: .milliseconds(1)) { firings.firedAfterCancel += 1 }
+        cancel()
+        let deadline = ContinuousClock.now + .seconds(5)
+        while firings.fired == 0, ContinuousClock.now < deadline {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        // Long enough for a second firing, or the cancelled timer, to have shown.
+        try await Task.sleep(for: .milliseconds(100))
+
+        #expect(firings.fired == 1)
+        #expect(firings.firedAfterCancel == 0)
     }
 
     /// A showing with the Clock on its first page, its icons from a provider that draws each minute in its own
