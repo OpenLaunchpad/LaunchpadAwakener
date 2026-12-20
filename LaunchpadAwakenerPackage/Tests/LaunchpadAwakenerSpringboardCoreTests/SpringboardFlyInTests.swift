@@ -197,6 +197,130 @@ struct SpringboardFlyInTests {
         #expect(try #require(sorted.first).settlingDuration < (try #require(sorted.last)).settlingDuration)
     }
 
+    @Test("no icon shows while the perspective draws it more than twice its size, so the first one past the eye does not flash up alone")
+    func hidesItemsDrawnMoreThanTwiceTheirSize() throws {
+        let (rootLayer, renderer) = try Self.makeCommittedRootLayer()
+        let interface = Self.makeInterface(rootLayer: rootLayer)
+        defer { interface.tearDown() }
+        Self.setClock(of: rootLayer, to: 100, committing: renderer)
+        interface.animateEntrance(duration: 0.25, reducesMotion: false)
+        Self.commit(renderer)
+        let pageGrid = try #require(interface.mainPages.currentPageGrid)
+        let eyeDistance: CGFloat = 5082.2
+
+        // Frame by frame at 60 Hz: an icon in front of the eye is drawn at eye / (eye − z) its size.
+        var shownTooLarge: [String] = []
+        var shownCount = 0
+        for frame in 1 ... 36 {
+            Self.setClock(of: rootLayer, to: 100 + Double(frame) / 60, committing: renderer)
+            for (index, itemLayer) in pageGrid.itemLayers.enumerated() {
+                let shown = itemLayer.presentation() ?? itemLayer
+                guard shown.zPosition < eyeDistance, shown.opacity > 0.001 else { continue }
+                shownCount += 1
+                let scale = eyeDistance / (eyeDistance - shown.zPosition)
+                if scale > 2.000_1 {
+                    shownTooLarge.append("icon \(index) at \(Int(scale * 100))% in frame \(frame)")
+                }
+            }
+        }
+        #expect(shownTooLarge.isEmpty, "\(shownTooLarge.prefix(6))")
+        // The icons do show as they come in, not only once they have settled.
+        #expect(shownCount > 0)
+
+        // Once the springs have settled, every icon is in place and opaque.
+        Self.setClock(of: rootLayer, to: 102, committing: renderer)
+        for itemLayer in pageGrid.itemLayers {
+            let shown = itemLayer.presentation() ?? itemLayer
+            #expect(shown.opacity == 1)
+            #expect(abs(shown.zPosition) < 1)
+        }
+    }
+
+    @Test("each icon shows from the moment its depth spring brings it within twice its size, and fades in over three frames")
+    func revealsEachItemWhereItComesWithinTwiceItsSize() throws {
+        #expect(abs(SpringboardFlyIn.nearestShownZPosition - 5082.2 / 2) < 1e-6)
+        #expect(SpringboardFlyIn.nearestShownZPosition == SpringboardFlyIn.exitZPosition)
+        #expect(SpringboardFlyIn.revealFadeDuration == 0.05)
+
+        // The depth spring's closed form is what Core Animation draws.
+        let (rootLayer, renderer) = try Self.makeCommittedRootLayer()
+        let interface = Self.makeInterface(rootLayer: rootLayer)
+        defer { interface.tearDown() }
+        Self.setClock(of: rootLayer, to: 100, committing: renderer)
+        interface.animateEntrance(duration: 0.25, reducesMotion: false)
+        Self.commit(renderer)
+        let pageGrid = try #require(interface.mainPages.currentPageGrid)
+        let depthSprings = try pageGrid.itemLayers.map { try #require(Self.depthAnimation(of: $0)) }
+        for time in [0.05, 0.1, 0.15, 0.3] {
+            Self.setClock(of: rootLayer, to: 100 + time, committing: renderer)
+            for (itemLayer, depthSpring) in zip(pageGrid.itemLayers, depthSprings) {
+                let response = 2 * .pi / Double(depthSpring.stiffness.squareRoot())
+                let dampingRatio = depthSpring.damping / (2 * depthSpring.stiffness.squareRoot())
+                let expected = SpringboardFlyIn.depth(atTime: time, from: 10_000, to: 0, response: response, dampingRatio: dampingRatio)
+                #expect(abs((itemLayer.presentation() ?? itemLayer).zPosition - expected) < 5, "at \(time) s")
+            }
+        }
+
+        // The icon stays clear up to the moment the spring brings it to the threshold, then fades in.
+        for (itemLayer, depthSpring) in zip(pageGrid.itemLayers, depthSprings) {
+            let response = 2 * .pi / Double(depthSpring.stiffness.squareRoot())
+            let dampingRatio = depthSpring.damping / (2 * depthSpring.stiffness.squareRoot())
+            let revealTime = SpringboardFlyIn.revealTime(fromDepth: 10_000, response: response, dampingRatio: dampingRatio)
+            #expect(SpringboardFlyIn.depth(atTime: revealTime, from: 10_000, to: 0, response: response, dampingRatio: dampingRatio) <= SpringboardFlyIn.nearestShownZPosition + 1e-6)
+            #expect(SpringboardFlyIn.depth(atTime: revealTime - 0.001, from: 10_000, to: 0, response: response, dampingRatio: dampingRatio) > SpringboardFlyIn.nearestShownZPosition)
+            let reveal = try #require(itemLayer.animation(forKey: SpringboardFlyIn.revealAnimationKey) as? CAKeyframeAnimation)
+            #expect(reveal.keyPath == "opacity")
+            #expect(reveal.isAdditive)
+            #expect(reveal.values as? [CGFloat] == [-1, -1, 0])
+            #expect(abs(reveal.duration - (revealTime + 0.05)) < 1e-9)
+            #expect(abs((reveal.keyTimes?[1].doubleValue ?? 0) * reveal.duration - revealTime) < 1e-9)
+            #expect(reveal.isRemovedOnCompletion)
+            // The icon's own opacity is left alone.
+            #expect(itemLayer.opacity == 1)
+        }
+        // Already within twice its size, an icon has no wait.
+        #expect(SpringboardFlyIn.revealTime(fromDepth: SpringboardFlyIn.nearestShownZPosition, response: 0.42, dampingRatio: 0.82) == 0)
+        #expect(SpringboardFlyIn.revealTime(fromDepth: 0, response: 0.42, dampingRatio: 0.82) == 0)
+    }
+
+    @Test("closed before an icon has come within twice its size, it flies out without ever showing")
+    func keepsUnrevealedItemsClearFlyingOut() throws {
+        let (rootLayer, renderer) = try Self.makeCommittedRootLayer()
+        let interface = Self.makeInterface(rootLayer: rootLayer)
+        defer { interface.tearDown() }
+        Self.setClock(of: rootLayer, to: 100, committing: renderer)
+        interface.scheduleExitFinish = { _, _ in }
+        interface.animateEntrance(duration: 0.25, reducesMotion: false)
+        Self.commit(renderer)
+        let pageGrid = try #require(interface.mainPages.currentPageGrid)
+
+        // At 0.17 s the icons nearest the centre have come within twice their size and the outer ones have not.
+        Self.setClock(of: rootLayer, to: 100.17, committing: renderer)
+        let depths = pageGrid.itemLayers.map { ($0.presentation() ?? $0).zPosition }
+        #expect(depths.contains { $0 > SpringboardFlyIn.nearestShownZPosition })
+        #expect(depths.contains { $0 <= SpringboardFlyIn.nearestShownZPosition })
+        interface.animateExit(duration: 0.25, reducesMotion: false) {}
+        for (itemLayer, depth) in zip(pageGrid.itemLayers, depths) {
+            let concealment = itemLayer.animation(forKey: SpringboardFlyIn.revealAnimationKey)
+            if depth > SpringboardFlyIn.nearestShownZPosition {
+                let hiding = try #require(concealment as? CABasicAnimation)
+                #expect(hiding.isAdditive)
+                #expect(hiding.fromValue as? CGFloat == -1 && hiding.toValue as? CGFloat == -1)
+                // Held, like the springs flying out, until the springboard is gone.
+                #expect(!hiding.isRemovedOnCompletion)
+            } else {
+                #expect(concealment == nil)
+            }
+        }
+        Self.commit(renderer)
+        for time in [100.2, 100.4, 101.0] {
+            Self.setClock(of: rootLayer, to: time, committing: renderer)
+            for (itemLayer, depth) in zip(pageGrid.itemLayers, depths) where depth > SpringboardFlyIn.nearestShownZPosition {
+                #expect((itemLayer.presentation() ?? itemLayer).opacity < 0.001, "at \(time)")
+            }
+        }
+    }
+
     @Test("a response and a damping ratio become Core Animation's mass 1, stiffness (2π / response)², damping 4π · ratio / response")
     func convertsResponseAndDampingToCoreAnimationSpring() {
         let spread = SpringboardFlyIn.springAnimation(keyPath: "transform.translation", response: 0.36, dampingRatio: 1)
@@ -624,7 +748,11 @@ struct SpringboardFlyInTests {
             #expect(depth.isRemovedOnCompletion)
             #expect(CATransform3DIsIdentity(itemLayer.transform))
             #expect(itemLayer.zPosition == 0)
-            #expect(Set(itemLayer.animationKeys() ?? []).isSubset(of: [SpringboardFlyIn.translationAnimationKey, SpringboardFlyIn.depthAnimationKey]))
+            #expect(Set(itemLayer.animationKeys() ?? []).isSubset(of: [SpringboardFlyIn.translationAnimationKey, SpringboardFlyIn.depthAnimationKey, SpringboardFlyIn.revealAnimationKey]))
+            // Still farther than twice its size, an icon waits to show again; nearer, it shows from the start.
+            let reveal = itemLayer.animation(forKey: SpringboardFlyIn.revealAnimationKey)
+            #expect((reveal != nil) == (midExit.depths[index] > SpringboardFlyIn.nearestShownZPosition))
+            #expect(reveal?.isRemovedOnCompletion ?? true)
         }
         let entranceBlur = try #require(Self.blurAnimation(of: pageGrid.gridLayer))
         #expect(abs(try #require(entranceBlur.fromValue as? CGFloat) - midExit.blurRadius) <= 0.3)
