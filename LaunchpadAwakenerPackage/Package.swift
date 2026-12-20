@@ -283,8 +283,9 @@ let package = Package(
         .testTarget(
             name: "LaunchpadAwakenerSpringboardCoreTests",
             dependencies: ["LaunchpadAwakenerSpringboardCore", "TestingSupport"],
-            // macOS 15.5's own copy, which the exclusion list and default layout are checked against.
-            resources: [.copy("Resources/LaunchPadLayout.plist")]
+            // macOS 15.5's own copy, which the exclusion list and default layout are checked against; and
+            // what NSGlassEffectView set up in a key window on 26 and 27, which the glass tables are.
+            resources: [.copy("Resources/LaunchPadLayout.plist"), .copy("Resources/GlassActiveReadings.json")]
         ),
 
         // The standalone host's own rules: which picture of a dynamic wallpaper shows, the icon style

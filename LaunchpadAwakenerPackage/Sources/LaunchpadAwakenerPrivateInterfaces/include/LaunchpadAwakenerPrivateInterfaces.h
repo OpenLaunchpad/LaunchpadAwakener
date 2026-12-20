@@ -280,6 +280,40 @@ __attribute__((weak_import))
 
 @end
 
+/// Lights the field's edge from two sides, a key light and a fill light: the highlight `NSGlassEffectView` puts
+/// over its glass while its window is key. Each light reaches `height` into the shape and `spread` radians
+/// around the direction `angle` points (0 is to the right), at strength `amount`. Signatures checked on 26.6.2
+/// (25G83) and 27.2.1 (26B131).
+__attribute__((weak_import))
+@interface CASDFKeyFillHighlightEffect : CASDFEffect
+
+@property (nullable) CGColorRef keyColor;
+@property double keyHeight;
+@property double keyAngle;
+@property double keySpread;
+@property double keyAmount;
+@property double keyHeightScale;
+@property double keyHeightOffset;
+@property double keySpreadScale;
+@property double keySpreadOffset;
+@property (nullable) CGColorRef fillColor;
+@property double fillHeight;
+@property double fillAngle;
+@property double fillSpread;
+@property double fillAmount;
+@property double fillHeightScale;
+@property double fillHeightOffset;
+@property double fillSpreadScale;
+@property double fillSpreadOffset;
+@property double curvature;
+@property BOOL global;
+/// 27 only: 26.6.2's effect has none of the three diffuse scales. Check `respondsToSelector:` before setting one.
+@property double diffuseHeightScale;
+@property double diffuseAmountScale;
+@property double diffuseSpreadScale;
+
+@end
+
 /// A signed distance field made of its `CASDFElementLayer` sublayers.
 __attribute__((weak_import))
 @interface CASDFLayer : CALayer

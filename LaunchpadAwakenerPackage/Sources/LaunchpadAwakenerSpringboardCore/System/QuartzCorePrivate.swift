@@ -61,12 +61,17 @@ package enum QuartzCorePrivate {
             0, 0, 0.55, 0, 0.05292,
             0, 0, 0, 1, 0,
         ]
-        // `+[NSValue valueWithCAColorMatrix:]` is exactly this.
-        let colorMatrixValue = colorMatrixEntries.withUnsafeBytes { entryBytes in
+        colorMatrixFilter.setValue(colorMatrixValue(colorMatrixEntries), forKey: "inputColorMatrix")
+        return blurAndSaturationFilters + [colorMatrixFilter]
+    }
+
+    /// A colour matrix as a colour matrix filter's `inputColorMatrix` takes it: `+[NSValue valueWithCAColorMatrix:]`
+    /// of the 20 entries, row by row, the fifth of each row the offset.
+    package static func colorMatrixValue(_ entries: [Float]) -> NSValue {
+        precondition(entries.count == 20, "A colour matrix has 20 entries, not \(entries.count)")
+        return entries.withUnsafeBytes { entryBytes in
             NSValue(bytes: entryBytes.baseAddress!, objCType: "{CAColorMatrix=ffffffffffffffffffff}")
         }
-        colorMatrixFilter.setValue(colorMatrixValue, forKey: "inputColorMatrix")
-        return blurAndSaturationFilters + [colorMatrixFilter]
     }
 
     /// `+[CAFilter filterWithType:]`, for filters `CALayer.filters` accepts in the render server.
