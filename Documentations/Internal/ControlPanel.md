@@ -12,7 +12,7 @@
 | 位置 | 是什么 |
 |---|---|
 | `AppUI/Application/ApplicationDelegate.swift` | `ApplicationDelegate`：持有全部控制器，跑启动流程（检查 daemon → 找已在的 payload → 注入），处理「App 已在运行时再打开」；外壳 `LaunchpadAwakener/main.swift` 只建它并运行 |
-| `AppUI/ControlPanel/`、`AppUI/MenuBar/` | 窗口：状态横幅，以及常规（开机启动、自动更新、daemon、输入法辅助进程）、Launchpad（退回开关、Apps 图标、iOS 风格、Dock 构建、打开整理窗口）、注入、错误四节；菜单栏菜单。界面层怎么搭见 [AppKit 界面层的实现说明](AppKitInterface.md) |
+| `AppUI/ControlPanel/`、`AppUI/MenuBar/` | 窗口：状态横幅，以及常规（开机启动、自动更新、daemon、输入法辅助进程）、Launchpad（退回开关、Apps 图标、四个样式开关、Dock 构建、打开整理窗口）、注入、错误四节；菜单栏菜单。界面层怎么搭见 [AppKit 界面层的实现说明](AppKitInterface.md) |
 | `AppUI/Organizer/` 等 | 整理 Launchpad 的窗口，见[它的实现说明](LaunchpadOrganizer.md) |
 | `AppCore/ReadinessPresentation.swift`、`StatusLine.swift` | 横幅与两行状态的文字、图标与颜色角色 |
 | `AppCore/PayloadInjectionCoordinator.swift` | 暂存、注入、自动再注入、重启 Dock、payload 通道、状态刷新、闪退保护 |
@@ -58,14 +58,17 @@
 
 **SIP 没关时不注入，引导用户改用独立版。**（提案 [SIP 没关时引导用户改用独立版，并一键安装](../Evolutions/0010-system-integrity-protection-guide.md)）
 - **判断**：App 启动时经 `csr_get_active_config` 读一次内核正在执行的配置，改 SIP 要重启，所以不再重读。只有 `csrutil disable` 写入的那组标志都在才算关了；`csrutil enable --without …` 只放开一部分，照样算没关。读不出来时按「关了」处理，照旧去注入，失败由横幅报告。
-- **没关时**：不登记 daemon（否则会叫用户去登录项批准一个用不上的东西），不登记输入法辅助进程，不开自动注入，启动流程不跑。横幅的第一条原因换成「System Integrity Protection is on」，按钮是「Install Launchpad」或「Open Launchpad」；菜单栏菜单里也有同样的一项。表单只留「登录时启动」与「iOS style」两行：SIP 关着时登记过开机启动、后来又打开 SIP 的，要能在这里关掉它；iOS 风格是独立版也读的偏好，只装独立版时照样有用。主菜单去掉整理窗口，它要经 Dock 里的 payload 改布局。
+- **没关时**：不登记 daemon（否则会叫用户去登录项批准一个用不上的东西），不登记输入法辅助进程，不开自动注入，启动流程不跑。横幅的第一条原因换成「System Integrity Protection is on」，按钮是「Install Launchpad」或「Open Launchpad」；菜单栏菜单里也有同样的一项。表单只留「登录时启动」与四个样式开关：SIP 关着时登记过开机启动、后来又打开 SIP 的，要能在这里关掉它；样式开关是独立版也读的偏好，只装独立版时照样有用。主菜单去掉整理窗口，它要经 Dock 里的 payload 改布局。
 - **安装**：独立版由注入版的 scheme 顺带编出，压成 `Contents/Resources/Launchpad.zip`。直接把 `.app` 放进包里，有被 LaunchServices 登记、被 Spotlight 列成第二个 Launchpad 的风险。安装时用 `ditto` 解到「应用程序」旁边的临时目录，再整个挪进去，中途失败不会留下半个 App；`/Applications` 写不了时退到 `~/Applications`。那里已有同名的别的 App 就报错，不覆盖。
 - **认出已装的**：按独立版的 bundle ID 先查 LaunchServices，再看两个「应用程序」文件夹，后者能认出刚拷进去、还没登记的。读 `Info.plist` 不用 `Bundle`：`Bundle` 按路径缓存，删掉的 App 它还会报在。废纸篓里的不算。
 - **测试**：测试机的 SIP 都关着，开发构建带启动参数 `--assume-system-integrity-protection-enabled` 时按没关处理。
 
 **横幅的顺序就是修的顺序。** SIP 没关排在最前：那时下面每一条都修不了，启动流程也不跑。其余 `ControlPanelReadiness` 依次看：启动是否还在跑、daemon 是否可用、退回开关、有没有注入、hook 装上没有、payload 旧不旧。退回开关排在注入之前：开着它，别的都改变不了 Dock 的行为。「hook 没装上」排在「payload 旧了」之前：这个 Dock 的方法签名对不上时，重启 Dock 换上新 payload 也一样什么都装不上。注入了但 payload 还没回话，按「可用」算：注入已经发生，没有要修的。
 
-**「iOS style」只写 Dock 的偏好，不经 payload 通道。**（提案 [iOS 风格开关、液态玻璃、搜索胶囊与飞入动画](../Evolutions/draft-ios-style-foundation.md)）「Launchpad」一节的这一行打开时往 `com.apple.dock` 写 `springboard-style = ios`，关掉时删掉这个键，不在 Dock 的偏好里留一个「关」的值。注入版的 Dock 与独立版每次打开 Launchpad 都读一次这个键，所以下次打开就生效，不用告诉 payload，也不用重启 Dock；显示期间改它不影响已经开着的界面。读写都经 SharedUI 的 `LaunchpadStyleSetting`，与独立版设置窗口的「iOS Style:」是同一份代码。键也能在终端里改，所以面板每次刷新（出现时与之后每 3 秒）都读回一次；只读不写，终端里写的、Launchpad 不认的值（比如大写的 `IOS`）显示为关，原样留着，直到用户拨动开关。
+**四个样式开关只写 Dock 的偏好，不经 payload 通道。**（提案 [iOS 风格开关、液态玻璃、搜索胶囊与飞入动画](../Evolutions/draft-ios-style-foundation.md) 加了最初的一个「iOS style」开关，[把「iOS 风格」拆成四个独立开关](../Evolutions/draft-split-ios-style-switches.md) 把它换成四行）「Launchpad」一节在「Use the Launchpad icon for Apps」与「Dock build」之间有四行开关：「iOS opening animation」「iOS folders」「Glass」「iOS badges and second hand」，各带一行副标题，都以「Takes effect the next time Launchpad opens.」结尾。它们各对应 `com.apple.dock` 里的一个布尔键：`springboard-ios-opening-animation`、`springboard-ios-folders`、`springboard-glass`、`springboard-ios-badges`。注入版的 Dock 与独立版每次打开 Launchpad 都读一次这些键，所以下次打开就生效，不用告诉 payload，也不用重启 Dock；显示期间改它们不影响已经开着的界面。读写都经 SharedUI 的 `LaunchpadStyleSetting`，与独立版设置窗口的四行是同一份代码。
+- **读法与 Launchpad 相同**：键存在就按布尔值读（终端里写的 `-bool YES`、`-int 1`、字符串 `YES` 都算开）；键不存在时，旧的单个开关留下的 `springboard-style` 是 `ios` 就读作开，否则读作关。所以以前打开过「iOS style」的用户升级后四行都开着。规则在 SpringboardCore 与 SharedUI 各写一份（SharedUI 不链接 SpringboardCore），由两边的测试钉住同一张真值表。
+- **第一次拨动就迁移**：拨动任何一行时，把四个键都按当时显示的值写下（关的写 `false`，不删键），并删掉 `springboard-style`。旧键删了以后，没写下的键会读作关，可能和开关显示的不一样，所以四个一起写。没拨过开关的用户旧键一直留着、一直按它读。
+- **读回只读不写**：键也能在终端里改，所以面板每次刷新（出现时与之后每 3 秒）都读回一次；读回不写任何键，旧键原样留着，直到用户拨动开关。值没变时不改属性：`@Observable` 对相等的值也通知，每 3 秒刷新一次会让开关的观察闭包白跑。
 
 **开机启动只默认打开一次。** 原来开机启动跟着「自动注入」开关一起开关，每次启动都强行打开。现在它是独立的开关，第一次注入成功时，用户没表过态就登记一次，之后以用户为准（`LaunchAtLoginDefault`）。早先版本已经登记过的，原样保留。启动时不弹窗口的条件后来又改了一次：改用 AppKit 之后，只有登录时的自动启动才不弹，从 Finder 或 Dock 手动打开都弹（读启动时的 Apple 事件，见 [AppKit 界面层的实现说明](AppKitInterface.md)）。
 
@@ -83,7 +86,7 @@
 ## 验证
 
 - `LaunchpadAwakenerAppCoreTests`：重装冷却、注入死循环、状态过期、重启 Dock、进程监视器（这五组搬自 DockIconOverride），以及闪退保护、payload 构建识别、横幅顺序、开机启动默认值、退回开关、限时、同时到达的请求、重启时的进程选择与发信号。`DaemonCheckTimeLimitTests` 用不答话的替身 daemon 检查：版本查询不答话时检查在限时内返回并重装，连 ping 都不答时重装后报不可恢复，两种情况下隐藏「Uninstall」的忙碌标志都已清掉。
-- iOS 风格开关：`LaunchpadAwakenerSharedUITests` 的 `LaunchpadStyleSettingTests` 用临时的偏好域验证打开写 `ios`、关掉删键、读回终端里改的值、不认的值显示为关且读回时不改它。2026-12-18 在测试 MacBook（27.2.1）上点控制面板的开关三次，`defaults read com.apple.dock springboard-style` 依次为 `ios`、没有这个键、`ios`。独立版设置窗口里那一行没在测试机上点过（窗口要从 Dock 菜单打开），它与控制面板共用 `LaunchpadStyleSetting`，只有单元测试。
+- 样式开关：`LaunchpadAwakenerSharedUITests` 的 `LaunchpadStyleSettingTests` 用临时的偏好域验证：从未设置时四项都关；各项按自己的键读、终端里的几种写法都认；旧键为 `ios` 时四项都开、存在的新键优先；不认的旧值读作关；第一次拨动写全四个键并删旧键；关掉写 `false`；读回终端里改的值；读回不写；值没变时读回不通知观察者。单个「iOS style」开关的时期，2026-12-18 在测试 MacBook（27.2.1）上点过控制面板的开关；四行开关还没在测试机上点过。
 - SIP 引导（2026-11-10）：单元测试覆盖 SIP 标志的判断（`csrutil disable` 的 0x7F 与零售机上的 0x6F、只放开一部分、读不出来、开发构建的启动参数）、SIP 排在横幅最前、两种文案，以及安装（解到「应用程序」、不可写时退到下一个、保留已装的、不覆盖同名的别的 App、压缩包里不是独立版时什么都不装、认出已装的那份）。`RunScript.sh` 构建后核对包里有 `Launchpad.zip` 且装着独立版。没有在真机上看过：测试机的 SIP 都关着，要带上面的启动参数在测试机上点一次「Install Launchpad」。
 - 测试机（MacBook，macOS 27.2）上看日志验证过：daemon 从 1.0.0 自动重装成 1.1.0；payload 装上两个 hook、开通道、把端点登记进 daemon；App 退出重开后从注册表找回了 Dock。
 - 真机上的行为（payload 回话、重开 App 后找回 Dock、重启 Dock 后再注入）只能在测试机上看，见项目 `CLAUDE.md`「只在测试机上运行」。

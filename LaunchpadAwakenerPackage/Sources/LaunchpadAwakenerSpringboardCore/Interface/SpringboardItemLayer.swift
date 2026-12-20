@@ -159,7 +159,7 @@ package final class SpringboardThumbnailSource: NSObject {
 /// Positioned by the Dock's `ECGridLayer`, which sets each item's bounds to a whole cell; this lays the
 /// icon and title out inside the cell (`-[ECSBItemLayer layout]`, 15.5 `0x100020A14`). A folder has no
 /// icon image: a frosted square (white 97 % at half opacity, no blur) with a 3 × 3 grid of its first
-/// page's icons on the Dock's `ECImageGridLayer`. In the iOS style the square is a plate of glass, one
+/// page's icons on the Dock's `ECImageGridLayer`. With the glass option the square is a plate of glass, one
 /// ``SpringboardGlassLayer`` per folder, under the same grid (see ``folderStyle``).
 final class SpringboardItemLayer: CALayer {
     static let folderBackdropColor = CGColor(gray: 0.9686, alpha: 0.5)
@@ -225,13 +225,14 @@ final class SpringboardItemLayer: CALayer {
     /// 15.5 `0x100020A14`, returned at once).
     var isPictureAndTitleLayoutSuspended = false
 
-    /// How a folder draws its square: macOS 15's frosted one, or in the iOS style a plate of glass. The
-    /// thumbnail grid is 15's in both, at the frames ``SpringboardFolderMetrics/thumbnailFrames(inBackdrop:)``
-    /// gives, where an iOS-style panel closes onto. Set it before the thumbnails; a change remakes a
-    /// folder's plate and grid. An application dragged onto keeps 15's preview square in either style.
+    /// The showing's style, of which a folder's square reads only the glass option: macOS 15's frosted
+    /// square without it, a plate of glass with it, whichever panel the folder opens. The thumbnail grid is
+    /// 15's in both, at the frames ``SpringboardFolderMetrics/thumbnailFrames(inBackdrop:)`` gives, where an
+    /// iOS panel closes onto. Set it before the thumbnails; a change of the glass option remakes a folder's
+    /// plate and grid. An application dragged onto keeps 15's preview square in either style.
     var folderStyle: SpringboardStyle = .launchpad15 {
         didSet {
-            guard folderStyle != oldValue, isFolder else { return }
+            guard folderStyle.contains(.glass) != oldValue.contains(.glass), isFolder else { return }
             CATransaction.begin()
             CATransaction.setDisableActions(true)
             removeFolderLayers()
@@ -241,7 +242,7 @@ final class SpringboardItemLayer: CALayer {
         }
     }
 
-    /// What an iOS-style folder's glass plate is built from. Tests replace a part to see the fallback.
+    /// What a folder's glass plate is built from. Tests replace a part to see the fallback.
     var glassComponents: SpringboardGlassLayer.Components = .system
 
     /// The folder's frosted square, in this layer.
@@ -386,18 +387,16 @@ final class SpringboardItemLayer: CALayer {
         thumbnailGridLayer = newThumbnailGridLayer
     }
 
-    /// macOS 15's frosted square, or the iOS style's glass: the springboard's glass group, the system's
+    /// macOS 15's frosted square, or with the glass option glass: the springboard's glass group, the system's
     /// appearance, and 15's blur with the same corners where the glass cannot be built.
     private func makeFolderPlate() -> CALayer {
-        switch folderStyle {
-        case .launchpad15:
-            let plateLayer = CALayer()
-            plateLayer.backgroundColor = Self.folderBackdropColor
-            plateLayer.cornerCurve = .continuous
-            return plateLayer
-        case .ios:
+        if folderStyle.contains(.glass) {
             return SpringboardGlassLayer(appearance: .system, groupName: SpringboardGlassLayer.springboardGroupName, components: glassComponents)
         }
+        let plateLayer = CALayer()
+        plateLayer.backgroundColor = Self.folderBackdropColor
+        plateLayer.cornerCurve = .continuous
+        return plateLayer
     }
 
     /// Puts the darkening over a pressed folder's glass plate, or takes it away.
@@ -609,28 +608,29 @@ final class SpringboardItemLayer: CALayer {
 
     /// The badge's label; nil without a badge.
     private(set) var statusLabel: String?
-    /// The badge, made when a label first comes and dropped when it goes. In macOS 15's style it is 15's
-    /// `statusLayer` (`-[ECSBItemLayer setStatus:]`, 15.5 `0x100021638`), from the host's layer factory; in the iOS
-    /// style a ``SpringboardBadgeLayer``. Either way it is on top of the jitter layer, so that it shakes with the icon
+    /// The badge, made when a label first comes and dropped when it goes. Without the iOS badges option it is 15's
+    /// `statusLayer` (`-[ECSBItemLayer setStatus:]`, 15.5 `0x100021638`), from the host's layer factory; with it a
+    /// ``SpringboardBadgeLayer``. Either way it is on top of the jitter layer, so that it shakes with the icon
     /// in jiggle mode and is carried with it in a drag, but outside the picture's group blending. 15's is laid out on
     /// the icon's resting frame, a folder's whole icon rather than its frosted square, as 15's was on its picture
     /// (`-[ECSBItemLayer layout]`, `0x100020A14`); the iOS one on the icon's rounded square, a folder's frosted square.
     private(set) var statusLabelLayer: CALayer?
-    /// The appearance the badge was last given; a new one recolours it in either style.
+    /// The appearance the badge was last given; a new one recolours either kind of badge.
     private var statusLabelAppearance: SpringboardBadgeAppearance?
 
-    /// Where the iOS style's badge is laid out against: the rounded square of an application's icon, or the
+    /// Where SpringBoard's badge, the iOS badges option's, is laid out against: the rounded square of an application's icon, or the
     /// frosted square that is a folder's.
     private var badgeShapeFrame: CGRect {
         isFolder ? folderBackdropFrame : Self.iconShapeFrame(forIconFrame: iconFrame)
     }
 
-    /// Shows `label` on the icon in `style`'s badge, or takes the badge away for nil. `appearance` colours the badge
-    /// and, when it changes, recolours it in place: the iOS style's, and the replica of the Dock's; the Dock's own
-    /// follows the Dock's settings by itself.
-    /// In the iOS style an `animated` badge pops in, crossfades a new label and pops out, as SpringBoard's does;
-    /// macOS 15's never animates. A badge of the other style is replaced. macOS 15's badge comes from `layerFactory`,
-    /// the host's unless a test hands over another.
+    /// Shows `label` on the icon in `style`'s badge — SpringBoard's with the iOS badges option, macOS 15's without
+    /// it; the other options play no part — or takes the badge away for nil. `appearance` colours the badge and,
+    /// when it changes, recolours it in place: SpringBoard's, and the replica of the Dock's; the Dock's own follows
+    /// the Dock's settings by itself.
+    /// With the iOS badges option an `animated` badge pops in, crossfades a new label and pops out, as SpringBoard's
+    /// does; macOS 15's never animates. A badge of the other kind is replaced. macOS 15's badge comes from
+    /// `layerFactory`, the host's unless a test hands over another.
     func setStatusLabel(
         _ label: String?,
         style: SpringboardStyle = .launchpad15,
@@ -638,7 +638,8 @@ final class SpringboardItemLayer: CALayer {
         animated: Bool = false,
         layerFactory: any SpringboardLayerFactory = SpringboardHostSystem.layerFactory
     ) {
-        let isOfOtherStyle = statusLabelLayer.map { ($0 is SpringboardBadgeLayer) != (style == .ios) } ?? false
+        let drawsIOSBadge = style.contains(.iOSBadges)
+        let isOfOtherStyle = statusLabelLayer.map { ($0 is SpringboardBadgeLayer) != drawsIOSBadge } ?? false
         let isRecoloured = statusLabelLayer != nil && statusLabelAppearance != appearance
         guard label != statusLabel || isOfOtherStyle || isRecoloured || (label != nil && statusLabelLayer == nil) else { return }
         CATransaction.begin()
@@ -659,8 +660,7 @@ final class SpringboardItemLayer: CALayer {
             statusLabelLayer = nil
             return
         }
-        switch style {
-        case .launchpad15:
+        if !drawsIOSBadge {
             if statusLabelLayer == nil {
                 guard let newStatusLabelLayer = layerFactory.makeStatusLabelLayer(scaleFactor: Float(contentsScale), appearance: appearance) else {
                     // No badge to show it on: hold no label either, so that nothing counts this icon as showing one.
@@ -674,7 +674,7 @@ final class SpringboardItemLayer: CALayer {
                 layerFactory.setAppearance(appearance, ofStatusLabelLayer: statusLabelLayer)
                 layerFactory.setStatusLabel(label, of: statusLabelLayer, in: iconFrame)
             }
-        case .ios:
+        } else {
             if let badgeLayer = statusLabelLayer as? SpringboardBadgeLayer {
                 badgeLayer.appearance = appearance
                 badgeLayer.setLabel(label, animated: animated)
@@ -715,7 +715,7 @@ final class SpringboardItemLayer: CALayer {
 
     // MARK: - Clock's second hand
 
-    /// The iOS style's sweeping second hand, over the Clock's picture: in the picture's group, so that it is above
+    /// The iOS badges option's sweeping second hand, over the Clock's picture: in the picture's group, so that it is above
     /// the picture and shakes with it, laid out on the icon's rounded square as the picture is laid out on its frame.
     private(set) var clockSecondHandLayer: SpringboardClockSecondHandLayer?
 

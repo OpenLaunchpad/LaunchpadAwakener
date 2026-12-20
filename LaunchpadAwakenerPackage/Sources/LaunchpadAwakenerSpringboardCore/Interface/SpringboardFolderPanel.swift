@@ -16,6 +16,11 @@ import QuartzCore
 /// a saturation of 1.8, but as `backgroundFilters`, which a backdrop does not apply: macOS 15.5 shows the
 /// main grid sharp through the panel while it fades out behind it, only washed by the white. Its
 /// "frosting" is the blurred wallpaper behind it.
+///
+/// With the glass option on, the white gives way to glass: a ``SpringboardGlassLayer`` as large as the folder
+/// layer, under the masked pages and outside the mask, since its rim and highlight reach past the shape and the
+/// mask would clip them. Its shape is set wherever the mask's is, in the same transaction, so it grows and
+/// shrinks by the same implicit animations and turns back with them.
 @MainActor
 final class SpringboardFolderPanel: SpringboardOpenFolder {
     static let animationDuration: CFTimeInterval = 0.25
@@ -25,10 +30,13 @@ final class SpringboardFolderPanel: SpringboardOpenFolder {
     let pages: SpringboardPagedGrids
     /// Shares the springboard layer's coordinate space.
     let folderLayer = CALayer()
-    private let maskContainerLayer = CALayer()
-    private let maskLayer = CALayer()
-    /// The panel's white, as it grows and shrinks.
-    private let tintLayer = CALayer()
+    /// Holds the pages and their dots, clipped to the panel's shape by ``maskLayer``.
+    let maskContainerLayer = CALayer()
+    let maskLayer = CALayer()
+    /// The panel's white, as it grows and shrinks; left out with the glass.
+    let tintLayer = CALayer()
+    /// The panel's glass, with the glass option on; nil with it off, when the panel is white.
+    let glassLayer: SpringboardGlassLayer?
     let titleLayer = SpringboardLabelLayer(font: SpringboardTypography.folderTitleFont)
     let titleEditorLayer = SpringboardTitleEditorLayer()
     private let scale: CGFloat
@@ -41,19 +49,25 @@ final class SpringboardFolderPanel: SpringboardOpenFolder {
     /// after a quick drop — as 15's `-[ECSBGroup isNewGroup]` was. A drag leaving such a folder one
     /// application dissolves it; any other folder stays until empty.
     let isNew: Bool
+    /// Open, the panel fades the main pages to 0 and shrinks them to 0.95
+    /// (see ``showOpen(over:springboardLayer:containerLayer:)``).
+    var hidesMainPages: Bool { true }
 
     /// - Parameter pageIndex: The folder's page to show first; a springboard reopening with this folder
     ///   open shows the page it was left on.
     /// - Parameter isNew: Whether the folder was made moments before; one not stored yet always is.
+    /// - Parameter usesGlass: Whether the panel is glass, as the glass option has it, or 15's white.
     init(
         folder: LaunchpadFolder,
         metrics: SpringboardMetrics,
         scale: CGFloat,
         pageIndex: Int = 0,
         isNew: Bool = false,
+        usesGlass: Bool = false,
         itemLayerWasFilled: @escaping (SpringboardItemLayer) -> Void
     ) {
         self.folder = folder
+        glassLayer = usesGlass ? SpringboardGlassLayer(appearance: .system, groupName: SpringboardIOSFolderPanel.glassGroupName) : nil
         self.isNew = isNew || folder.isUnsaved
         self.scale = scale
         let folderMetrics = SpringboardFolderMetrics(metrics: metrics, applicationCount: folder.applications.count, isDragging: false)
@@ -77,13 +91,15 @@ final class SpringboardFolderPanel: SpringboardOpenFolder {
         maskLayer.cornerCurve = .continuous
         tintLayer.backgroundColor = SpringboardItemLayer.folderBackdropColor
         tintLayer.cornerCurve = .continuous
-        for panelLayer in [tintLayer, maskLayer] {
-            panelLayer.frame = folderMetrics.panelFrame
-            panelLayer.cornerRadius = SpringboardFolderMetrics.panelCornerRadius
-        }
+        setPanelShape(frame: folderMetrics.panelFrame, cornerRadius: SpringboardFolderMetrics.panelCornerRadius)
         pages.scrollLayer.frame = folderMetrics.scrollFrame
         pages.pagerControlLayer.frame = folderMetrics.pagerControlFrame
-        maskContainerLayer.addSublayer(tintLayer)
+        if let glassLayer {
+            glassLayer.frame = folderLayer.bounds
+            folderLayer.addSublayer(glassLayer)
+        } else {
+            maskContainerLayer.addSublayer(tintLayer)
+        }
         maskContainerLayer.addSublayer(pages.scrollLayer)
         maskContainerLayer.addSublayer(pages.pagerControlLayer)
         folderLayer.addSublayer(maskContainerLayer)
@@ -234,10 +250,7 @@ final class SpringboardFolderPanel: SpringboardOpenFolder {
         CATransaction.setDisableActions(true)
         containerLayer.addSublayer(folderLayer)
         if isAnimated {
-            for panelLayer in [tintLayer, maskLayer] {
-                panelLayer.frame = backdropRect
-                panelLayer.cornerRadius = folderItemLayer.folderCornerRadius
-            }
+            setPanelShape(frame: backdropRect, cornerRadius: folderItemLayer.folderCornerRadius)
             titleLayer.frame = Self.titleFrameOverFolder(cellRect: folderCellRect, titleSize: titleFrame.size)
             titleLayer.opacity = 0
             // 15's pages hung from a container shrunk onto the folder's cell, by its bottom left corner,
@@ -282,10 +295,7 @@ final class SpringboardFolderPanel: SpringboardOpenFolder {
         }
         springboardLayer.opacity = 0
         if isAnimated {
-            for panelLayer in [tintLayer, maskLayer] {
-                panelLayer.frame = folderMetrics.panelFrame
-                panelLayer.cornerRadius = SpringboardFolderMetrics.panelCornerRadius
-            }
+            setPanelShape(frame: folderMetrics.panelFrame, cornerRadius: SpringboardFolderMetrics.panelCornerRadius)
             titleLayer.frame = titleFrame
             titleLayer.opacity = 1
             springboardLayer.transform = CATransform3DMakeScale(0.95, 0.95, 1)
@@ -345,10 +355,7 @@ final class SpringboardFolderPanel: SpringboardOpenFolder {
             let backdropRect = rectInFolder(folderItemLayer.folderBackdropFrame, of: folderItemLayer, springboardLayer: springboardLayer)
             let folderCellRect = rectInFolder(folderItemLayer.bounds, of: folderItemLayer, springboardLayer: springboardLayer)
             let thumbnailGridRect = rectInFolder(folderItemLayer.thumbnailGridFrame, of: folderItemLayer, springboardLayer: springboardLayer)
-            for panelLayer in [tintLayer, maskLayer] {
-                panelLayer.frame = backdropRect
-                panelLayer.cornerRadius = folderItemLayer.folderCornerRadius
-            }
+            setPanelShape(frame: backdropRect, cornerRadius: folderItemLayer.folderCornerRadius)
             let scrollPosition = pages.scrollLayer.position
             pages.scrollLayer.position = CGPoint(x: scrollPosition.x + folderCellRect.minX, y: scrollPosition.y + folderCellRect.minY)
             let pagerControlSize = pages.pagerControlLayer.bounds.size
@@ -369,6 +376,18 @@ final class SpringboardFolderPanel: SpringboardOpenFolder {
         springboardLayer.opacity = 1
         springboardLayer.transform = CATransform3DIdentity
         CATransaction.commit()
+    }
+
+    /// Puts the panel's shape — the mask that clips the pages, and the white or the glass under them — at
+    /// `frame`, in the folder layer, rounded by `cornerRadius`. All of them move by the current transaction's
+    /// implicit animations, together.
+    private func setPanelShape(frame: CGRect, cornerRadius: CGFloat) {
+        for panelLayer in [tintLayer, maskLayer] {
+            panelLayer.frame = frame
+            panelLayer.cornerRadius = cornerRadius
+        }
+        glassLayer?.shapeFrame = frame
+        glassLayer?.shapeCornerRadius = cornerRadius
     }
 
     /// Takes the panel away at once and brings the main pages back to full size and opacity.

@@ -422,6 +422,93 @@ struct SpringboardBadgeLayerTests {
         expect(iOSBadgeLayer.backgroundColor, components: [0.3, 0.5, 0.9, 1])
     }
 
+    // MARK: - The iOS badges option
+
+    private static let badgeChanges: [BadgeLabelUpdate.Change] = [
+        .label("2", bundleIdentifier: "com.apple.mail", source: .application),
+        .label("1200", bundleIdentifier: "com.apple.podcasts", source: .notificationCenter),
+        .label("3", bundleIdentifier: "com.apple.MobileSMS", source: .application),
+    ]
+
+    /// A showing in `style` that has been sent ``badgeChanges``; the caller tears it down.
+    private static func makeBadgedInterface(style: SpringboardStyle) -> SpringboardInterface {
+        let interface = makeInterface(style: style)
+        let source = RecordingBadgeSource()
+        interface.startBadges(from: source)
+        source.send(badgeChanges)
+        return interface
+    }
+
+    @Test("the iOS badges option alone draws SpringBoard's badge, on the main pages and on a lone icon")
+    func drawsIOSBadgeWithIOSBadgesAlone() throws {
+        let interface = Self.makeBadgedInterface(style: .iOSBadges)
+        defer { interface.tearDown() }
+        #expect(try Self.mainItemLayer(of: Self.messages.identifier, in: interface).statusLabelLayer is SpringboardBadgeLayer)
+        #expect(try Self.mainItemLayer(of: Self.folder.identifier, in: interface).statusLabelLayer is SpringboardBadgeLayer)
+
+        let itemLayer = Self.makeItemLayer(.application(Self.messages))
+        itemLayer.setStatusLabel("3", style: .iOSBadges, appearance: .standard)
+        #expect(itemLayer.statusLabelLayer is SpringboardBadgeLayer)
+        // Turning the other three on or off does not swap it for the host's.
+        itemLayer.setStatusLabel("3", style: .ios, appearance: .standard)
+        #expect(itemLayer.statusLabelLayer is SpringboardBadgeLayer)
+        itemLayer.setStatusLabel("3", style: SpringboardStyle.ios.subtracting(.iOSBadges), appearance: .standard)
+        #expect(itemLayer.statusLabelLayer is ReplicaStatusLabelLayer)
+    }
+
+    @Test("without the iOS badges option the host's badge shows, even with iOS folders, glass and the opening animation, also in the open 3 × 3 panel")
+    func drawsHostBadgeWhenIOSBadgesIsOffEvenWithIOSFolders() throws {
+        let style = SpringboardStyle.ios.subtracting(.iOSBadges)
+        let interface = Self.makeBadgedInterface(style: style)
+        defer { interface.tearDown() }
+        #expect(try Self.mainItemLayer(of: Self.messages.identifier, in: interface).statusLabelLayer is ReplicaStatusLabelLayer)
+        let folderItemLayer = try Self.mainItemLayer(of: Self.folder.identifier, in: interface)
+        #expect(folderItemLayer.statusLabelLayer is ReplicaStatusLabelLayer)
+
+        interface.openFolder(Self.folder, from: folderItemLayer)
+        let panel = try #require(interface.folderPanel as? SpringboardIOSFolderPanel)
+        let mailInPanel = try #require(panel.pages.itemLayers.first { $0.item?.identifier == Self.mail.identifier })
+        #expect(mailInPanel.statusLabel == "2")
+        #expect(mailInPanel.statusLabelLayer is ReplicaStatusLabelLayer)
+
+        // And the other way round: the iOS badge in macOS 15's full-width panel.
+        let iOSBadgesInterface = Self.makeBadgedInterface(style: .iOSBadges)
+        defer { iOSBadgesInterface.tearDown() }
+        iOSBadgesInterface.openFolder(Self.folder, from: try Self.mainItemLayer(of: Self.folder.identifier, in: iOSBadgesInterface))
+        let launchpad15Panel = try #require(iOSBadgesInterface.folderPanel as? SpringboardFolderPanel)
+        let mailInLaunchpad15Panel = try #require(launchpad15Panel.pages.itemLayers.first { $0.item?.identifier == Self.mail.identifier })
+        #expect(mailInLaunchpad15Panel.statusLabelLayer is SpringboardBadgeLayer)
+    }
+
+    @Test("a folder's badge sum is grouped as iOS writes it only with the iOS badges option, whatever else is on")
+    func groupsFolderBadgeDigitsOnlyWithIOSBadges() throws {
+        let groupedSum = 1202.formatted(.number.grouping(.automatic).locale(.autoupdatingCurrent))
+        for style: SpringboardStyle in [.iOSBadges, [.iOSBadges, .iOSFolders], .ios] {
+            let interface = Self.makeBadgedInterface(style: style)
+            defer { interface.tearDown() }
+            #expect(try Self.mainItemLayer(of: Self.folder.identifier, in: interface).statusLabel == groupedSum, "\(style)")
+        }
+        for style: SpringboardStyle in [.launchpad15, .iOSFolders, SpringboardStyle.ios.subtracting(.iOSBadges)] {
+            let interface = Self.makeBadgedInterface(style: style)
+            defer { interface.tearDown() }
+            #expect(try Self.mainItemLayer(of: Self.folder.identifier, in: interface).statusLabel == "1202", "\(style)")
+        }
+    }
+
+    @Test("the Clock's sweeping second hand shows only with the iOS badges option, whatever else is on")
+    func sweepsSecondHandOnlyWithIOSBadges() throws {
+        for style: SpringboardStyle in [.iOSBadges, [.iOSBadges, .glass], .ios] {
+            let interface = Self.makeInterface(style: style)
+            defer { interface.tearDown() }
+            #expect(try Self.mainItemLayer(of: Self.clock.identifier, in: interface).clockSecondHandLayer != nil, "\(style)")
+        }
+        for style: SpringboardStyle in [.launchpad15, [.iOSOpeningAnimation, .iOSFolders], SpringboardStyle.ios.subtracting(.iOSBadges)] {
+            let interface = Self.makeInterface(style: style)
+            defer { interface.tearDown() }
+            #expect(try Self.mainItemLayer(of: Self.clock.identifier, in: interface).clockSecondHandLayer == nil, "\(style)")
+        }
+    }
+
     // MARK: - Helpers
 
     /// The timing function's two inner control points, x and y each.

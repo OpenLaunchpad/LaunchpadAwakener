@@ -173,6 +173,27 @@ struct SpringboardPositionTests {
         #expect(Self.folderPageIndex(leftOn: 7, in: .launchpad15, reopenedIn: .launchpad15) == 1)
     }
 
+    @Test("a folder page is kept as it was when only the glass or the badges changed since")
+    func keepsFolderPageIndexWhenOnlyGlassOrBadgesChanged() {
+        // Display pages both times.
+        #expect(Self.folderPageIndex(leftOn: 2, in: .ios, reopenedIn: [.iOSFolders]) == 2)
+        #expect(Self.folderPageIndex(leftOn: 2, in: [.iOSFolders], reopenedIn: [.iOSFolders, .glass, .iOSBadges]) == 2)
+        // Stored pages both times.
+        #expect(Self.folderPageIndex(leftOn: 1, in: .launchpad15, reopenedIn: [.glass, .iOSBadges, .iOSOpeningAnimation]) == 1)
+        #expect(Self.folderPageIndex(leftOn: 1, in: [.glass], reopenedIn: .launchpad15) == 1)
+    }
+
+    @Test("a folder page is converted between stored and display pages when the iOS folders option changed, whatever else did")
+    func convertsFolderPageIndexWhenIOSFoldersChanged() {
+        #expect(Self.folderPageIndex(leftOn: 1, in: [.glass, .iOSBadges], reopenedIn: [.iOSFolders]) == 2)
+        #expect(Self.folderPageIndex(leftOn: 1, in: [.iOSOpeningAnimation], reopenedIn: .ios) == 2)
+        #expect(Self.folderPageIndex(leftOn: 2, in: [.iOSFolders], reopenedIn: [.glass, .iOSBadges, .iOSOpeningAnimation]) == 0)
+        let leftOnDisplayPage = SpringboardPosition(openFolder: SpringboardPosition.OpenFolder(identifier: Self.twoPageFolderIdentifier, pageIndex: 2, pageStyle: [.iOSFolders]))
+        #expect(leftOnDisplayPage.description.contains("display page 3"))
+        let leftOnStoredPage = SpringboardPosition(openFolder: SpringboardPosition.OpenFolder(identifier: Self.twoPageFolderIdentifier, pageIndex: 1, pageStyle: [.glass, .iOSBadges, .iOSOpeningAnimation]))
+        #expect(!leftOnStoredPage.description.contains("display page"))
+    }
+
     @Test("an empty layout opens on the first page")
     func emptyLayout() {
         let resolution = SpringboardPosition(mainPageIndex: 3).resolved(in: .empty, style: .launchpad15)

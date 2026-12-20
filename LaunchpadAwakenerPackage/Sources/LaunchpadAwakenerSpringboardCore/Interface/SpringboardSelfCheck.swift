@@ -39,7 +39,7 @@ enum SpringboardSelfCheck {
         }
 
         #log(.info, "Self-check: \(interface.geometryDescription, privacy: .public)")
-        #log(.info, "Self-check: \(interface.style.description, privacy: .public) style, \(interface.searchFieldDescription, privacy: .public)")
+        #log(.info, "Self-check: style \(interface.style.description, privacy: .public); \(interface.searchFieldDescription, privacy: .public)")
         let summary = interface.firstPageSummary
         #log(.info, "Self-check: \(summary, privacy: .public)")
         if let firstPage = layout.pages.first, let comparisons = SpringboardReplicaComparison.compare(firstPage: firstPage, metrics: metrics, scale: scale) {

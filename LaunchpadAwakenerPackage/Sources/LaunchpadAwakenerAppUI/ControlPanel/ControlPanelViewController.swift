@@ -86,8 +86,26 @@ final class ControlPanelViewController: XiblessViewController<XiblessView> {
     private lazy var killSwitchRow = FormRowView(title: "Open the system's Apps instead", subtitle: "Switches itself off when the Mac restarts.", accessoryView: killSwitchSwitch)
     private let dockAppsIconSwitch = NSSwitch()
     private lazy var dockAppsIconRow = FormRowView(title: "Use the Launchpad icon for Apps", subtitle: "", accessoryView: dockAppsIconSwitch)
-    private let launchpadStyleSwitch = NSSwitch()
-    private lazy var launchpadStyleRow = FormRowView(title: "iOS style", subtitle: "Glass search field and iOS animations. Takes effect the next time Launchpad opens.", accessoryView: launchpadStyleSwitch)
+    private let openingAnimationSwitch = NSSwitch()
+    private lazy var openingAnimationRow = FormRowView(title: "iOS opening animation", subtitle: "Icons fly in and out. Takes effect the next time Launchpad opens.", accessoryView: openingAnimationSwitch)
+    private let foldersSwitch = NSSwitch()
+    private lazy var foldersRow = FormRowView(title: "iOS folders", subtitle: "3 × 3 folders that spring open. Takes effect the next time Launchpad opens.", accessoryView: foldersSwitch)
+    private let glassSwitch = NSSwitch()
+    private lazy var glassRow = FormRowView(title: "Glass", subtitle: "Glass folders and search field. Takes effect the next time Launchpad opens.", accessoryView: glassSwitch)
+    private let badgesSwitch = NSSwitch()
+    private lazy var badgesRow = FormRowView(title: "iOS badges and second hand", subtitle: "iOS badges and Clock's sweeping second hand. Takes effect the next time Launchpad opens.", accessoryView: badgesSwitch)
+    /// The four style switches, in the order they show, each with the option it turns on.
+    private var launchpadStyleSwitches: [(styleSwitch: NSSwitch, option: LaunchpadStyleSetting.Options)] {
+        [
+            (openingAnimationSwitch, .iOSOpeningAnimation),
+            (foldersSwitch, .iOSFolders),
+            (glassSwitch, .glass),
+            (badgesSwitch, .iOSBadges),
+        ]
+    }
+    private var launchpadStyleRows: [FormRowView] {
+        [openingAnimationRow, foldersRow, glassRow, badgesRow]
+    }
     private let dockBuildStatusView = StatusIndicatorView()
     private lazy var dockBuildRow = FormRowView(title: "Dock build", accessoryView: dockBuildStatusView)
     private let organizeButton = ControlPanelViewController.makeButton(title: "Organize…", controlSize: .regular)
@@ -205,7 +223,7 @@ final class ControlPanelViewController: XiblessViewController<XiblessView> {
         launchAtLoginController.refreshStatus()
         textInputAgentController.refreshStatus()
         killSwitchController.refreshStatus()
-        // Also written by `defaults write com.apple.dock springboard-style`.
+        // Also written by `defaults write com.apple.dock springboard-glass` and the like.
         launchpadStyleSetting.refresh()
         if isInjectionBlockedBySystemIntegrityProtection {
             standaloneLaunchpadController.refreshStatus()
@@ -223,7 +241,10 @@ final class ControlPanelViewController: XiblessViewController<XiblessView> {
         restartTextInputButton.toolTip = "Ends the helper. launchd starts this app's copy the next time Launchpad opens."
         killSwitchRow.toolTip = "Every way of opening Apps goes to the system's Apps while this is on. Takes effect at once."
         dockAppsIconRow.toolTip = "The Apps tile in the Dock shows Launchpad's icon while this is on, since that is what opening Apps now shows. This app's own icon carries a gear, so the two stay easy to tell apart. Takes effect at once; the Dock gets its own icon back when this goes off."
-        launchpadStyleRow.toolTip = "Launchpad opens with icons flying in from the edges and a glass search field, as on iPhone and iPad. Applies to this app's Launchpad and to the standalone Launchpad app alike. Off is macOS 15's Launchpad."
+        openingAnimationRow.toolTip = "Launchpad's icons fly in from the edges as it opens and out as it closes, as on iPhone and iPad. Off: macOS 15's zoom and fade. \(Self.launchpadStyleHelpSuffix)"
+        foldersRow.toolTip = "Folders open as a 3 × 3 panel over the pages, nine apps to a page, and spring open and shut, as on iPhone and iPad. Off: macOS 15's full-width folder panel. \(Self.launchpadStyleHelpSuffix)"
+        glassRow.toolTip = "The folder panel, closed folders and the search field are glass, with either folder style. Off: macOS 15's materials. \(Self.launchpadStyleHelpSuffix)"
+        badgesRow.toolTip = "Badges pop in as on iPhone and iPad, and the Clock icon's second hand sweeps. Off: macOS 15's badges, and Clock's own second hand setting. \(Self.launchpadStyleHelpSuffix)"
         layoutRow.toolTip = "Opens a window listing Launchpad's pages and folders. Changes go to the Dock right away and show the next time Launchpad opens."
         restartDockButton.toolTip = "Only needed after installing a new build: the payload already in the Dock cannot be replaced while it runs. The new Dock is injected right away."
         errorSection.headerTintColor = .systemRed
@@ -231,16 +252,14 @@ final class ControlPanelViewController: XiblessViewController<XiblessView> {
 
         // Every other row is about injecting into the Dock, which SIP rules out. Launch at login stays, so
         // that an app left starting at login from before SIP was turned on can be stopped from here; the
-        // iOS style stays because the standalone Launchpad reads the same switch.
+        // style switches stay because the standalone Launchpad reads the same switches.
         guard !isInjectionBlockedBySystemIntegrityProtection else {
             formView.sections = [
                 FormSectionView(title: "General", symbolName: "gearshape.fill", rows: [
                     launchAtLoginRow,
                     launchAtLoginWarningRow,
                 ] + updateRows),
-                FormSectionView(title: "Launchpad", symbolName: "square.grid.3x3.fill", rows: [
-                    launchpadStyleRow,
-                ]),
+                FormSectionView(title: "Launchpad", symbolName: "square.grid.3x3.fill", rows: launchpadStyleRows),
                 errorSection,
             ]
             return
@@ -258,7 +277,7 @@ final class ControlPanelViewController: XiblessViewController<XiblessView> {
             FormSectionView(title: "Launchpad", symbolName: "square.grid.3x3.fill", rows: [
                 killSwitchRow,
                 dockAppsIconRow,
-                launchpadStyleRow,
+            ] + launchpadStyleRows + [
                 dockBuildRow,
                 layoutRow,
             ]),
@@ -321,8 +340,10 @@ final class ControlPanelViewController: XiblessViewController<XiblessView> {
             let shouldEnable = toggle?.state == .on
             Task { await dockAppsIconController.setEnabled(shouldEnable) }
         }
-        launchpadStyleSwitch.box.setAction { [weak self] toggle in
-            self?.launchpadStyleSetting.setIOSStyle(toggle?.state == .on)
+        for (styleSwitch, option) in launchpadStyleSwitches {
+            styleSwitch.box.setAction { [weak self] toggle in
+                self?.launchpadStyleSetting.setEnabled(toggle?.state == .on, for: option)
+            }
         }
         organizeButton.box.setAction { [weak self] _ in
             self?.showOrganizer()
@@ -435,7 +456,10 @@ final class ControlPanelViewController: XiblessViewController<XiblessView> {
         }
 
         observe { [unowned self] in
-            launchpadStyleSwitch.state = launchpadStyleSetting.isIOSStyle ? .on : .off
+            let options = launchpadStyleSetting.options
+            for (styleSwitch, option) in launchpadStyleSwitches {
+                styleSwitch.state = options.contains(option) ? .on : .off
+            }
         }
 
         observe { [weak self] in
@@ -532,6 +556,9 @@ final class ControlPanelViewController: XiblessViewController<XiblessView> {
         "The window stays closed at login; open it from the menu bar icon."
         #endif
     }
+
+    /// Ends each style switch's help.
+    private static let launchpadStyleHelpSuffix = "Applies to this app's Launchpad and to the standalone Launchpad app alike. Takes effect the next time Launchpad opens."
 
     private static let textInputHelp = "Hosts the search and rename fields so that input methods such as Pinyin work in them. Once started, it keeps running until you log out; reinstalling the daemon does not restart it."
 

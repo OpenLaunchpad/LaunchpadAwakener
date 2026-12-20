@@ -13,8 +13,9 @@ package struct SpringboardPosition: Equatable, Sendable, CustomStringConvertible
     package struct OpenFolder: Equatable, Sendable {
         package var identifier: LaunchpadItemIdentifier
         package var pageIndex: Int
-        /// The style whose pages ``pageIndex`` counts: macOS 15's shows the stored pages, the iOS style
-        /// display pages of nine (see ``SpringboardFolderDisplayPages``).
+        /// The style whose pages ``pageIndex`` counts: macOS 15's panel shows the stored pages, the iOS panel
+        /// display pages of nine (see ``SpringboardFolderDisplayPages``). Only its ``SpringboardStyle/iOSFolders``
+        /// counts: the other options leave the panel's pages alone.
         package var pageStyle: SpringboardStyle
 
         package init(identifier: LaunchpadItemIdentifier, pageIndex: Int, pageStyle: SpringboardStyle) {
@@ -46,9 +47,10 @@ package struct SpringboardPosition: Equatable, Sendable, CustomStringConvertible
 
     /// The page and the folder to show in `layout`, in `style`. A folder still there opens on its page —
     /// clamped to the pages it has now — over the page it sits on; a folder gone since leaves the main page
-    /// alone; a page gone since gives way to the last one. A folder left open in the other style opens on
-    /// the page that holds the first application of the page it was left on; one left on a page it no
-    /// longer has, or on an empty one, opens on its first page.
+    /// alone; a page gone since gives way to the last one. A folder left open in the other folder style —
+    /// the iOS folders option switched since — opens on the page that holds the first application of the
+    /// page it was left on; one left on a page it no longer has, or on an empty one, opens on its first page.
+    /// A change of the other options alone keeps the page.
     package func resolved(in layout: LaunchpadLayout, style: SpringboardStyle) -> Resolution {
         if let openFolder {
             for (pageIndex, page) in layout.pages.enumerated() {
@@ -68,19 +70,19 @@ package struct SpringboardPosition: Equatable, Sendable, CustomStringConvertible
     /// `openFolder`'s page among the pages `folder` shows in `style`.
     private static func folderPageIndex(of openFolder: OpenFolder, in folder: LaunchpadFolder, style: SpringboardStyle) -> Int {
         let displayPages = SpringboardFolderDisplayPages(folder: folder, addsEmptyPageWhenFull: false)
-        switch (openFolder.pageStyle, style) {
-        case (.launchpad15, .launchpad15):
+        switch (openFolder.pageStyle.contains(.iOSFolders), style.contains(.iOSFolders)) {
+        case (false, false):
             return min(max(openFolder.pageIndex, 0), max(folder.pages.count - 1, 0))
-        case (.ios, .ios):
+        case (true, true):
             return min(max(openFolder.pageIndex, 0), displayPages.pages.count - 1)
-        case (.launchpad15, .ios):
+        case (false, true):
             guard folder.pages.indices.contains(openFolder.pageIndex) else { return 0 }
             let storedPage = folder.pages[openFolder.pageIndex]
             guard !storedPage.applications.isEmpty,
                   let displayPosition = displayPages.displayPosition(forStoredPage: storedPage.identifier, index: 0)
             else { return 0 }
             return displayPosition.displayPageIndex
-        case (.ios, .launchpad15):
+        case (true, false):
             guard displayPages.pages.indices.contains(openFolder.pageIndex),
                   let firstApplication = displayPages.pages[openFolder.pageIndex].first
             else { return 0 }
@@ -92,7 +94,7 @@ package struct SpringboardPosition: Equatable, Sendable, CustomStringConvertible
 
     package var description: String {
         guard let openFolder else { return "page \(mainPageIndex + 1)" }
-        let folderPageName = openFolder.pageStyle == .ios ? "display page" : "page"
+        let folderPageName = openFolder.pageStyle.contains(.iOSFolders) ? "display page" : "page"
         return "page \(mainPageIndex + 1), folder \(openFolder.identifier) open on its \(folderPageName) \(openFolder.pageIndex + 1)"
     }
 }

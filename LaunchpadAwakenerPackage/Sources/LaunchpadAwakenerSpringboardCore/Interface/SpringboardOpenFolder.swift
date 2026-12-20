@@ -1,8 +1,8 @@
 import CoreGraphics
 import QuartzCore
 
-/// An open folder's panel, whichever style draws it: macOS 15's full-width ``SpringboardFolderPanel`` or
-/// the iOS style's 3 × 3 ``SpringboardIOSFolderPanel``. The interface opens, closes, hit-tests and renames
+/// An open folder's panel, whichever the iOS folders option picks: macOS 15's full-width
+/// ``SpringboardFolderPanel``, or the 3 × 3 ``SpringboardIOSFolderPanel``. The interface opens, closes, hit-tests and renames
 /// through this, never asking which one it has.
 ///
 /// Points handed in are in the folder layer's superlayer, the container; ``panelFrame`` is in the folder
@@ -20,6 +20,9 @@ protocol SpringboardOpenFolder: AnyObject {
     var rowCount: Int { get }
     /// Whether the folder was made moments before; see ``SpringboardFolderPanel/isNew``.
     var isNew: Bool { get }
+    /// Whether the main pages are out of sight while this panel shows: macOS 15's panel fades them to 0,
+    /// the iOS one only blurs and tints them. The springboard's entrance, exit and pinch move only what shows.
+    var hidesMainPages: Bool { get }
     var titleLayer: SpringboardLabelLayer { get }
     var titleEditorLayer: SpringboardTitleEditorLayer { get }
 

@@ -77,10 +77,13 @@ struct SpringboardFlyOutVisibilityTests {
         }
     }
 
-    @Test("flying out, the icons stay in front of the eye and on screen while they fly, not gone within a tenth of a second")
-    func keepsIconsOnScreenWhileFlyingOut() throws {
+    @Test(
+        "flying out, the icons stay in front of the eye and on screen while they fly, not gone within a tenth of a second, whether or not the other iOS options are on",
+        arguments: [SpringboardStyle.ios, [.iOSOpeningAnimation]]
+    )
+    func keepsIconsOnScreenWhileFlyingOut(style: SpringboardStyle) throws {
         let screen = try Screen()
-        let interface = SpringboardInterface(layout: Self.layout, metrics: Self.metrics, scale: 1, rootLayer: screen.rootLayer, style: .ios, backgroundStyle: nil, position: .firstPage, applyEdit: { _ in })
+        let interface = SpringboardInterface(layout: Self.layout, metrics: Self.metrics, scale: 1, rootLayer: screen.rootLayer, style: style, backgroundStyle: nil, position: .firstPage, applyEdit: { _ in })
         defer { interface.tearDown() }
         let pageGrid = try #require(interface.mainPages.currentPageGrid)
         let iconContext = try #require(CGContext(data: nil, width: 64, height: 64, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))

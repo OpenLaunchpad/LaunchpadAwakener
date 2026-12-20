@@ -394,4 +394,61 @@ struct SpringboardIOSFolderDraggingTests {
 
         #expect(!interface.isFolderOpen)
     }
+
+    // MARK: - The iOS folders option on its own
+
+    @Test("with the iOS folders option alone the drag rules are the iOS panel's: the approach, the display pages, the drop")
+    func dragRulesFollowIOSFoldersAlone() async throws {
+        let (interface, editLog) = Self.makeInterface(style: [.iOSFolders])
+        defer { interface.tearDown() }
+        let clock = Clock()
+
+        // Carried in by the folder springing open, away from the small panel: it has to reach it first.
+        let (carriedDragSession, _) = try await Self.springLoadFolder(in: interface, clock: clock)
+        let carriedPanel = try #require(interface.folderPanel as? SpringboardIOSFolderPanel)
+        let iconRect = carriedDragSession.itemLayer.convert(carriedDragSession.itemLayer.iconFrame, to: interface.containerLayer)
+        try #require(!iconRect.intersects(Self.panelRect(of: carriedPanel, in: interface)))
+        #expect(carriedDragSession.folderPanelApproachDistance != nil)
+        _ = interface.handleKeyDown(keyCode: SpringboardKeyCode.escape, characters: "\u{1B}", modifierFlags: [])
+        try await Self.wait { interface.dragSession == nil && interface.folderPanel == nil && !interface.isAnimatingFolder }
+
+        // Twelve: eleven others leave the last display page with room, so no page is added.
+        let panel = try await Self.openFolder(Self.folder, in: interface)
+        let dragSession = try Self.pickUp(try #require(panel.pages.currentPageGrid?.itemLayers.first), in: interface, clock: clock)
+        interface.turnPageWhileDragging(direction: 1, isFirstTurn: true)
+        interface.turnPageWhileDragging(direction: 1, isFirstTurn: false)
+        #expect(panel.pages.pageGrids.count == 2)
+        #expect(dragSession.pageIndex == 1)
+        _ = interface.handleKeyDown(keyCode: SpringboardKeyCode.escape, characters: "\u{1B}", modifierFlags: [])
+        try await Self.wait { interface.dragSession == nil && interface.folderPanel == nil && !interface.isAnimatingFolder }
+
+        // Nine: a new display page past the full one, its drop stored after them, never as a new stored page.
+        let (nineDragSession, _) = try await Self.springLoadFolder(Self.nineFolder, in: interface, clock: clock)
+        let ninePanel = try #require(interface.folderPanel as? SpringboardIOSFolderPanel)
+        interface.turnPageWhileDragging(direction: 1, isFirstTurn: true)
+        interface.turnPageWhileDragging(direction: 1, isFirstTurn: false)
+        #expect(ninePanel.pages.pageGrids.count == 2)
+        #expect(!nineDragSession.isOnNewLastPage)
+        try await Self.drop(at: nineDragSession.lastLocation, in: interface, clock: clock)
+        #expect(editLog.edits.last == .move(Self.identifier(100), toIndex: 9, onPage: Self.identifier(601)))
+    }
+
+    @Test("with the iOS folders option alone, a press on a main-page icon outside the panel closes a folder still opening")
+    func pressOnMainPageIconClosesOpeningIOSFolderWithIOSFoldersAlone() throws {
+        let (interface, _) = Self.makeInterface(style: [.iOSFolders])
+        defer { interface.tearDown() }
+        let folderItemLayer = try #require(interface.folderItemLayer(of: Self.folder))
+        folderItemLayer.layoutIfNeeded()
+        interface.openFolder(Self.folder, from: folderItemLayer)
+        let panel = try #require(interface.folderPanel as? SpringboardIOSFolderPanel)
+        try #require(interface.isAnimatingFolder && interface.isFolderOpen)
+        let applicationLayer = try #require(interface.mainPages.currentPageGrid?.itemLayers.first)
+        let pointOnIcon = Self.iconCenter(of: applicationLayer, in: interface)
+        try #require(!panel.isInsidePanel(pointOnIcon) && !panel.isOnTitle(pointOnIcon))
+
+        _ = interface.handleMouseDown(at: pointOnIcon, timestamp: 0)
+        _ = interface.handleMouseUp(at: pointOnIcon, timestamp: 1)
+
+        #expect(!interface.isFolderOpen)
+    }
 }

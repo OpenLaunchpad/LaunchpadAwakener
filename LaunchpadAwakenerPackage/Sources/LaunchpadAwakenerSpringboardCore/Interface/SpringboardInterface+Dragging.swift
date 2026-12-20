@@ -561,7 +561,7 @@ extension SpringboardInterface {
         dragSession.currentIndex = joined.index
         dragSession.wasInsideFolderPanel = true
         dragSession.folderPanelApproachDistance = nil
-        if style == .ios {
+        if style.contains(.iOSFolders) {
             // The small panel opened in the middle, most likely away from the icon: until the icon gets
             // over it, moving off does not count as leaving it.
             let iconRect = rectInContainer(dragSession.itemLayer.iconFrame, of: dragSession.itemLayer)
@@ -746,8 +746,8 @@ extension SpringboardInterface {
                 return
             }
             guard dragSession.arrangement.count > 1 else { return }
-            if dragSession.context == .folder, style == .ios, let folderPanel {
-                // The iOS style's display pages follow the stored order: a page past the last one is a
+            if dragSession.context == .folder, style.contains(.iOSFolders), let folderPanel {
+                // The iOS panel's display pages follow the stored order: a page past the last one is a
                 // place of its own only when the folder's other applications fill every page shown.
                 let otherApplicationPages = SpringboardFolderDisplayPages(
                     folder: folderPanel.folder,
@@ -773,7 +773,7 @@ extension SpringboardInterface {
         dragSession.arrangedLayers = joined.layers
         dragSession.currentIndex = joined.index
         dragSession.pageIndex = pages.currentPageIndex
-        if dragSession.context == .folder, style == .ios {
+        if dragSession.context == .folder, style.contains(.iOSFolders) {
             // The iOS panel shows display pages, not stored ones; its drops map through them and never read this.
             dragSession.isOnNewLastPage = false
         } else {
@@ -889,7 +889,7 @@ extension SpringboardInterface {
                 )
             }
             guard let folderPanel else { return nil }
-            if style == .ios {
+            if style.contains(.iOSFolders) {
                 return editForDrop(inIOSFolder: folderPanel.folder)
             }
             if dragSession.isOnNewLastPage {
@@ -900,7 +900,7 @@ extension SpringboardInterface {
         }
     }
 
-    /// A drop in the iOS style's panel, stored where it showed. The panel shows the folder in display pages
+    /// A drop in the iOS panel, stored where it showed. The panel shows the folder in display pages
     /// of nine over its stored pages; the drop's place is counted along the folder's other applications and
     /// mapped back to a stored page and index (``SpringboardFolderDisplayPages``).
     private func editForDrop(inIOSFolder folder: LaunchpadFolder) -> LaunchpadEdit? {

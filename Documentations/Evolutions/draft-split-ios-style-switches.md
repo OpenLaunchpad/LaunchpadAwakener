@@ -1,6 +1,6 @@
 # Draft - 把「iOS 风格」拆成四个独立开关
 
-- **状态**: Accepted
+- **状态**: In Progress
 - **作者**: JH
 - **创建日期**: 2026-12-20
 - **最后更新**: 2026-12-20
@@ -455,43 +455,43 @@ protocol SpringboardOpenFolder {
 
 ## 落地步骤
 
-1. **样式模型、四个键、迁移与读取** —— 改动地图 `LaunchpadStyleIdentity`、`SpringboardStyle` / `SpringboardPreferences`、`SpringboardSelfCheck` / `SpringboardController`、`SpringboardInterface`（判断改成「四项全开」）、`SpringboardPreferencesTests`
+1. **样式模型、四个键、迁移与读取**（已完成） —— 改动地图 `LaunchpadStyleIdentity`、`SpringboardStyle` / `SpringboardPreferences`、`SpringboardSelfCheck` / `SpringboardController`、`SpringboardInterface`（判断改成「四项全开」）、`SpringboardPreferencesTests`
    - 依赖：无
    - 行为：`readsEveryOptionOffWhenNoKeyIsSet`；`readsEachOptionFromItsOwnKey`；`readsAbsentKeysAsOnWhileLegacyStyleIsIOS`；`prefersNewKeyOverLegacyStyle`；`ignoresLegacyValueOtherThanLowercaseIOS`；`launchpad15IsEmptyAndIOSHoldsAllFourOptions`；`describesEachOptionForTheLogs`；`readsStyleOncePerShow`
    - 验收：`queued-build swift test --filter SpringboardPreferencesTests` → 退出码 0；不带过滤的全量 `swift test` 退出码 0，证明界面行为不变（只有单元测试）
-   - 证据：
-2. **iOS 打开动画单独成立** —— `SpringboardInterface`（`setVisibility`、`animateEntrance`、`animateExit`）、`SpringboardOpenFolder.hidesMainPages`、`SpringboardFlyInTests`、`SpringboardFlyOutVisibilityTests`
+   - 证据：`--filter SpringboardPreferencesTests` 10 个测试退出码 0（改前新 API 不存在、编译失败）；全量 `swift test` 退出码 0（566 个测试等全部通过）。混搭组合这一步整体按 15 画，由第 2–5 步各自拆开
+2. **iOS 打开动画单独成立**（已完成） —— `SpringboardInterface`（`setVisibility`、`animateEntrance`、`animateExit`）、`SpringboardOpenFolder.hidesMainPages`、`SpringboardFlyInTests`、`SpringboardFlyOutVisibilityTests`
    - 依赖：步骤 1
    - 行为：`fliesInWithIOSOpeningAnimationAlone`；`zoomsFrom105WithoutIOSOpeningAnimationEvenWithIOSFolders`；`scalesOpenIOSPanelAndMainPagesTogetherInLaunchpad15Opening`；`scalesOpenLaunchpad15PanelInIOSOpening`；`skipsFlyInWhileLaunchpad15PanelHidesMainPages`；`pinchSpreadsMainPagesOnlyWhenTheyShow`
    - 验收：`queued-build swift test --filter "SpringboardFlyInTests|SpringboardFlyOutVisibilityTests"` → 退出码 0；全量退出码 0；测试机上的录屏并入 C1
-   - 证据：
-3. **iOS 文件夹与玻璃脱钩，底板跟玻璃，iOS 面板的退回** —— `makeFolderPanel` / `position` / `restore` / 按压规则、`SpringboardInterface+Dragging`、`SpringboardPosition`、`SpringboardIOSFolderPanel`、`SpringboardGlassLayer`（故意的退回）、`SpringboardItemLayer`、`SpringboardPagedGrids` / `SpringboardPageGrid`、第 3 步的测试
+   - 证据：`--filter "SpringboardFlyInTests|SpringboardFlyOutVisibilityTests"` 26 个测试退出码 0（改前 11 个 issue）；全量退出码 0（572 个）。「iOS 面板配 15 打开」要等第 3 步建得出 iOS 面板，先以 `withKnownIssue` 写好，第 3 步去掉。录屏并入 C1
+3. **iOS 文件夹与玻璃脱钩，底板跟玻璃，iOS 面板的退回**（已完成） —— `makeFolderPanel` / `position` / `restore` / 按压规则、`SpringboardInterface+Dragging`、`SpringboardPosition`、`SpringboardIOSFolderPanel`、`SpringboardGlassLayer`（故意的退回）、`SpringboardItemLayer`、`SpringboardPagedGrids` / `SpringboardPageGrid`、第 3 步的测试
    - 依赖：步骤 1
    - 行为：`buildsIOSPanelWithIOSFoldersAlone`；`iOSPanelUsesBlurFallbackWhenGlassIsOff`；`deliberateBlurDoesNotLogGlassFailure`；`iOSPanelBlurFallbackSpringsWithThePanel`；`folderPlateFollowsGlassNotFolderStyle`；`closingZoomLandsOnPlainPlateWhenGlassIsOff`；`keepsFolderPageIndexWhenOnlyGlassOrBadgesChanged`；`convertsFolderPageIndexWhenIOSFoldersChanged`；`dragRulesFollowIOSFoldersAlone`；`pressOnMainPageIconClosesOpeningIOSFolderWithIOSFoldersAlone`
    - 验收：`queued-build swift test --filter "SpringboardIOSFolder|SpringboardPositionTests|SpringboardGlassLayerTests"` → 退出码 0；全量退出码 0；测试机上的截图与录屏并入 C1
-   - 证据：
-4. **15 面板与底板的玻璃，胶囊与贴图框** —— `SpringboardFolderPanel`（`glassLayer`）、`SpringboardInterface`（搜索框）、`SpringboardFolderAnimationTests`、`SpringboardSearchCapsuleTests`
+   - 证据：`--filter "SpringboardIOSFolder|SpringboardPositionTests|SpringboardGlassLayerTests"` 93 个测试退出码 0（改前 10 条新测试加第 2 步那条失败）；全量退出码 0（582 个）；第 2 步的已知问题已去掉、正常通过。实机样子并入 C1
+4. **15 面板与底板的玻璃，胶囊与贴图框**（已完成） —— `SpringboardFolderPanel`（`glassLayer`）、`SpringboardInterface`（搜索框）、`SpringboardFolderAnimationTests`、`SpringboardSearchCapsuleTests`
    - 依赖：步骤 3
    - 行为：`launchpad15PanelUsesGlassWhenGlassIsOn`；`launchpad15PanelGlassGrowsFromPlateInTheSameTransactionAsTheMask`；`launchpad15PanelGlassTurnsBackWithACloseWhileOpening`；`launchpad15PanelKeepsWhiteTintWhenGlassIsOff`；`launchpad15PanelGlassSitsOutsideTheMask`；`searchFieldIsCapsuleOnlyWhenGlassIsOn`；`searchFieldIsLaunchpad15FieldWhenGlassIsOffWhateverElseIsOn`；`hostsSearchTextAtTheGeometryOfTheFieldShown`
    - 验收：`queued-build swift test --filter "SpringboardFolderAnimationTests|SpringboardSearchCapsuleTests"` → 退出码 0；全量退出码 0；独立版 `--self-check` 在测试 MacBook 上写出四项与搜索框（胶囊或 15 的框）并入 C1
-   - 证据：
-5. **角标与秒针的开关** —— `putClockSecondHand` / `startLiveIcons` / `putBadge`、`showsClockSecondHand`、`setStatusLabel`、`SpringboardBadgeLayerTests`、`LiveIconRendererTests`
+   - 证据：`--filter "SpringboardFolderAnimationTests|SpringboardSearchCapsuleTests"` 19 个测试退出码 0（改前面板的 5 条编译不过、胶囊与托管框共 3 例失败）；全量退出码 0（590 个）。独立版 `--self-check` 与只开玻璃的实机样子并入 C1
+5. **角标与秒针的开关**（已完成） —— `putClockSecondHand` / `startLiveIcons` / `putBadge`、`showsClockSecondHand`、`setStatusLabel`、`SpringboardBadgeLayerTests`、`LiveIconRendererTests`
    - 依赖：步骤 1
    - 行为：`drawsIOSBadgeWithIOSBadgesAlone`；`drawsHostBadgeWhenIOSBadgesIsOffEvenWithIOSFolders`；`groupsFolderBadgeDigitsOnlyWithIOSBadges`；`sweepsSecondHandOnlyWithIOSBadges`；`honoursPluginSecondHandPreferenceWhenIOSBadgesIsOff`
    - 验收：`queued-build swift test --filter "SpringboardBadgeLayerTests|LiveIconRendererTests"` → 退出码 0；全量退出码 0；自检日志里的时钟出图与秒针并入 C1
-   - 证据：
-6. **两个 App 的四行开关与写入时迁移** —— `LaunchpadStyleSetting`、`LaunchpadStyleSettingTests`、`ControlPanelViewController`、`StandaloneSettings`、文档各行
+   - 证据：`--filter "SpringboardBadgeLayerTests|LiveIconRendererTests"` 32 个测试退出码 0（改前 5 条新测试 10 个问题）；全量退出码 0（595 个）；源码里不再有 `style == .ios` 这类整体判断。自检日志里的时钟出图与秒针并入 C1
+6. **两个 App 的四行开关与写入时迁移**（已完成） —— `LaunchpadStyleSetting`、`LaunchpadStyleSettingTests`、`ControlPanelViewController`、`StandaloneSettings`、文档各行
    - 依赖：步骤 1
    - 行为：`readsFourSwitchesFromTheirKeys`；`readsLegacyIOSValueAsAllFourOn`；`firstChangeWritesAllFourKeysAndRemovesLegacyKey`；`writesFalseForSwitchesTurnedOff`；`refreshReadsBackValuesChangedInTerminal`；`refreshDoesNotWrite`
    - 验收：`queued-build swift test --filter LaunchpadStyleSettingTests` → 退出码 0；两个 scheme 的 `queued-build ./RunScript.sh --no-launch` 退出码 0、切片校验通过；测试 MacBook 上 `defaults write com.apple.dock springboard-style ios` 后打开控制面板四项都开，切一项后 `defaults read com.apple.dock` 有四个新键、没有 `springboard-style`；要你看：两边四行开关的位置与文字
-   - 证据：
+   - 证据：`--filter LaunchpadStyleSettingTests` 9 个测试退出码 0（改前新 API 不存在、编译失败）；全量退出码 0（595 个）；两个 scheme 的 RunScript 退出码 0，daemon / payload 切片 x86_64 arm64 arm64e。控制面板四项与迁移的实机核对并入 C1
 
-C1. **检查点：四个开关在两版上各自成立、任意组合都画得通** —— 依赖：步骤 2、3、4、5、6
+C1. **检查点：四个开关在两版上各自成立、任意组合都画得通**（已完成） —— 依赖：步骤 2、3、4、5、6
    - 验收：
      - 在测试 MacBook（macOS 27）上，注入版与独立版各做：每个开关单开一次、四项全开、四项全关，各打开一次 Launchpad；用 `screencapture -v` 录下文件夹的开与合、Launchpad 的打开与收起，或在关键帧截图。
      - 看到什么算成功：四项全开与原「iOS 风格」相同，四项全关与 15 相同；单开玻璃时 15 通栏面板是玻璃、从底板长出，搜索框是胶囊；单开 iOS 文件夹时 iOS 面板是 15 的模糊、底板是白色，合上时缩回白色底板；单开打开动画时图标飞入、文件夹是 15 的；单开角标时角标与秒针是 iOS 的。录屏里 15 面板配玻璃开合不掉帧。
      - 26 虚拟机：照「只换 payload」的做法换上新 payload，验四项全开（注入后签名全吻合、打开是 iOS 风格），测完还原。
-   - 证据：
+   - 证据：MacBook 27.2.1 两个 App 部署后 23 个 Dock 方法 0 不符、各批 hook 装上；只有旧键时控制面板四项全开，拨「Glass」写下四个新键并删掉旧键；A–F 六种配置逐一截图与录屏，样子与提案一致（只开玻璃时 15 通栏玻璃面板开合 60 fps），每次「Shown」行与设置一致；独立版自检全开写 `search capsule …, glass`、全关写 `search field …, macOS 15's`；26.6.2 虚拟机只换 payload、四项全开后 0 不符、文件夹开成 3×3 玻璃面板，测完还原。要你看：只开 iOS 文件夹时面板的模糊边缘很淡；角标没有可显示的计数，iOS 角标的样子没上屏
 
 ## 实测结果
 
@@ -518,3 +518,4 @@ C1. **检查点：四个开关在两版上各自成立、任意组合都画得�
 | 2026-12-20 | 故意选的模糊退回不记「建不出玻璃」的日志 | 起草时定：那条日志用来发现系统上玻璃坏了，不能被正常设置刷屏 |
 | 2026-12-20 | 独立版四行照它表单的写法：标题带冒号、没有副标题，说明写在悬停提示里 | 起草时定：沿用 iOS 风格地基提案定下的独立版表单写法 |
 | 2026-12-20 | 用户批准，开始实现；每步交给新开的 subagent 实现，带验收 | 简报看过后批准 |
+| 2026-12-20 | 第 2 步「iOS 面板配 15 打开」的测试先以已知问题写好，第 3 步去掉 | 那个组合要等第 3 步按 `.iOSFolders` 选面板才建得出来；第 2 步实际也依赖第 3 步的面板选型 |

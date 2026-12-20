@@ -30,8 +30,8 @@ enum StandaloneSettings {
     }
 }
 
-/// The settings window: the shortcut that shows Launchpad, whether it opens at login, the iOS style, and
-/// its updates. A fixed size, as SwiftUI's Settings window was.
+/// The settings window: the shortcut that shows Launchpad, whether it opens at login, the four style
+/// switches, and its updates. A fixed size, as SwiftUI's Settings window was.
 private final class StandaloneSettingsWindowController: XiblessWindowController<NSWindow> {
     private let settingsViewController = StandaloneSettingsViewController()
 
@@ -55,13 +55,25 @@ private final class StandaloneSettingsWindowController: XiblessWindowController<
 }
 
 /// The settings' one grouped section: the shortcut recorder, the switches for opening at login and for the
-/// iOS style, and the app's updates.
+/// four styles, and the app's updates.
 private final class StandaloneSettingsViewController: XiblessViewController<XiblessView> {
     static let width: CGFloat = 380
 
     private let openAtLoginSwitch = NSSwitch()
-    private let launchpadStyleSwitch = NSSwitch()
-    /// The same switch as the injected app's control panel: a preference in the Dock's domain, which this
+    private let openingAnimationSwitch = NSSwitch()
+    private let foldersSwitch = NSSwitch()
+    private let glassSwitch = NSSwitch()
+    private let badgesSwitch = NSSwitch()
+    /// The four style switches, in the order they show, each with the option it turns on.
+    private var launchpadStyleSwitches: [(styleSwitch: NSSwitch, option: LaunchpadStyleSetting.Options)] {
+        [
+            (openingAnimationSwitch, .iOSOpeningAnimation),
+            (foldersSwitch, .iOSFolders),
+            (glassSwitch, .glass),
+            (badgesSwitch, .iOSBadges),
+        ]
+    }
+    /// The same switches as the injected app's control panel: preferences in the Dock's domain, which this
     /// app's springboard reads each time it shows.
     private let launchpadStyleSetting = LaunchpadStyleSetting()
     private let automaticUpdatesSwitch = NSSwitch()
@@ -85,8 +97,10 @@ private final class StandaloneSettingsViewController: XiblessViewController<Xibl
             self?.showOpensAtLogin()
         }
 
-        launchpadStyleSwitch.box.setAction { [weak self] toggle in
-            self?.launchpadStyleSetting.setIOSStyle(toggle?.state == .on)
+        for (styleSwitch, option) in launchpadStyleSwitches {
+            styleSwitch.box.setAction { [weak self] toggle in
+                self?.launchpadStyleSetting.setEnabled(toggle?.state == .on, for: option)
+            }
         }
 
         automaticUpdatesSwitch.box.setAction { [weak self] toggle in
@@ -97,8 +111,15 @@ private final class StandaloneSettingsViewController: XiblessViewController<Xibl
             self?.updater.checkForUpdates()
         }
 
-        let launchpadStyleRow = FormRowView(title: "iOS Style:", accessoryView: launchpadStyleSwitch)
-        launchpadStyleRow.toolTip = "Icons fly in from the edges and the search field is a glass capsule, as on iPhone and iPad. Takes effect the next time Launchpad opens."
+        let nextOpeningNote = "Takes effect the next time Launchpad opens."
+        let openingAnimationRow = FormRowView(title: "iOS Opening Animation:", accessoryView: openingAnimationSwitch)
+        openingAnimationRow.toolTip = "Icons fly in from the edges as Launchpad opens and out as it closes, as on iPhone and iPad. Off: macOS 15's zoom and fade. \(nextOpeningNote)"
+        let foldersRow = FormRowView(title: "iOS Folders:", accessoryView: foldersSwitch)
+        foldersRow.toolTip = "Folders open as a 3 × 3 panel over the pages, nine apps to a page, and spring open and shut, as on iPhone and iPad. Off: macOS 15's full-width folder panel. \(nextOpeningNote)"
+        let glassRow = FormRowView(title: "Glass:", accessoryView: glassSwitch)
+        glassRow.toolTip = "The folder panel, closed folders and the search field are glass, with either folder style. Off: macOS 15's materials. \(nextOpeningNote)"
+        let badgesRow = FormRowView(title: "iOS Badges and Second Hand:", accessoryView: badgesSwitch)
+        badgesRow.toolTip = "Badges pop in as on iPhone and iPad, and the Clock icon's second hand sweeps. Off: macOS 15's badges, and Clock's own second hand setting. \(nextOpeningNote)"
 
         let updatesRow = FormRowView(title: "Updates:", subtitle: updater.currentVersionDescription, accessoryView: checkForUpdatesButton)
         // None in a development build launched without a feed, where nothing checks.
@@ -110,7 +131,10 @@ private final class StandaloneSettingsViewController: XiblessViewController<Xibl
             FormSectionView(rows: [
                 FormRowView(title: "Show Launchpad:", accessoryView: recorder),
                 FormRowView(title: "Open at Login", accessoryView: openAtLoginSwitch),
-                launchpadStyleRow,
+                openingAnimationRow,
+                foldersRow,
+                glassRow,
+                badgesRow,
             ] + updateRows),
         ]
         hierarchy {
@@ -121,7 +145,10 @@ private final class StandaloneSettingsViewController: XiblessViewController<Xibl
         }
 
         observe { [unowned self] in
-            launchpadStyleSwitch.state = launchpadStyleSetting.isIOSStyle ? .on : .off
+            let options = launchpadStyleSetting.options
+            for (styleSwitch, option) in launchpadStyleSwitches {
+                styleSwitch.state = options.contains(option) ? .on : .off
+            }
         }
 
         observe { [weak self] in
@@ -140,7 +167,7 @@ private final class StandaloneSettingsViewController: XiblessViewController<Xibl
         super.viewWillAppear()
         // The user can take the app out of Open at Login in System Settings at any time; read it again.
         showOpensAtLogin()
-        // Also written by `defaults write com.apple.dock springboard-style`.
+        // Also written by `defaults write com.apple.dock springboard-glass` and the like.
         launchpadStyleSetting.refresh()
         // Sparkle's own setting, which its window's checkbox changes too.
         automaticUpdatesSwitch.state = updater.automaticallyChecksForUpdates ? .on : .off

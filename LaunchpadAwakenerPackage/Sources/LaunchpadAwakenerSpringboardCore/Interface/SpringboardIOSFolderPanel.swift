@@ -4,7 +4,7 @@ import Foundation
 import LaunchpadAwakenerPrivateInterfaces
 import QuartzCore
 
-/// An open folder in the iOS style: an iPhone's 3 × 3 folder, sized from the main grid's cells (see
+/// An open folder with the iOS folders option: an iPhone's 3 × 3 folder, sized from the main grid's cells (see
 /// ``SpringboardIOSFolderMetrics``), its applications in display pages of nine (see
 /// ``SpringboardFolderDisplayPages``).
 ///
@@ -28,10 +28,11 @@ import QuartzCore
 /// while it opens turns everything back from what shows. With Reduce Motion, or with no folder icon to
 /// close onto, the panel and the blur behind it only fade.
 ///
-/// The panel is glass, a ``SpringboardGlassLayer`` in ``backgroundLayer`` whose shape rides the same spring as
-/// ``maskLayer``, which clips the pages: the backdrop, the shape and the size's filter inputs move together.
-/// Where the glass cannot be built it is macOS 15's blur with the panel's corners, moving the same way. The
-/// glass has a backdrop group of its own, apart from the main pages' glass, which lies beneath it.
+/// With the glass option the panel is glass, a ``SpringboardGlassLayer`` in ``backgroundLayer`` whose shape rides
+/// the same spring as ``maskLayer``, which clips the pages: the backdrop, the shape and the size's filter inputs
+/// move together. Without it, or where the glass cannot be built, it is macOS 15's blur with the panel's
+/// corners, moving the same way: macOS 15 has no such panel to take a material from. The background has a
+/// backdrop group of its own, apart from the main pages' glass, which lies beneath it.
 @MainActor
 final class SpringboardIOSFolderPanel: SpringboardOpenFolder {
     // MARK: Timing
@@ -85,7 +86,7 @@ final class SpringboardIOSFolderPanel: SpringboardOpenFolder {
     let pages: SpringboardPagedGrids
     /// As large as the springboard layer and over it, so the metrics' frames hold in it unchanged.
     let folderLayer = CALayer()
-    /// The panel's glass, as large as the folder layer; its shape is the panel's.
+    /// The panel's glass, or 15's blur, as large as the folder layer; its shape is the panel's.
     let backgroundLayer: SpringboardGlassLayer
     /// Clips the pages and their dots to the panel's shape, which it takes from ``maskLayer``.
     private let maskContainerLayer = CALayer()
@@ -107,6 +108,8 @@ final class SpringboardIOSFolderPanel: SpringboardOpenFolder {
     private var folderIconZoom: SpringboardFolderIconZoom?
     private weak var zoomedFolderItemLayer: SpringboardItemLayer?
     let isNew: Bool
+    /// Open, the panel leaves the main pages in sight behind it, blurred and tinted.
+    var hidesMainPages: Bool { false }
 
     var panelFrame: CGRect {
         folderMetrics.panelFrame
@@ -118,6 +121,7 @@ final class SpringboardIOSFolderPanel: SpringboardOpenFolder {
 
     /// - Parameter pageIndex: The display page to show first.
     /// - Parameter isNew: Whether the folder was made moments before; one not stored yet always is.
+    /// - Parameter usesGlass: Whether the background is glass, as the glass option has it, or 15's blur.
     init(
         folder: LaunchpadFolder,
         metrics: SpringboardMetrics,
@@ -125,6 +129,7 @@ final class SpringboardIOSFolderPanel: SpringboardOpenFolder {
         pageIndex: Int = 0,
         isNew: Bool = false,
         reducesMotion: Bool = SpringboardPreferences.reducesMotion,
+        usesGlass: Bool = true,
         glassComponents: SpringboardGlassLayer.Components = .system,
         itemLayerWasFilled: @escaping (SpringboardItemLayer) -> Void
     ) {
@@ -143,7 +148,7 @@ final class SpringboardIOSFolderPanel: SpringboardOpenFolder {
             pageStride: folderMetrics.panelFrame.width,
             pageFrame: { folderMetrics.pageFrame(at: $0) }
         )
-        backgroundLayer = Self.makeBackgroundLayer(components: glassComponents)
+        backgroundLayer = Self.makeBackgroundLayer(usesGlass: usesGlass, components: glassComponents)
 
         CATransaction.begin()
         CATransaction.setDisableActions(true)
@@ -182,10 +187,11 @@ final class SpringboardIOSFolderPanel: SpringboardOpenFolder {
     /// The backdrop group of the panel's glass, apart from the springboard's.
     static let glassGroupName = "\(SpringboardGlassLayer.springboardGroupName).folder"
 
-    /// The panel's glass, in the system's appearance; macOS 15's blur with the same corners where it cannot
-    /// be built.
-    private static func makeBackgroundLayer(components: SpringboardGlassLayer.Components) -> SpringboardGlassLayer {
-        SpringboardGlassLayer(appearance: .system, groupName: glassGroupName, components: components)
+    /// The panel's glass, in the system's appearance, macOS 15's blur with the same corners where it cannot be
+    /// built; or that blur from the start, with the glass option off. Chosen, the blur is not reported as a
+    /// glass that failed.
+    private static func makeBackgroundLayer(usesGlass: Bool, components: SpringboardGlassLayer.Components) -> SpringboardGlassLayer {
+        SpringboardGlassLayer(appearance: .system, groupName: glassGroupName, material: usesGlass ? .glass(components) : .blur)
     }
 
     private func showPages(itemLayerWasFilled: @escaping (SpringboardItemLayer) -> Void, pageIndex: Int) {

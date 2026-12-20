@@ -44,7 +44,7 @@
 
 **看门狗经窗口服务器撤窗口。** 一扇在一切之上、不再响应的全屏窗口会让整台机器没法用。后台线程每秒向主线程打一次招呼，超过 3 秒没回应就调 SkyLight 的 `SLSOrderWindow` 把窗口移出屏幕——这一步不经 AppKit，主线程卡住时也做得到——每次显示最多做一次，并记一条 fault 日志。开发构建 20 秒无输入自动收起、Esc、退回开关这些保险与注入版共用。
 
-**快捷键默认不设，设置从 Dock 图标的菜单进。** 全局快捷键用 [KeyboardShortcuts](https://github.com/sindresorhus/KeyboardShortcuts)：设置里的录制控件，底下是 Carbon 的 `RegisterEventHotKey`，不需要任何权限；按下时切换显示与收起。15 的「显示 Launchpad」快捷键默认是空的，这里也一样。界面打开时盖住菜单栏，所以除了 App 菜单里的「设置…」，Dock 图标的菜单也放一个「设置…」，先收起界面再打开设置窗口（`StandaloneSettings.show()`）。设置窗口是 AppKit 的窗口控制器，直接打开；SwiftUI 时期只能去执行 App 菜单里那个「设置…」菜单项，因为 SwiftUI 的设置场景不理会顺着响应链发出的 `showSettingsWindow:`。录制快捷键用 KeyboardShortcuts 的 AppKit 控件 `RecorderCocoa`。设置窗口另有「登录时打开」，经 `SMAppService.mainApp` 增删；「iOS Style:」开关，与注入版控制面板的「iOS style」是同一份 `LaunchpadStyleSetting`，打开时往 `com.apple.dock` 写 `springboard-style = ios`、关掉时删键，下次显示界面时生效（设置窗口打开前界面已经收起），窗口每次出现时读回一次，终端里改的值也看得到；以及自动检查更新的开关和「Updates」一行（版本号与「Check Now」）。Dock 菜单与 App 菜单也有「Check for Updates…」；定时检查到更新时不让 Sparkle 自己开窗口（藏起来的 App 的窗口看不见，界面开着时又会被盖住），改为 Dock 图标的角标和 Dock 菜单顶上的「Install Update <版本>…」，见[自动更新实现说明](AutomaticUpdates.md)。被 Sparkle 重新打开以完成更新时，与登录时启动一样不显示界面。
+**快捷键默认不设，设置从 Dock 图标的菜单进。** 全局快捷键用 [KeyboardShortcuts](https://github.com/sindresorhus/KeyboardShortcuts)：设置里的录制控件，底下是 Carbon 的 `RegisterEventHotKey`，不需要任何权限；按下时切换显示与收起。15 的「显示 Launchpad」快捷键默认是空的，这里也一样。界面打开时盖住菜单栏，所以除了 App 菜单里的「设置…」，Dock 图标的菜单也放一个「设置…」，先收起界面再打开设置窗口（`StandaloneSettings.show()`）。设置窗口是 AppKit 的窗口控制器，直接打开；SwiftUI 时期只能去执行 App 菜单里那个「设置…」菜单项，因为 SwiftUI 的设置场景不理会顺着响应链发出的 `showSettingsWindow:`。录制快捷键用 KeyboardShortcuts 的 AppKit 控件 `RecorderCocoa`。设置窗口另有「登录时打开」，经 `SMAppService.mainApp` 增删；四个样式开关「iOS Opening Animation:」「iOS Folders:」「Glass:」「iOS Badges and Second Hand:」，照这个表单的写法标题带冒号、没有副标题，各管什么与「下次打开生效」写在悬停提示里；它们与注入版控制面板的四行是同一份 `LaunchpadStyleSetting`，各写 `com.apple.dock` 里的一个布尔键，第一次拨动时写全四个键并删掉旧的 `springboard-style`（读法与迁移见[控制面板实现说明](ControlPanel.md)），下次显示界面时生效（设置窗口打开前界面已经收起），窗口每次出现时读回一次，终端里改的值也看得到；以及自动检查更新的开关和「Updates」一行（版本号与「Check Now」）。Dock 菜单与 App 菜单也有「Check for Updates…」；定时检查到更新时不让 Sparkle 自己开窗口（藏起来的 App 的窗口看不见，界面开着时又会被盖住），改为 Dock 图标的角标和 Dock 菜单顶上的「Install Update <版本>…」，见[自动更新实现说明](AutomaticUpdates.md)。被 Sparkle 重新打开以完成更新时，与登录时启动一样不显示界面。
 
 **通知中心的角标读 usernoted 的数据库，只读、不挡它的路。** 注入版从 Dock 收到的消息里抄通知中心的角标，独立版收不到：usernoted 只给签名为 `com.apple.dock` 的对端发。好在它把每个 App 的数量都存在自己的库里——`~/Library/Group Containers/group.com.apple.usernoted/db2/db`，表 `app(app_id, identifier, badge)`，identifier 全小写，在不在 Dock、运行没运行都有。没有任何 entitlement、没有完全磁盘访问权限的 App 读它不弹授权框，27.2.1 与 26.6.2 上都实测过（见「验证」）。`NotificationCenterBadgeDatabase`（`StandaloneBadgeSource.swift`）每次读都用 `SQLITE_OPEN_READONLY` 打开、跑一条 `SELECT identifier, badge FROM app WHERE badge > 0`、随即关掉，两次读之间什么也不占着。usernoted 让这个库跑在预写日志（WAL）模式下：这种模式的读者不挡写者，最多在查询那几毫秒里让检查点不覆盖它正读的页；只读连接关闭时既不做检查点、也不删日志，库不存在时也不会新建。没有用 `immutable=1` 或 `nolock=1`：它们会跳过日志或锁，读到旧的或写了一半的页。usernoted 的每次改动都先写进 `db-wal`，所以界面显示期间用 dispatch source 盯着这个文件的写入（以及所在目录，日志被删掉、重建时换盯新文件），变了就等 250 毫秒、把这一阵的改动并成一次重读，只报出变了的数量。库打不开时这一路什么也不报，界面只有运行中 App 自己设的角标。
 
@@ -73,7 +73,7 @@ LaunchpadAwakenerPackage/Sources/LaunchpadAwakenerStandaloneCore/
 ├── StandaloneInputMethod.swift            # 系统输入法：遵循 NSTextInputClient 的内容视图
 ├── StandaloneWatchdog.swift               # 主线程卡住时经窗口服务器撤窗口
 ├── StandaloneBadgeSource.swift            # 角标：运行中 App 的加通知中心数据库里的，关掉的按 usernoted 的设置算
-└── StandaloneSettings.swift               # 设置窗口：快捷键录制、登录时打开、iOS 风格、自动更新
+└── StandaloneSettings.swift               # 设置窗口：快捷键录制、登录时打开、四个样式开关、自动更新
 
 LaunchpadAwakenerStandalone/main.swift     # App 外壳：建 delegate 并运行
 ```

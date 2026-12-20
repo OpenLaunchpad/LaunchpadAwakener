@@ -70,7 +70,7 @@ final class SpringboardPagerControlLayer: CALayer {
 /// stands, or the selection shows; text wider than the field scrolls to keep the caret in view, as the
 /// hosted field's did.
 ///
-/// The iOS style's ``SpringboardSearchCapsuleLayer`` builds on it, keeping its text area and clear button
+/// The glass option's ``SpringboardSearchCapsuleLayer`` builds on it, keeping its text area and clear button
 /// and arranging the rest its own way in ``layOutField()``.
 class SpringboardSearchFieldLayer: CALayer {
     static let loupeSide: CGFloat = 12
@@ -301,7 +301,7 @@ class SpringboardSearchFieldLayer: CALayer {
     }
 
     /// The field as it shows now, in this layer, which presses in the field land in: the whole layer here,
-    /// the capsule's current shape in the iOS style.
+    /// the capsule's current shape with the glass option.
     var shownFieldFrame: CGRect {
         bounds
     }
@@ -371,7 +371,7 @@ class SpringboardSearchFieldLayer: CALayer {
     }
 }
 
-/// The iOS style's search field: a glass capsule, 30 high with round ends, holding macOS 15's loupe and
+/// The search field with the glass option on: a glass capsule, 30 high with round ends, holding macOS 15's loupe and
 /// "Search" in Medium 12 (iOS's `SBHSearchPillView`, with glass in place of its blur).
 ///
 /// The layer itself always has the expanded capsule's frame; the glass's shape is what changes. Collapsed,

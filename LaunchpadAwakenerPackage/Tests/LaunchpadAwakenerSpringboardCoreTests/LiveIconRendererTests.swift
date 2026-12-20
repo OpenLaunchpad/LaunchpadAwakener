@@ -736,4 +736,24 @@ struct LiveIconRendererTests {
         #expect((showing.interface.liveIcons?.nextClockTickDelay ?? 60) <= 1 + SpringboardLiveIcons.clockTickMargin)
         showing.interface.tearDown()
     }
+
+    @Test("without the iOS badges option the Clock's plug-in preference decides the second hand, whatever else is on; with it, never")
+    func honoursPluginSecondHandPreferenceWhenIOSBadgesIsOff() throws {
+        let suiteName = "com.MxIris.LaunchpadAwakener.tests.\(UUID())"
+        let preferences = try #require(UserDefaults(suiteName: suiteName))
+        defer { preferences.removePersistentDomain(forName: suiteName) }
+
+        let stylesWithoutIOSBadges: [SpringboardStyle] = [.launchpad15, .iOSFolders, SpringboardStyle.ios.subtracting(.iOSBadges)]
+        let stylesWithIOSBadges: [SpringboardStyle] = [.iOSBadges, [.iOSBadges, .glass], .ios]
+        for style in stylesWithoutIOSBadges + stylesWithIOSBadges {
+            #expect(!SpringboardPreferences.showsClockSecondHand(style: style, in: preferences), "\(style)")
+        }
+        preferences.set(true, forKey: "com.apple.clock.docktile.showSecondHand")
+        for style in stylesWithoutIOSBadges {
+            #expect(SpringboardPreferences.showsClockSecondHand(style: style, in: preferences), "\(style)")
+        }
+        for style in stylesWithIOSBadges {
+            #expect(!SpringboardPreferences.showsClockSecondHand(style: style, in: preferences), "\(style)")
+        }
+    }
 }
