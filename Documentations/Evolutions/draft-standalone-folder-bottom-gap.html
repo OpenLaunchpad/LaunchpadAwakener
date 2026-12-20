@@ -368,7 +368,7 @@ var cellSize: CGSize {
         <thead><tr><th>文件夹</th><th>伸 30 点（现在）</th><th>不伸</th></tr></thead>
         <tbody>
           <tr><td>满 5 行</td><td>底边离屏幕底边 1 点，页高 930，每行 186</td><td>底边 31 点，页高 900，每行 180</td></tr>
-          <tr><td>4 行</td><td>底边 94 点，页高 744，每行 186</td><td>底边 124 点，每行 178.5</td></tr>
+          <tr><td>4 行</td><td>底边 94 点，页高 744，每行 186</td><td>底边 124 点，每行 178</td></tr>
         </tbody>
       </table>
       </div>
@@ -444,7 +444,7 @@ var cellSize: CGSize {
 <section id="log">
   <h2>决策日志</h2>
   <details>
-    <summary>8 条，最近一条：前期调研里「Dock 在侧边时常常不伸」改成按公式核算的结论</summary>
+    <summary>9 条，最近一条：实现完成，待用户看过后收尾</summary>
     <div class="details-body">
       <div class="table-wrap">
       <table>
@@ -458,6 +458,7 @@ var cellSize: CGSize {
           <tr><td class="numeric">2026-12-20</td><td>用户批准，开始实现</td><td>看过简报后批准；在当前会话里做，带验收</td></tr>
           <tr><td class="numeric">2026-12-20</td><td>界面层的页格子按自己的 bounds 算格子，与页格子排图标同一公式；撤掉「不修落点偏差」那条非目标</td><td>自审发现不伸时界面层仍按主页 186 点的格子算，补位、让位、落点到第 5 行差 30 点，比起草时说的「偏几点」严重；用户看过后选修</td></tr>
           <tr><td class="numeric">2026-12-20</td><td>前期调研里「Dock 在侧边时常常不伸」改成按公式核算的结论</td><td>1920×1080 上侧边 Dock 的满 5 行面板其实照样伸到底</td></tr>
+          <tr><td class="numeric">2026-12-20</td><td>实现完成，待用户看过后收尾</td><td>自审两轮：第 1 轮查出格子错位（用户同意在本提案里修）与两处文档不准，第 2 轮没有问题，剩下的两条措辞已改</td></tr>
         </tbody>
       </table>
       </div>

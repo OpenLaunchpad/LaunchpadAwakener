@@ -4,8 +4,10 @@ import Foundation
 /// The geometry of an open folder, computed the way macOS 15.5's Launchpad computed it.
 ///
 /// The panel spans almost the whole width, sits centred in the springboard whatever folder was opened,
-/// and uses the main grid's cells (`-[ECSBPager showGroupForItemLayer:onPage:selectingFirstItem:]`,
-/// 15.5 `0x100057AEC`, and `-[ECSBGroupLayer layout]`, `0x10004C734`). The folder layer shares the
+/// and sizes its page from the main grid's cells (`-[ECSBPager showGroupForItemLayer:onPage:selectingFirstItem:]`,
+/// 15.5 `0x100057AEC`, and `-[ECSBGroupLayer layout]`, `0x10004C734`): stretched 30 points down, the page
+/// holds its rows of main-grid cells exactly; left where it was centred, it is 30 points shorter and the
+/// page grid's rows shrink to fit (``SpringboardPageGrid/cellSize``). The folder layer shares the
 /// springboard layer's coordinate space; everything else is inside the folder layer, origin at the
 /// bottom left, y up.
 package struct SpringboardFolderMetrics: Sendable, Equatable {
