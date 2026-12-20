@@ -1,12 +1,14 @@
 import CoreGraphics
 import CoreText
+import Foundation
 @testable import LaunchpadAwakenerSpringboardCore
 import Metal
 import QuartzCore
 import Testing
 
-/// The iOS style's search field: a small glass capsule holding the loupe and "Search" until it is clicked
-/// into or typed in, when it widens to macOS 15's 250 points; macOS 15's style keeps its textured field.
+/// The search field with the glass option on: a small glass capsule holding the loupe and "Search" until it is
+/// clicked into or typed in, when it widens to macOS 15's 250 points. With the glass off it is macOS 15's
+/// textured field, whatever the other options are.
 @Suite("The search capsule")
 @MainActor
 struct SpringboardSearchCapsuleTests {
@@ -259,6 +261,77 @@ struct SpringboardSearchCapsuleTests {
         Self.click(at: Self.containerPoint(atCenterOf: fieldEdge), in: interface)
         #expect(fieldLayer.hasFocus)
         #expect(fieldLayer.frame == Self.metrics.searchFieldFrame)
+    }
+
+    // MARK: - Only the glass decides
+
+    /// Every option but the glass.
+    private static let everythingButGlass: SpringboardStyle = [.iOSOpeningAnimation, .iOSFolders, .iOSBadges]
+
+    @Test("the search field is the capsule whenever the glass is on, whatever else is", arguments: [SpringboardStyle.glass, .ios, [.glass, .iOSFolders]])
+    func searchFieldIsCapsuleOnlyWhenGlassIsOn(style: SpringboardStyle) throws {
+        let interface = Self.makeInterface(style: style)
+        defer { interface.tearDown() }
+        let capsule = try Self.capsule(of: interface)
+
+        #expect(capsule.frame == Self.metrics.searchCapsuleExpandedFrame)
+        #expect(Self.glassShapeFrame(of: capsule) == Self.metrics.searchCapsuleCollapsedFrame(placeholderWidth: Self.placeholderWidth))
+        #expect(interface.searchFieldDescription.hasPrefix("search capsule collapsed"))
+
+        // A press beside the collapsed capsule, inside 15's field, is not the field's.
+        let collapsedFrame = Self.metrics.searchCapsuleCollapsedFrame(placeholderWidth: Self.placeholderWidth)
+        let besideCapsule = CGRect(x: collapsedFrame.maxX + 10, y: collapsedFrame.minY, width: 4, height: 25)
+        Self.click(at: Self.containerPoint(atCenterOf: besideCapsule), in: interface)
+        #expect(!capsule.hasFocus)
+    }
+
+    @Test("with the glass off the search field is macOS 15's, whatever else is on", arguments: [[.iOSOpeningAnimation, .iOSFolders, .iOSBadges], [.iOSFolders], [.iOSOpeningAnimation, .iOSBadges]] as [SpringboardStyle])
+    func searchFieldIsLaunchpad15FieldWhenGlassIsOffWhateverElseIsOn(style: SpringboardStyle) throws {
+        let interface = Self.makeInterface(style: style)
+        defer { interface.tearDown() }
+        let fieldLayer = interface.searchFieldLayer
+
+        #expect(Swift.type(of: fieldLayer) == SpringboardSearchFieldLayer.self)
+        #expect(fieldLayer.frame == Self.metrics.searchFieldFrame)
+        #expect(fieldLayer.sublayers?.contains { $0 is SpringboardGlassLayer } == false)
+        #expect(interface.searchFieldDescription == "search field \(NSStringFromRect(Self.metrics.searchFieldFrame)), macOS 15's")
+
+        // The whole of 15's field takes a press, out to where a collapsed capsule never reaches.
+        let fieldEdge = CGRect(x: Self.metrics.searchFieldFrame.maxX - 6, y: Self.metrics.searchFieldFrame.minY, width: 4, height: 25)
+        Self.click(at: Self.containerPoint(atCenterOf: fieldEdge), in: interface)
+        #expect(fieldLayer.hasFocus)
+        #expect(fieldLayer.frame == Self.metrics.searchFieldFrame)
+    }
+
+    @Test("the helper's field takes the text area of the field shown, and its text lands in that field: the wide capsule's with the glass, 15's without")
+    func hostsSearchTextAtTheGeometryOfTheFieldShown() throws {
+        let springboardOrigin = Self.metrics.springboardFrame.origin
+        let glassInterface = Self.makeInterface(style: .glass)
+        defer { glassInterface.tearDown() }
+        let expandedInContainer = Self.metrics.searchCapsuleExpandedFrame.offsetBy(dx: springboardOrigin.x, dy: springboardOrigin.y)
+        #expect(glassInterface.searchFieldTextAreaFrame == SpringboardSearchCapsuleLayer.hostedTextAreaFrame(inCapsuleFrame: expandedInContainer))
+
+        let plainInterface = Self.makeInterface(style: Self.everythingButGlass)
+        defer { plainInterface.tearDown() }
+        let fieldInContainer = Self.metrics.searchFieldFrame.offsetBy(dx: springboardOrigin.x, dy: springboardOrigin.y)
+        #expect(plainInterface.searchFieldTextAreaFrame == SpringboardSearchFieldLayer.hostedTextAreaFrame(inFieldFrame: fieldInContainer))
+
+        // The hosted text goes into the field shown, where the helper's field is.
+        for (interface, isCapsule) in [(glassInterface, true), (plainInterface, false)] {
+            let fieldLayer = interface.searchFieldLayer
+            #expect((fieldLayer is SpringboardSearchCapsuleLayer) == isCapsule)
+            let hostLayer = CALayer()
+            interface.hostSearchField(in: hostLayer)
+            fieldLayer.layoutIfNeeded()
+            var ancestorLayer = hostLayer.superlayer
+            while let currentLayer = ancestorLayer, currentLayer !== fieldLayer {
+                ancestorLayer = currentLayer.superlayer
+            }
+            #expect(ancestorLayer === fieldLayer)
+            let hostedFrame = fieldLayer.convert(hostLayer.frame, from: hostLayer.superlayer)
+                .offsetBy(dx: fieldLayer.frame.minX + springboardOrigin.x, dy: fieldLayer.frame.minY + springboardOrigin.y)
+            #expect(hostedFrame == interface.searchFieldTextAreaFrame)
+        }
     }
 
     // MARK: - Rendering

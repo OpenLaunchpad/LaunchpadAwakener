@@ -42,7 +42,7 @@ final class SpringboardInterface {
     /// Glass over whatever is behind the window, where 15 had the blurred wallpaper; nil off screen.
     private(set) var background: SpringboardBackground?
     let mainPages: SpringboardPagedGrids
-    /// macOS 15's textured field, or the iOS style's glass capsule.
+    /// The glass capsule with the glass option on, macOS 15's textured field with it off.
     let searchFieldLayer: SpringboardSearchFieldLayer
     private let noResultsLayer = SpringboardNoResultsLayer()
 
@@ -190,7 +190,8 @@ final class SpringboardInterface {
     }
 
     /// - Parameters:
-    ///   - style: macOS 15's Launchpad or the iOS style, as read when the showing opened.
+    ///   - style: Which of the four iOS options are on, as read when the showing opened; none is macOS 15's
+    ///     Launchpad.
     ///   - backgroundStyle: What goes behind the pages; nil for nothing. The Dock's glass may only be asked
     ///     for once the Dock is up, so the off-screen self-check goes without.
     ///   - wallpaperImage: The wallpaper as captured on opening, for the wallpaper style; nil falls back to
@@ -214,7 +215,7 @@ final class SpringboardInterface {
         self.metrics = metrics
         self.style = style
         self.scale = scale
-        searchFieldLayer = style == .ios ? SpringboardSearchCapsuleLayer(glassAppearance: .system) : SpringboardSearchFieldLayer()
+        searchFieldLayer = style.contains(.glass) ? SpringboardSearchCapsuleLayer(glassAppearance: .system) : SpringboardSearchFieldLayer()
         self.applyEdit = applyEdit
         mainPages = SpringboardPagedGrids(
             metrics: metrics,
@@ -839,8 +840,9 @@ final class SpringboardInterface {
         }
     }
 
-    /// A panel for `folder`: the 3 × 3 one with the iOS folders option, of glass or, with the glass option off,
-    /// macOS 15's blur; macOS 15's full-width one without it.
+    /// A panel for `folder`: the 3 × 3 one with the iOS folders option, macOS 15's full-width one without it.
+    /// The glass option alone picks the material: glass for either; with it off, macOS 15's blur for the 3 × 3
+    /// panel and 15's white for the full-width one.
     private func makeFolderPanel(for folder: LaunchpadFolder, pageIndex: Int = 0, isNew: Bool = false) -> any SpringboardOpenFolder {
         let itemLayerWasFilled: (SpringboardItemLayer) -> Void = { [weak self] itemLayer in
             self?.putIcons(in: itemLayer)
@@ -856,7 +858,15 @@ final class SpringboardInterface {
                 itemLayerWasFilled: itemLayerWasFilled
             )
         }
-        return SpringboardFolderPanel(folder: folder, metrics: metrics, scale: scale, pageIndex: pageIndex, isNew: isNew, itemLayerWasFilled: itemLayerWasFilled)
+        return SpringboardFolderPanel(
+            folder: folder,
+            metrics: metrics,
+            scale: scale,
+            pageIndex: pageIndex,
+            isNew: isNew,
+            usesGlass: style.contains(.glass),
+            itemLayerWasFilled: itemLayerWasFilled
+        )
     }
 
     /// Closes the open folder; one still opening turns back from where it is, as 15's did
@@ -1172,16 +1182,16 @@ final class SpringboardInterface {
         searchTextDidChange()
     }
 
-    /// The search field layer's frame in the springboard layer: 15's field, or the iOS style's capsule as it
-    /// is once expanded, the shape inside it narrowing and widening.
+    /// The search field layer's frame in the springboard layer: with the glass option, the capsule as it is once
+    /// expanded, the shape inside it narrowing and widening; without it, 15's field.
     private static func searchFieldLayerFrame(style: SpringboardStyle, metrics: SpringboardMetrics) -> CGRect {
-        style == .ios ? metrics.searchCapsuleExpandedFrame : metrics.searchFieldFrame
+        style.contains(.glass) ? metrics.searchCapsuleExpandedFrame : metrics.searchFieldFrame
     }
 
     /// Where a press is the search field's, in the springboard layer: 15's whole field, or the capsule as
     /// wide as it shows now.
     private var searchFieldPressFrame: CGRect {
-        guard style == .ios else { return metrics.searchFieldFrame }
+        guard style.contains(.glass) else { return metrics.searchFieldFrame }
         return searchFieldLayer.shownFieldFrame.offsetBy(dx: metrics.searchCapsuleExpandedFrame.minX, dy: metrics.searchCapsuleExpandedFrame.minY)
     }
 
@@ -1189,12 +1199,12 @@ final class SpringboardInterface {
 
     /// The search field's text area in the container, where the hosted field shows. Taken from the metrics,
     /// not from the layers: an open folder, an opening pinch or the entrance scale the springboard a
-    /// while, and the helper keeps the place it is given. The iOS style's capsule gives the area of its
-    /// expanded shape, collapsed or not.
+    /// while, and the helper keeps the place it is given. The capsule, with the glass option, gives the area of
+    /// its expanded shape, collapsed or not.
     var searchFieldTextAreaFrame: CGRect {
         let fieldFrame = Self.searchFieldLayerFrame(style: style, metrics: metrics)
             .offsetBy(dx: metrics.springboardFrame.minX, dy: metrics.springboardFrame.minY)
-        guard style == .ios else { return SpringboardSearchFieldLayer.hostedTextAreaFrame(inFieldFrame: fieldFrame) }
+        guard style.contains(.glass) else { return SpringboardSearchFieldLayer.hostedTextAreaFrame(inFieldFrame: fieldFrame) }
         return SpringboardSearchCapsuleLayer.hostedTextAreaFrame(inCapsuleFrame: fieldFrame)
     }
 
@@ -1901,10 +1911,10 @@ final class SpringboardInterface {
         return "grid \(gridClassName) \(NSStringFromRect(firstGrid.gridLayer.frame)), \(itemLayers.count)/\(firstGrid.items.count) items, titles \(textClassName), \(iconCount) with an image; first \(describe(itemLayers.first)); last \(describe(itemLayers.last)); \(folderSummary)"
     }
 
-    /// The search field, for the self-check's log: 15's field, or the capsule collapsed and expanded in the
-    /// springboard layer and whether its glass could be built.
+    /// The search field, for the self-check's log: with the glass option, the capsule collapsed and expanded in
+    /// the springboard layer and whether its glass could be built; without it, 15's field.
     var searchFieldDescription: String {
-        guard style == .ios else {
+        guard style.contains(.glass) else {
             return "search field \(NSStringFromRect(metrics.searchFieldFrame)), macOS 15's"
         }
         let placeholderWidth = SpringboardTypography.width(of: SpringboardStrings.search, in: SpringboardTypography.searchCapsulePlaceholderFont)
