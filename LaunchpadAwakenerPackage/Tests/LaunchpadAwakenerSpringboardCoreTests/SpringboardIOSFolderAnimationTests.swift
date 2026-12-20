@@ -553,6 +553,263 @@ struct SpringboardIOSFolderAnimationTests {
         #expect(interface.folderItemLayer(of: Self.folder) == nil)
     }
 
+    // MARK: - Closing onto the folder icon
+
+    /// An iOS-style springboard drawn by an off-screen renderer whose time stands still, with its folder,
+    /// shown open at once, just starting to close; time 0 is the start of the close.
+    private static func folderStartingToClose() throws -> (interface: SpringboardInterface, panel: SpringboardIOSFolderPanel, folderItemLayer: SpringboardItemLayer, rootLayer: CALayer, renderer: CARenderer) {
+        let (rootLayer, renderer) = try makeCommittedRootLayer()
+        rootLayer.speed = 0
+        let interface = makeInterface(position: folderOpenPosition, rootLayer: rootLayer)
+        commit(renderer)
+        let panel = try #require(interface.folderPanel as? SpringboardIOSFolderPanel)
+        let folderItemLayer = try #require(interface.folderItemLayer(of: folder))
+        interface.closeFolder()
+        commit(renderer)
+        return (interface, panel, folderItemLayer, rootLayer, renderer)
+    }
+
+    /// Moves the tree's standing time to `time` after the start of the close.
+    private static func show(_ rootLayer: CALayer, at time: CFTimeInterval, since startTime: CFTimeInterval, renderer: CARenderer) {
+        rootLayer.timeOffset = startTime + time
+        commit(renderer)
+    }
+
+    /// Where `layer` shows on screen, in the root layer, through the presentation tree.
+    private static func shownFrame(of layer: CALayer, in rootLayer: CALayer) throws -> CGRect {
+        let shownLayer = try #require(layer.presentation(), "\(type(of: layer)) has no presentation")
+        let shownRootLayer = try #require(rootLayer.presentation())
+        return shownLayer.convert(shownLayer.bounds, to: shownRootLayer)
+    }
+
+    /// Where the panel's shape shows on screen: its mask's frame, in the folder layer, in the root layer.
+    private static func shownShapeFrame(of panel: SpringboardIOSFolderPanel, in rootLayer: CALayer) throws -> CGRect {
+        let shownMaskLayer = try #require(panel.maskLayer.presentation())
+        let shownFolderLayer = try #require(panel.folderLayer.presentation())
+        return shownFolderLayer.convert(shownMaskLayer.frame, to: try #require(rootLayer.presentation()))
+    }
+
+    /// The instants of the close the zoom is sampled at: during the crossfade and after the panel is gone.
+    private static let closingInstants: [CFTimeInterval] = [0.03, 0.08, 0.12, 0.25]
+
+    @Test("while closing, the folder icon's plate zooms back from the panel's shape, lying on it at every instant, and ends on its rest frame")
+    func zoomsFolderIconPlateAlongClosingPanelShape() throws {
+        let (interface, panel, folderItemLayer, rootLayer, renderer) = try Self.folderStartingToClose()
+        defer { interface.tearDown() }
+        let startTime = rootLayer.timeOffset
+        let plateLayer = try #require(folderItemLayer.backdropLayer)
+        let gridLayer = try #require(folderItemLayer.thumbnailGridLayer)
+        let restPlateFrame = folderItemLayer.convert(folderItemLayer.folderBackdropFrame, to: rootLayer)
+        let restGridFrame = folderItemLayer.convert(folderItemLayer.thumbnailGridFrame, to: rootLayer)
+
+        for instant in Self.closingInstants {
+            Self.show(rootLayer, at: instant, since: startTime, renderer: renderer)
+            let shapeFrame = try Self.shownShapeFrame(of: panel, in: rootLayer)
+            let plateFrame = try Self.shownFrame(of: plateLayer, in: rootLayer)
+            #expect(Self.isClose(plateFrame, shapeFrame, tolerance: 1), "At \(instant) s the plate shows at \(plateFrame), the panel's shape at \(shapeFrame)")
+            // Well off the rest frame while it zooms: the panel starts several times larger.
+            #expect(plateFrame.width > restPlateFrame.width + 2, "At \(instant) s the plate is no larger than at rest")
+            // The grid zooms with the plate, keeping its place on it.
+            let gridFrame = try Self.shownFrame(of: gridLayer, in: rootLayer)
+            let scale = plateFrame.width / restPlateFrame.width
+            #expect(Self.isClose(gridFrame.width, restGridFrame.width * scale, tolerance: 1), "At \(instant) s the grid is \(gridFrame.width) wide, not \(restGridFrame.width * scale)")
+        }
+
+        Self.show(rootLayer, at: 0.8, since: startTime, renderer: renderer)
+        #expect(Self.isClose(try Self.shownFrame(of: plateLayer, in: rootLayer), restPlateFrame, tolerance: 1e-3))
+        #expect(CATransform3DIsIdentity(try #require(plateLayer.presentation()).transform))
+        #expect(CATransform3DIsIdentity(try #require(gridLayer.presentation()).transform))
+    }
+
+    @Test("while closing, each thumbnail whose slot has an icon on the panel's page shows on that icon's picture, the rest of the folder's thumbnails out of sight")
+    func zoomsThumbnailsOntoClosingPanelIcons() throws {
+        let (interface, panel, folderItemLayer, rootLayer, renderer) = try Self.folderStartingToClose()
+        defer { interface.tearDown() }
+        let startTime = rootLayer.timeOffset
+        let panelItemLayers = try #require(panel.pages.currentPageGrid?.itemLayers)
+        let thumbnailLayers = folderItemLayer.thumbnailLayers
+        // Nine icons on the shown page; the folder's last three applications scroll below the grid.
+        try #require(panelItemLayers.count == 9 && thumbnailLayers.count == 12)
+        let restThumbnailFrames = thumbnailLayers.map { $0.convert($0.bounds, to: rootLayer) }
+
+        for instant in Self.closingInstants {
+            Self.show(rootLayer, at: instant, since: startTime, renderer: renderer)
+            for (slot, panelItemLayer) in panelItemLayers.enumerated() {
+                let pictureFrame = try Self.shownFrame(of: panelItemLayer.imageLayer, in: rootLayer)
+                let thumbnailFrame = try Self.shownFrame(of: thumbnailLayers[slot], in: rootLayer)
+                #expect(Self.isClose(thumbnailFrame, pictureFrame, tolerance: 1), "At \(instant) s thumbnail \(slot) shows at \(thumbnailFrame), its icon's picture at \(pictureFrame)")
+            }
+            for slot in panelItemLayers.count ..< thumbnailLayers.count {
+                #expect(try #require(thumbnailLayers[slot].presentation()).opacity == 0, "At \(instant) s thumbnail \(slot), below the grid, shows")
+            }
+        }
+
+        Self.show(rootLayer, at: 0.8, since: startTime, renderer: renderer)
+        for (slot, thumbnailLayer) in thumbnailLayers.enumerated() {
+            #expect(Self.isClose(try Self.shownFrame(of: thumbnailLayer, in: rootLayer), restThumbnailFrames[slot], tolerance: 1e-3), "Thumbnail \(slot) is not back at rest")
+        }
+    }
+
+    @Test("while closing, the folder's title stays at home, neither scaled nor moved; only the folder icon's opacity crossfades")
+    func keepsFolderTitleInPlaceWhileClosing() throws {
+        let (interface, _, folderItemLayer, rootLayer, renderer) = try Self.folderStartingToClose()
+        defer { interface.tearDown() }
+        let startTime = rootLayer.timeOffset
+        let restTitleFrame = folderItemLayer.labelLayer.convert(folderItemLayer.labelLayer.bounds, to: rootLayer)
+        let restItemFrame = folderItemLayer.convert(folderItemLayer.bounds, to: rootLayer)
+
+        #expect(folderItemLayer.labelLayer.animationKeys() == nil)
+        #expect(folderItemLayer.animationKeys() == [SpringboardIOSFolderPanel.fadeAnimationKey])
+        for instant in Self.closingInstants {
+            Self.show(rootLayer, at: instant, since: startTime, renderer: renderer)
+            #expect(try Self.shownFrame(of: folderItemLayer.labelLayer, in: rootLayer) == restTitleFrame, "At \(instant) s the title moved")
+            #expect(try Self.shownFrame(of: folderItemLayer, in: rootLayer) == restItemFrame, "At \(instant) s the folder icon moved")
+        }
+    }
+
+    /// No zoom is left on the folder icon: nothing animates its plate, grid or thumbnails, and the grid
+    /// clips them again.
+    private static func expectNoZoom(on folderItemLayer: SpringboardItemLayer, sourceLocation: SourceLocation = #_sourceLocation) {
+        let zoomKeys = [
+            SpringboardIOSFolderPanel.zoomAnimationKey,
+            SpringboardIOSFolderPanel.zoomPositionAnimationKey,
+            SpringboardIOSFolderPanel.zoomBoundsAnimationKey,
+            SpringboardIOSFolderPanel.zoomHiddenAnimationKey,
+        ]
+        let zoomableLayers = [folderItemLayer.backdropLayer, folderItemLayer.plateDarkeningLayer, folderItemLayer.thumbnailGridLayer].compactMap(\.self)
+            + folderItemLayer.thumbnailLayers
+        for layer in zoomableLayers {
+            for key in zoomKeys {
+                #expect(layer.animation(forKey: key) == nil, "\(type(of: layer)) still has \(key)", sourceLocation: sourceLocation)
+            }
+        }
+        #expect(folderItemLayer.thumbnailGridLayer?.masksToBounds == true, sourceLocation: sourceLocation)
+        // The thumbnails' scroll layer inside the grid clips again too.
+        #expect(folderItemLayer.thumbnailLayers.first?.superlayer?.masksToBounds == true, sourceLocation: sourceLocation)
+    }
+
+    @Test("the thumbnail grid clips again, and carries no zoom, once the zoom has ended")
+    func restoresThumbnailClippingWhenZoomEnds() async throws {
+        let (rootLayer, renderer) = try Self.makeCommittedRootLayer()
+        let interface = Self.makeInterface(position: Self.folderOpenPosition, rootLayer: rootLayer)
+        defer { interface.tearDown() }
+        Self.commit(renderer)
+        let folderItemLayer = try #require(interface.folderItemLayer(of: Self.folder))
+        let gridLayer = try #require(folderItemLayer.thumbnailGridLayer)
+
+        interface.closeFolder()
+
+        // The zoom carries thumbnails past the grid's edge, so the grid does not clip meanwhile.
+        #expect(gridLayer.animation(forKey: SpringboardIOSFolderPanel.zoomAnimationKey) != nil)
+        #expect(!gridLayer.masksToBounds)
+        Self.commit(renderer)
+        for _ in 0 ..< 150 where gridLayer.animation(forKey: SpringboardIOSFolderPanel.zoomAnimationKey) != nil || !gridLayer.masksToBounds {
+            Self.commit(renderer)
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        #expect(interface.folderPanel == nil)
+        Self.expectNoZoom(on: folderItemLayer)
+    }
+
+    @Test("the thumbnails scrolled out of the grid stay out of sight as the zoom ends, before the grid clips again")
+    func keepsScrolledOutThumbnailsHiddenAsZoomEnds() throws {
+        let (interface, _, folderItemLayer, rootLayer, renderer) = try Self.folderStartingToClose()
+        defer { interface.tearDown() }
+        let gridLayer = try #require(folderItemLayer.thumbnailGridLayer)
+        let scrolledOutThumbnailLayers = folderItemLayer.thumbnailLayers.filter { thumbnailLayer in
+            guard let itemsLayer = thumbnailLayer.superlayer else { return false }
+            return !gridLayer.bounds.insetBy(dx: 1, dy: 1).intersects(gridLayer.convert(thumbnailLayer.frame, from: itemsLayer))
+        }
+        // Twelve applications: three thumbnails wait below the grid's nine.
+        try #require(scrolledOutThumbnailLayers.count == 3)
+        let zoomDuration = SpringboardIOSFolderPanel.springAnimation(keyPath: "transform").duration
+
+        // The zoom is over on screen; the main thread has not yet heard so and put the clipping back.
+        Self.show(rootLayer, at: zoomDuration + 0.05, since: rootLayer.timeOffset, renderer: renderer)
+
+        for thumbnailLayer in scrolledOutThumbnailLayers {
+            var clippingLayer = thumbnailLayer.superlayer
+            var isClipped = false
+            while let currentLayer = clippingLayer, !isClipped {
+                isClipped = currentLayer.masksToBounds
+                clippingLayer = currentLayer === gridLayer ? nil : currentLayer.superlayer
+            }
+            let shownOpacity = try #require(thumbnailLayer.presentation()).opacity
+            #expect(isClipped || shownOpacity == 0, "a thumbnail below the grid shows unclipped at opacity \(shownOpacity)")
+        }
+    }
+
+    @Test("a folder taken away at once while it closes leaves no zoom on its icon")
+    func leavesNoZoomWhenDismissedWhileClosing() throws {
+        let (interface, _, folderItemLayer, rootLayer, renderer) = try Self.folderStartingToClose()
+        defer { interface.tearDown() }
+        Self.show(rootLayer, at: 0.08, since: rootLayer.timeOffset, renderer: renderer)
+        try #require(interface.isAnimatingFolder)
+        try #require(folderItemLayer.backdropLayer?.animation(forKey: SpringboardIOSFolderPanel.zoomAnimationKey) != nil)
+
+        interface.dismissFolderImmediately()
+
+        Self.expectNoZoom(on: folderItemLayer)
+    }
+
+    /// How a folder comes back open over its icon: growing out of it, or put up at once for a springboard
+    /// reopening with it open.
+    enum Reopening: CaseIterable, Sendable {
+        case animated
+        case atOnce
+    }
+
+    @Test("a folder reopened while its icon still zooms back from the last close opens without the old zoom", arguments: Reopening.allCases)
+    func leavesNoZoomWhenReopenedMidZoom(reopening: Reopening) throws {
+        let (rootLayer, renderer) = try Self.makeCommittedRootLayer()
+        rootLayer.speed = 0
+        let interface = Self.makeInterface(rootLayer: rootLayer)
+        defer { interface.tearDown() }
+        Self.commit(renderer)
+        let folderItemLayer = try #require(interface.folderItemLayer(of: Self.folder))
+        folderItemLayer.layoutIfNeeded()
+        let springboardLayer = interface.springboardLayer
+        let closingPanel = SpringboardIOSFolderPanel(folder: Self.folder, metrics: Self.metrics, scale: 2, reducesMotion: false) { _ in }
+        closingPanel.showOpen(over: folderItemLayer, springboardLayer: springboardLayer, containerLayer: interface.containerLayer)
+        Self.commit(renderer)
+        closingPanel.animateClose(to: folderItemLayer, springboardLayer: springboardLayer) {}
+        // Past the close's 0.15 s, the icon still zooming back.
+        Self.show(rootLayer, at: 0.2, since: rootLayer.timeOffset, renderer: renderer)
+        try #require(folderItemLayer.backdropLayer?.animation(forKey: SpringboardIOSFolderPanel.zoomAnimationKey) != nil)
+        try #require(folderItemLayer.thumbnailGridLayer?.masksToBounds == false)
+        let reopenedPanel = SpringboardIOSFolderPanel(folder: Self.folder, metrics: Self.metrics, scale: 2, reducesMotion: false) { _ in }
+
+        switch reopening {
+        case .animated:
+            reopenedPanel.animateOpen(from: folderItemLayer, springboardLayer: springboardLayer, containerLayer: interface.containerLayer) { _ in }
+        case .atOnce:
+            reopenedPanel.showOpen(over: folderItemLayer, springboardLayer: springboardLayer, containerLayer: interface.containerLayer)
+        }
+
+        Self.expectNoZoom(on: folderItemLayer)
+        reopenedPanel.removeAtOnce(springboardLayer: springboardLayer)
+        closingPanel.removeAtOnce(springboardLayer: springboardLayer)
+    }
+
+    @Test("with Reduce Motion on, a folder closes onto its icon without any zoom")
+    func closesWithoutZoomWhenReduceMotionIsOn() throws {
+        let (rootLayer, renderer) = try Self.makeCommittedRootLayer()
+        let interface = Self.makeInterface(rootLayer: rootLayer)
+        defer { interface.tearDown() }
+        Self.commit(renderer)
+        let folderItemLayer = try #require(interface.folderItemLayer(of: Self.folder))
+        folderItemLayer.layoutIfNeeded()
+        let panel = SpringboardIOSFolderPanel(folder: Self.folder, metrics: Self.metrics, scale: 2, reducesMotion: true) { _ in }
+        panel.showOpen(over: folderItemLayer, springboardLayer: interface.springboardLayer, containerLayer: interface.containerLayer)
+        Self.commit(renderer)
+
+        panel.animateClose(to: folderItemLayer, springboardLayer: interface.springboardLayer) {}
+
+        Self.expectNoZoom(on: folderItemLayer)
+        #expect(folderItemLayer.animation(forKey: SpringboardIOSFolderPanel.fadeAnimationKey) != nil)
+        panel.removeAtOnce(springboardLayer: interface.springboardLayer)
+    }
+
     // MARK: - Building folder icons
 
     /// A page of folders only.
