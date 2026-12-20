@@ -1,11 +1,11 @@
-# Draft - 独立版里满 5 行的 15 式文件夹面板不再铺到屏幕底边
+# 0021 - 独立版里满 5 行的 15 式文件夹面板不再铺到屏幕底边
 
-- **状态**: In Progress
+- **状态**: Implemented
 - **作者**: JH
 - **创建日期**: 2026-12-20
 - **最后更新**: 2026-12-20
 - **所属愿景**: 无
-- **关联提案**: [独立版不再给 Dock 留位置，网格铺到屏幕底边](draft-standalone-fills-dock-strip.md)（本提案修它带出来的面板位置）
+- **关联提案**: [独立版不再给 Dock 留位置，网格铺到屏幕底边](0020-standalone-fills-dock-strip.md)（本提案修它带出来的面板位置）
 - **实现分支 / PR**: `feature/standalone-folder-bottom-gap`
 - **配套文档**: 实现说明 [独立版](../Internal/StandaloneLaunchpad.md)（「网格不给 Dock 留位置」、「验证」）
 - **网页版**: 同目录同名的 `.html`
@@ -17,7 +17,7 @@
 ## 动机
 
 - **用户在测试机上看过，嫌它贴边**：2026-12-20 在测试 MacBook（1920×1080）上把独立版的「其他」凑满 29 个 App 打开：面板从标题下方一直铺到屏幕底边，下沿的圆角贴着屏幕边，看起来像被切掉一截。用户要求留出底边。
-- **原因是 15 的公式在独立版里少了 Dock 那一条**：15 的面板居中后，只要底边离屏幕底边超过 30 点，就再往下伸 30 点（`SpringboardFolderMetrics.init`，`Sources/LaunchpadAwakenerSpringboardCore/Interface/SpringboardFolderMetrics.swift:48-54`，照 15.5 `-[ECSBPager showGroupForItemLayer:onPage:selectingFirstItem:]` `0x100057AEC` 与 `-[ECSBGroupLayer layout]` `0x10004C734`）。注入版里网格从 Dock 那一条加 30 点之上开始，伸下来正好停在 Dock 上沿；独立版的网格已经铺到离底边 30 点处（提案《[独立版不再给 Dock 留位置，网格铺到屏幕底边](draft-standalone-fills-dock-strip.md)》），满 5 行时居中的底边离屏幕底边 31 点，伸下来就到了 1 点。
+- **原因是 15 的公式在独立版里少了 Dock 那一条**：15 的面板居中后，只要底边离屏幕底边超过 30 点，就再往下伸 30 点（`SpringboardFolderMetrics.init`，`Sources/LaunchpadAwakenerSpringboardCore/Interface/SpringboardFolderMetrics.swift:48-54`，照 15.5 `-[ECSBPager showGroupForItemLayer:onPage:selectingFirstItem:]` `0x100057AEC` 与 `-[ECSBGroupLayer layout]` `0x10004C734`）。注入版里网格从 Dock 那一条加 30 点之上开始，伸下来正好停在 Dock 上沿；独立版的网格已经铺到离底边 30 点处（提案《[独立版不再给 Dock 留位置，网格铺到屏幕底边](0020-standalone-fills-dock-strip.md)》），满 5 行时居中的底边离屏幕底边 31 点，伸下来就到了 1 点。
 
 ## 前期调研
 
@@ -57,7 +57,7 @@
 | `Sources/LaunchpadAwakenerSpringboardCore/Interface/SpringboardPageGrid.swift` · `SpringboardPageGrid.cellSize` | 修改 | 从存主页的格子改成按网格自己的 bounds 算，bounds 为空时退回主页的格子 | 不伸的文件夹页每行比主页矮，界面层要用页格子实际的格子 | 2 |
 | `Tests/LaunchpadAwakenerSpringboardCoreTests/SpringboardFolderPageCellTests.swift` | 新增 | 下文步骤 2 的用例 | 行为清单 | 2 |
 | `Documentations/Internal/StandaloneLaunchpad.md` | 修改 | 「网格不给 Dock 留位置」一段里满 5 行文件夹的说法改成留底边；「验证」补本次截图 | 文档与代码同批 | 1、C1 |
-| `Documentations/Evolutions/draft-standalone-fills-dock-strip.md`（与 `.html`） | 修改 | 后续项里「满 5 行的 15 式文件夹面板铺到屏幕底边」改成指向本提案 | 那条后续项由本提案处理 | 1 |
+| `Documentations/Evolutions/0020-standalone-fills-dock-strip.md`（与 `.html`） | 修改 | 后续项里「满 5 行的 15 式文件夹面板铺到屏幕底边」改成指向本提案 | 那条后续项由本提案处理 | 1 |
 
 ## 架构图
 
@@ -203,3 +203,5 @@ C1. **检查点：测试 MacBook 上独立版满 5 行的 15 式文件夹留出�
 | 2026-12-20 | 界面层的页格子按自己的 bounds 算格子，与页格子排图标同一公式；撤掉「不修落点偏差」那条非目标 | 自审发现不伸时界面层仍按主页 186 点的格子算，补位、让位、落点到第 5 行差 30 点，比起草时说的「偏几点」严重；用户看过后选修 |
 | 2026-12-20 | 前期调研里「Dock 在侧边时常常不伸」改成按公式核算的结论 | 1920×1080 上侧边 Dock 的满 5 行面板其实照样伸到底 |
 | 2026-12-20 | 实现完成，待用户看过后收尾 | 自审两轮：第 1 轮查出格子错位（用户同意在本提案里修）与两处文档不准，第 2 轮没有问题，剩下的两条措辞已改 |
+| 2026-12-20 | Implemented，编号 0021 | 所有分支合进 main 后全量测试、两个 scheme 的构建与测试机上的终检都通过 |
+| 2026-12-20 | 配套文档与新术语 | 配套文档是独立版实现说明（「网格不给 Dock 留位置」「验证」），不另写使用指南：没有设置项；没有新术语 |

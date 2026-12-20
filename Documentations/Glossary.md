@@ -34,13 +34,13 @@ Dock 里打开 Apps 的那一格。Dock 没有「Apps 格子」这个概念—�
 
 App 图标右上角那个红色角标的出处。和 Dock 一样分三种，按这个顺序取第一个非空的：App 自己设的（`NSDockTile.badgeLabel`，经 LaunchServices 的 `StatusLabel` 读）、App 的 Dock 图标插件给的（暂未接入）、通知中心给的未读数。用户在「系统设置 › 通知」里关掉了某个 App 的角标，三种都不显示。文件夹的角标是里面各 App 纯数字角标之和，和为 0 不显示，与 15 相同。代码里的枚举是 `BadgeLabelSource`，合并规则在 `BadgeLabelStore`，两版共用；把数据送给界面的是宿主的 `SpringboardBadgeSource`，各宿主自己去拿，没有来源的宿主（如单元测试里的）不显示角标。
 
-- **主要出现在**：`LaunchpadAwakenerSpringboardCore/Data/BadgeLabels.swift`、`LaunchpadAwakenerSpringboardCore/Hosting/SpringboardHost.swift`、[提案](Evolutions/draft-badges-and-live-icons.md)
+- **主要出现在**：`LaunchpadAwakenerSpringboardCore/Data/BadgeLabels.swift`、`LaunchpadAwakenerSpringboardCore/Hosting/SpringboardHost.swift`、[提案](Evolutions/0017-badges-and-live-icons.md)
 
 ### Display page（显示页）
 
 [iOS 风格](#ios-styleios-风格)下打开的文件夹里显示的一页：把文件夹里的 App 按布局库里的顺序（库里各页依次）排成一列，每 9 个切成一页。它只存在于界面上，布局库里文件夹的页（「库里的页」）仍和主网格的一页一样大，所以切换样式、用整理窗口编辑都不改文件夹。在显示页上放下时，界面按紧挨在落点前面的那个 App 在这一列里的位置加 1 换算（落在页首时取后面那个的位置，这页只有它时才用 9p + k），再找到它落在库里哪一页的第几个，交给现有的编辑；直接用 9p + k 会在被拖的 App 往后跨显示页时差一位。说「文件夹的页」时要分清是哪一种：15 的面板显示的就是库里的页。
 
-- **主要出现在**：`LaunchpadAwakenerSpringboardCore/Interface/SpringboardFolderDisplayPages.swift`、[实现说明](Internal/LaunchpadReplica.md)「iOS 风格的文件夹：显示页与库里的页」、[提案](Evolutions/draft-ios-style-folders.md)
+- **主要出现在**：`LaunchpadAwakenerSpringboardCore/Interface/SpringboardFolderDisplayPages.swift`、[实现说明](Internal/LaunchpadReplica.md)「iOS 风格的文件夹：显示页与库里的页」、[提案](Evolutions/0018-ios-style-folders.md)
 
 ### Dock gap（间隙）
 
@@ -91,7 +91,7 @@ Sparkle 给后台 App 的一组代理方法：定时检查找到的更新先交�
 
 四个键都是 `com.apple.dock` 域里的布尔值，两个 App 的设置里各有四行开关写它们（`LaunchpadStyleSetting`）。键不存在时按旧的单个开关读：旧键 `springboard-style` 是 `ios` 就读作开，所以以前打开「iOS 风格」的用户升级后四项都开；设置里第一次拨动任何一项时写全四个键并删掉旧键。每次打开读一次、存进那次的界面（`SpringboardInterface.style`），显示期间改开关只影响下一次打开。整屏背景不归这几个开关，仍是另一项设置（`springboard-background`）。代码里是 OptionSet `SpringboardStyle`（`.iOSOpeningAnimation`、`.iOSFolders`、`.glass`、`.iOSBadges`；`.launchpad15` 是全关，`.ios` 是全开），键名定义在 `LaunchpadStyleIdentity`。说「iOS 风格」不加限定时指四项全开。
 
-- **主要出现在**：`LaunchpadAwakenerShared/LaunchpadStyleIdentity.swift`、`LaunchpadAwakenerSpringboardCore/Interface/SpringboardPreferences.swift`、`LaunchpadAwakenerSharedUI/LaunchpadStyleSetting.swift`、[提案](Evolutions/draft-ios-style-foundation.md)、[拆成四个开关的提案](Evolutions/draft-split-ios-style-switches.md)
+- **主要出现在**：`LaunchpadAwakenerShared/LaunchpadStyleIdentity.swift`、`LaunchpadAwakenerSpringboardCore/Interface/SpringboardPreferences.swift`、`LaunchpadAwakenerSharedUI/LaunchpadStyleSetting.swift`、[提案](Evolutions/0016-ios-style-foundation.md)、[拆成四个开关的提案](Evolutions/0019-split-ios-style-switches.md)
 
 ### Jiggle mode（抖动模式）
 
@@ -109,7 +109,7 @@ Sparkle 给后台 App 的一组代理方法：定时检查找到的更新先交�
 
 图标随时间变的 App：日历显示今天的星期与日期，时钟显示当前时刻。15 的 Launchpad 靠各 App 的 Dock 图标插件画；复刻不加载插件，两版都在本进程用 IconServices 拼（`LiveIconRenderer`；日历照 CalendarUIKit 的做法自己画星期与日期，不加载 CalendarUIKit），所以跟着图标样式变。`SpringboardIconProvider` 按「显示的内容」（日历是哪一天，时钟是几点几分）缓存它们，界面显示期间由 `SpringboardLiveIcons` 在每个整分、换天、改时间、时区或语言变化时让它们重放，图标外观一变就按新样式全部重放，收起时停掉。15 样式下时钟按插件的偏好画秒针、每秒重画；iOS 风格的秒针是叠在图上的一层，连续扫动。画不出时显示 App 自己的静态图标。
 
-- **主要出现在**：`LaunchpadAwakenerSpringboardCore/System/LiveIconRenderer.swift`、`LaunchpadAwakenerSpringboardCore/System/CalendarIconText.swift`、`LaunchpadAwakenerSpringboardCore/Interface/SpringboardLiveIcons.swift`、`LaunchpadAwakenerSpringboardCore/Interface/SpringboardClockSecondHandLayer.swift`、[实现说明](Internal/LaunchpadReplica.md)「日历的实时图标」「时钟的实时图标」、[提案](Evolutions/draft-badges-and-live-icons.md)
+- **主要出现在**：`LaunchpadAwakenerSpringboardCore/System/LiveIconRenderer.swift`、`LaunchpadAwakenerSpringboardCore/System/CalendarIconText.swift`、`LaunchpadAwakenerSpringboardCore/Interface/SpringboardLiveIcons.swift`、`LaunchpadAwakenerSpringboardCore/Interface/SpringboardClockSecondHandLayer.swift`、[实现说明](Internal/LaunchpadReplica.md)「日历的实时图标」「时钟的实时图标」、[提案](Evolutions/0017-badges-and-live-icons.md)
 
 ### Payload channel（payload 通道）
 

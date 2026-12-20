@@ -82,7 +82,7 @@ LaunchpadAwakenerStandalone/main.swift     # App 外壳：建 delegate 并运行
 
 - 宿主接口的形状与提案「详细设计」里的草图不同：网格不各自成为协议，而是 `CALayer` 加工厂里的排版、失效与滚动方法；偏好与布局库配置也放进了宿主。原因见上文第一条决策。
 - 宿主多了一项 `offersGlassBackground`：独立版没有 Dock 的玻璃，`springboard-background` 设成 `glass` 时照样显示 15 的模糊壁纸，而不是退到会把 App 窗口一起模糊进来的替代模糊。
-- 宿主多了一项 `reservesDockRoom`，独立版的网格不再照 15 给 Dock 留位置（见上文「网格不给 Dock 留位置」）。提案当初要网格与 15 逐格一致、便于对照；后来提案《[独立版不再给 Dock 留位置，网格铺到屏幕底边](../Evolutions/draft-standalone-fills-dock-strip.md)》改掉了这一条，注入版不变。
+- 宿主多了一项 `reservesDockRoom`，独立版的网格不再照 15 给 Dock 留位置（见上文「网格不给 Dock 留位置」）。提案当初要网格与 15 逐格一致、便于对照；后来提案《[独立版不再给 Dock 留位置，网格铺到屏幕底边](../Evolutions/0020-standalone-fills-dock-strip.md)》改掉了这一条，注入版不变。
 - 独立版被加进两边的排除名单，且「启动器」即使装着也从布局里拿掉；提案没写这一条，是部署到测试机后发现注入版把它当新 App 加了进去。
 
 ## 验证

@@ -19,10 +19,10 @@
 | 0013 | [注入成功后把 Dock 的 Apps 图标换成 Launchpad 的图标](0013-dock-apps-icon.md) | Implemented |
 | 0014 | [Launchpad 开着时拖动 Dock 栏里的图标](0014-dock-icon-dragging.md) | Implemented |
 | 0015 | [两个 App 用 Sparkle 自动更新](0015-automatic-updates.md) | Implemented |
+| 0016 | [iOS 风格开关、液态玻璃、搜索胶囊与飞入动画](0016-ios-style-foundation.md) | Implemented |
+| 0017 | [补上 macOS 15 的 App 角标与日历、时钟的实时图标](0017-badges-and-live-icons.md) | Implemented |
+| 0018 | [iOS 式文件夹](0018-ios-style-folders.md) | Implemented |
+| 0019 | [把「iOS 风格」拆成四个独立开关](0019-split-ios-style-switches.md) | Implemented |
+| 0020 | [独立版不再给 Dock 留位置，网格铺到屏幕底边](0020-standalone-fills-dock-strip.md) | Implemented |
+| 0021 | [独立版里满 5 行的 15 式文件夹面板不再铺到屏幕底边](0021-standalone-folder-bottom-gap.md) | Implemented |
 | draft | [在 macOS 27 的 Dock 中复刻 macOS 15 的 Launchpad](draft-launchpad-replica.md) | In Progress |
-| draft | [iOS 风格开关、液态玻璃、搜索胶囊与飞入动画](draft-ios-style-foundation.md) | In Progress |
-| draft | [补上 macOS 15 的 App 角标与日历、时钟的实时图标](draft-badges-and-live-icons.md) | In Progress |
-| draft | [iOS 式文件夹](draft-ios-style-folders.md) | In Progress |
-| draft | [独立版不再给 Dock 留位置，网格铺到屏幕底边](draft-standalone-fills-dock-strip.md) | In Progress |
-| draft | [独立版里满 5 行的 15 式文件夹面板不再铺到屏幕底边](draft-standalone-folder-bottom-gap.md) | In Progress |
-| draft | [把「iOS 风格」拆成四个独立开关](draft-split-ios-style-switches.md) | Accepted |

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
-<title>Draft - 补上 macOS 15 的 App 角标与日历、时钟的实时图标</title>
+<title>0017 - 补上 macOS 15 的 App 角标与日历、时钟的实时图标</title>
 <style id="proposal-page-style">
 /* Evolution proposal page, shared style (style A, "Apple documentation").
    The source is ProposalPage.css next to the proposals. Pages do not link it: Quick Look
@@ -177,15 +177,15 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
 <div class="page">
 
 <header class="doc-header">
-  <p class="eyebrow"><span class="crumb">LaunchpadAwakener</span><span class="crumb">Evolutions</span><span class="crumb">Draft</span></p>
-  <h1>补上 macOS 15 的 App 角标与日历、时钟的实时图标</h1>
+  <p class="eyebrow"><span class="crumb">LaunchpadAwakener</span><span class="crumb">Evolutions</span><span class="crumb">0017</span></p>
+  <h1><span class="proposal-number">0017</span> 补上 macOS 15 的 App 角标与日历、时钟的实时图标</h1>
   <dl class="meta">
-    <div><dt>状态</dt><dd><span class="status status-in-progress">In Progress</span></dd></div>
+    <div><dt>状态</dt><dd><span class="status status-implemented">Implemented</span></dd></div>
     <div><dt>最后更新</dt><dd>2026-12-20</dd></div>
     <div><dt>创建日期</dt><dd>2026-12-18</dd></div>
     <div><dt>作者</dt><dd>JH</dd></div>
     <div><dt>项目类型</dt><dd>App</dd></div>
-    <div><dt>原文</dt><dd><code>draft-badges-and-live-icons.md</code></dd></div>
+    <div><dt>原文</dt><dd><code>0017-badges-and-live-icons.md</code></dd></div>
   </dl>
 </header>
 
@@ -211,10 +211,10 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
 
 <section id="summary">
   <h2>摘要</h2>
-  <p>Launchpad 里的 App 图标右上角显示红色数字角标（信息、邮件这类 App 的未读数），文件夹显示里面各 App 数字之和；日历图标显示今天的星期与日期，时钟图标的指针随时间走。这些都是 macOS 15 的 Launchpad 本来就有的，复刻版一直漏着。两种模式下都显示：默认模式照 15 的样子画，「iOS 角标与秒针」开关（提案《<a href="draft-split-ios-style-switches.md">把「iOS 风格」拆成四个独立开关</a>》的四个开关之一，旧键 <code>springboard-style = ios</code> 读作开）打开时角标按 iOS 的尺寸与配色画，时钟多一根连续扫动的秒针。注入版与独立版都有。</p>
+  <p>Launchpad 里的 App 图标右上角显示红色数字角标（信息、邮件这类 App 的未读数），文件夹显示里面各 App 数字之和；日历图标显示今天的星期与日期，时钟图标的指针随时间走。这些都是 macOS 15 的 Launchpad 本来就有的，复刻版一直漏着。两种模式下都显示：默认模式照 15 的样子画，「iOS 角标与秒针」开关（提案《<a href="0019-split-ios-style-switches.md">把「iOS 风格」拆成四个独立开关</a>》的四个开关之一，旧键 <code>springboard-style = ios</code> 读作开）打开时角标按 iOS 的尺寸与配色画，时钟多一根连续扫动的秒针。注入版与独立版都有。</p>
   <ul>
     <li><strong>所属愿景</strong>：<a href="../Visions/IOSStyleLaunchpad.md">iOS 风格的 Launchpad</a></li>
-    <li><strong>关联提案</strong>：<a href="draft-ios-style-foundation.md">iOS 风格开关、液态玻璃、搜索胶囊与飞入动画</a>（本提案第 8 步用它的开关）、<a href="draft-ios-style-folders.md">iOS 式文件夹</a>、<a href="draft-split-ios-style-switches.md">把「iOS 风格」拆成四个独立开关</a>（iOS 角标与秒针归其中的「iOS 角标与秒针」开关）</li>
+    <li><strong>关联提案</strong>：<a href="0016-ios-style-foundation.md">iOS 风格开关、液态玻璃、搜索胶囊与飞入动画</a>（本提案第 8 步用它的开关）、<a href="0018-ios-style-folders.md">iOS 式文件夹</a>、<a href="0019-split-ios-style-switches.md">把「iOS 风格」拆成四个独立开关</a>（iOS 角标与秒针归其中的「iOS 角标与秒针」开关）</li>
     <li><strong>实现分支 / PR</strong>：<code>feature/badges-and-live-icons</code>（叠在 <code>feature/ios-style-foundation</code> 上）</li>
     <li><strong>配套文档</strong>：实现说明 <a href="../Internal/LaunchpadReplica.md">Launchpad 复刻</a>（角标的来源与图层、实时图标）、<a href="../Internal/StandaloneLaunchpad.md">独立版</a>（通知中心数据库、替身角标）</li>
     <li><strong>网页版</strong>：同目录同名的 <code>.html</code>（即本页）</li>
@@ -769,7 +769,7 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
 <section id="results">
   <h2>实测结果</h2>
   <ul>
-    <li><strong>完整验证</strong>：（正式收尾时填：所有分支合进来后的全量 <code>swift test</code> 与两个 scheme 的构建。）</li>
+    <li><strong>完整验证</strong>：2026-12-20 在合并后的代码上（main 与各功能分支合并后同一棵树）全量 <code>swift test</code> 退出码 0，约 1000 个测试；注入版与独立版的 <code>RunScript.sh</code> 都退出码 0，daemon 与 payload 切片 <code>x86_64 arm64 arm64e</code>；测试 MacBook 部署最终构建后打开文件夹，四项全开时是 iOS 的 3×3 玻璃面板，四项全关时是 15 的通栏面板，两次都正常。</li>
     <li><strong>测试机</strong>：见 C1 的证据。</li>
     <li><strong>出图耗时</strong>：日历 11–15 ms、时钟 10–32 ms（MacBook 独立版几次自检）；26 虚拟机日历 159 ms。</li>
     <li><strong>日历保真</strong>：与 <code>CUIKIcon</code> 在 6 种样式、8 种语言共 156 张图上任一通道最大差 5/255（27.2 单元测试）；26 上截图逐像素一致。</li>
@@ -798,7 +798,7 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
 <section id="log">
   <h2>决策日志</h2>
   <details>
-    <summary>45 条，最近一条：日历的星期、日期数字与时钟表盘的数字系统跟系统语言走</summary>
+    <summary>47 条，最近一条：配套文档与新术语</summary>
     <div class="details-body">
       <div class="table-wrap">
       <table>
@@ -849,6 +849,8 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
           <tr><td class="numeric">2026-12-18</td><td>实现完成，待用户看过后收尾</td><td>自审三轮：第 1 轮 7 条、第 2 轮 5 条、第 3 轮 4 条，修 14 条（各带回归测试），文档 2 条，1 条登记为不修</td></tr>
           <tr><td class="numeric">2026-12-19</td><td>透明与着色样式下图标整张画、不带合成滤镜（另一处修复）；角标仍放在图片组之外</td><td>角标的位置照 15 的 <code>-[ECSBItemLayer setStatus:]</code>，与图片组是否成组混合无关</td></tr>
           <tr><td class="numeric">2026-12-19</td><td>日历的星期、日期数字与时钟表盘的数字系统按用户的首选语言与地区定，不按宿主进程的 locale</td><td>独立版只本地化了英文，照进程会写出英文星期、给阿拉伯语或印地语系统画西方数字的表盘；系统自己的图标跟系统语言走</td></tr>
+          <tr><td class="numeric">2026-12-20</td><td>Implemented，编号 0017</td><td>所有分支合进 main 后全量测试、两个 scheme 的构建与测试机上的终检都通过</td></tr>
+          <tr><td class="numeric">2026-12-20</td><td>配套文档与新术语</td><td>配套文档是复刻实现说明（角标来源与图层、15 样式的角标、日历与时钟的实时图标）与独立版实现说明（通知中心数据库、替身角标），不另写使用指南：没有设置项；新术语「角标来源」「实时图标」已登记</td></tr>
         </tbody>
       </table>
       </div>

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
-<title>Draft - iOS 风格开关、液态玻璃、搜索胶囊与飞入动画</title>
+<title>0016 - iOS 风格开关、液态玻璃、搜索胶囊与飞入动画</title>
 <style id="proposal-page-style">
 /* Evolution proposal page, shared style (style A, "Apple documentation").
    The source is ProposalPage.css next to the proposals. Pages do not link it: Quick Look
@@ -177,19 +177,19 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
 <div class="page">
 
 <header class="doc-header">
-  <p class="eyebrow"><span class="crumb">LaunchpadAwakener</span><span class="crumb">Evolutions</span><span class="crumb">Draft</span></p>
-  <h1>iOS 风格开关、液态玻璃、搜索胶囊与飞入动画</h1>
+  <p class="eyebrow"><span class="crumb">LaunchpadAwakener</span><span class="crumb">Evolutions</span><span class="crumb">0016</span></p>
+  <h1><span class="proposal-number">0016</span> iOS 风格开关、液态玻璃、搜索胶囊与飞入动画</h1>
   <dl class="meta">
-    <div><dt>状态</dt><dd><span class="status status-in-progress">In Progress</span></dd></div>
+    <div><dt>状态</dt><dd><span class="status status-implemented">Implemented</span></dd></div>
     <div><dt>最后更新</dt><dd>2026-12-20</dd></div>
     <div><dt>创建日期</dt><dd>2026-12-18</dd></div>
     <div><dt>作者</dt><dd>JH</dd></div>
     <div><dt>项目类型</dt><dd>App</dd></div>
-    <div><dt>原文</dt><dd><code>draft-ios-style-foundation.md</code></dd></div>
+    <div><dt>原文</dt><dd><code>0016-ios-style-foundation.md</code></dd></div>
   </dl>
   <dl class="meta">
     <div><dt>所属愿景</dt><dd><a href="../Visions/IOSStyleLaunchpad.md">iOS 风格的 Launchpad</a></dd></div>
-    <div><dt>关联提案</dt><dd><a href="draft-badges-and-live-icons.md">补上 macOS 15 的 App 角标与日历、时钟的实时图标</a>（第 8 步用本提案的开关）、<a href="draft-ios-style-folders.md">iOS 式文件夹</a>（用本提案的开关与玻璃）、<a href="draft-split-ios-style-switches.md">把「iOS 风格」拆成四个独立开关</a>（本提案的开关拆成了四个）</dd></div>
+    <div><dt>关联提案</dt><dd><a href="0017-badges-and-live-icons.md">补上 macOS 15 的 App 角标与日历、时钟的实时图标</a>（第 8 步用本提案的开关）、<a href="0018-ios-style-folders.md">iOS 式文件夹</a>（用本提案的开关与玻璃）、<a href="0019-split-ios-style-switches.md">把「iOS 风格」拆成四个独立开关</a>（本提案的开关拆成了四个）</dd></div>
     <div><dt>实现分支 / PR</dt><dd><code>feature/ios-style-foundation</code></dd></div>
     <div><dt>配套文档</dt><dd>实现说明 <a href="../Internal/LaunchpadReplica.md">Launchpad 复刻</a>（「iOS 风格」各段、「自搭玻璃：参数从哪来」、验证里的「iOS 风格在测试机上」）、<a href="../Internal/StandaloneLaunchpad.md">独立版</a>、<a href="../Internal/ControlPanel.md">控制面板</a></dd></div>
   </dl>
@@ -222,7 +222,7 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
     <li>打开 Launchpad 时，图标像 iOS 解锁后那样从屏幕外围飞进各自的格位，外圈的晚到；收起时反过来飞出。</li>
     <li>顶部的搜索框变成一枚液态玻璃的小胶囊，点进去或直接打字时展开成输入框。</li>
   </ul>
-  <p>本提案还搭好两个宿主共用的玻璃。整屏背景仍是 15 的模糊壁纸；文件夹的样子在另一份提案里。这一个开关现在由提案《<a href="draft-split-ios-style-switches.md">把「iOS 风格」拆成四个独立开关</a>》拆成四个：飞入飞出归「iOS 打开动画」，玻璃与搜索胶囊归「玻璃」，旧键 <code>springboard-style = ios</code> 读作四个都开。</p>
+  <p>本提案还搭好两个宿主共用的玻璃。整屏背景仍是 15 的模糊壁纸；文件夹的样子在另一份提案里。这一个开关现在由提案《<a href="0019-split-ios-style-switches.md">把「iOS 风格」拆成四个独立开关</a>》拆成四个：飞入飞出归「iOS 打开动画」，玻璃与搜索胶囊归「玻璃」，旧键 <code>springboard-style = ios</code> 读作四个都开。</p>
 </section>
 
 <section id="architecture">
@@ -615,7 +615,7 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
     <div class="details-body">
       <ul>
         <li><strong>整屏背景换玻璃</strong>：愿景已排除，用户明确保留模糊壁纸。</li>
-        <li><strong>文件夹的 iOS 样子与玻璃底板</strong>：在提案《<a href="draft-ios-style-folders.md">iOS 式文件夹</a>》里。</li>
+        <li><strong>文件夹的 iOS 样子与玻璃底板</strong>：在提案《<a href="0018-ios-style-folders.md">iOS 式文件夹</a>》里。</li>
         <li><strong>iOS 的 App 打开动画</strong>（App 从图标放大出来）：Launchpad 打开 App 后自己就收起了，15 的「图标放大淡出」保留。</li>
         <li><strong>放大镜换成 SF Symbol</strong>：SpringboardCore 不链接 AppKit，Dock 也不链接；15 的放大镜贴图形状相同。</li>
         <li><strong>跟着系统自动更新玻璃参数</strong>：参数是内置的表；系统升级后照实现说明重新取一次。运行时从 <code>NSGlassEffectView</code> 取参数列进后续项。</li>
@@ -776,7 +776,7 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
 <section id="results">
   <h2>实测结果</h2>
   <ul>
-    <li><strong>完整验证</strong>：（正式收尾时填：所有分支合进来后的全量 <code>swift test</code> 与两个 scheme 的构建。）</li>
+    <li><strong>完整验证</strong>：2026-12-20 在合并后的代码上（main 与各功能分支合并后同一棵树）全量 <code>swift test</code> 退出码 0，约 1000 个测试；注入版与独立版的 <code>RunScript.sh</code> 都退出码 0，daemon 与 payload 切片 <code>x86_64 arm64 arm64e</code>；测试 MacBook 部署最终构建后打开文件夹，四项全开时是 iOS 的 3×3 玻璃面板，四项全关时是 15 的通栏面板，两次都正常。</li>
     <li><strong>测试机</strong>（C1，详见实现说明「iOS 风格在测试机上」）：</li>
   </ul>
   <div class="table-wrap">
@@ -813,7 +813,7 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
 <section id="log">
   <h2>决策日志</h2>
   <details>
-    <summary>34 条，最近一条：27 的高光借 26 的几何，背板滤镜暗边的色偏设 0（强度照读数）</summary>
+    <summary>36 条，最近一条：配套文档与新术语</summary>
     <div class="details-body">
       <div class="table-wrap">
       <table>
@@ -853,6 +853,8 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
           <tr><td class="numeric">2026-12-20</td><td>输出上限与 26 的高光 spread 按读数之间直线插值，全部读数存成测试夹具逐项核对</td><td>两者都没找到能吻合每个读数的公式；夹具让下次重读后改表有据可查</td></tr>
           <tr><td class="numeric">2026-12-20</td><td>高光的角度按 π − θ 换算到我们的图层</td><td>系统的高光在 SwiftUI 那棵 y 轴朝下的树里，我们的 y 轴朝上，照读数原值画是上下镜像：26 的读数照亮右上与左下，换算后才是宣传视频的左上与右下</td></tr>
           <tr><td class="numeric">2026-12-20</td><td>27 的高光借 26 的几何，背板滤镜暗边的色偏设 0（强度照读数）</td><td>27 自己的高光只照上下两边，暗边在左右留下 1 像素暗线；用户要与宣传视频一样，26 的几何正是视频的样子。起初用强度 0 关暗边，MacBook 上左右两侧外面多出一列杂色，改用色偏 0。读数原值留在表的注释里</td></tr>
+          <tr><td class="numeric">2026-12-20</td><td>Implemented，编号 0016</td><td>所有分支合进 main 后全量测试、两个 scheme 的构建与测试机上的终检都通过</td></tr>
+          <tr><td class="numeric">2026-12-20</td><td>配套文档与新术语</td><td>配套文档用现有的三份实现说明（复刻、独立版、控制面板），不另写使用指南：开关在两个 App 的设置里，副标题已说明；新术语「iOS 风格」「自搭玻璃」「散开值」已在术语表</td></tr>
         </tbody>
       </table>
       </div>

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
-<title>Draft - iOS 式文件夹</title>
+<title>0018 - iOS 式文件夹</title>
 <style id="proposal-page-style">
 /* Evolution proposal page, shared style (style A, "Apple documentation").
    The source is ProposalPage.css next to the proposals. Pages do not link it: Quick Look
@@ -185,15 +185,15 @@ svg .wire-dot-dim { fill: var(--separator); }
 <div class="page">
 
 <header class="doc-header">
-  <p class="eyebrow"><span class="crumb">LaunchpadAwakener</span><span class="crumb">Evolutions</span><span class="crumb">Draft</span></p>
-  <h1><span class="proposal-number">Draft</span> iOS 式文件夹</h1>
+  <p class="eyebrow"><span class="crumb">LaunchpadAwakener</span><span class="crumb">Evolutions</span><span class="crumb">0018</span></p>
+  <h1><span class="proposal-number">0018</span> iOS 式文件夹</h1>
   <dl class="meta">
-    <div><dt>状态</dt><dd><span class="status status-in-progress">In Progress</span></dd></div>
+    <div><dt>状态</dt><dd><span class="status status-implemented">Implemented</span></dd></div>
     <div><dt>最后更新</dt><dd>2026-12-20</dd></div>
     <div><dt>创建日期</dt><dd>2026-12-18</dd></div>
     <div><dt>作者</dt><dd>JH</dd></div>
     <div><dt>项目类型</dt><dd>App</dd></div>
-    <div><dt>原文</dt><dd><code>draft-ios-style-folders.md</code></dd></div>
+    <div><dt>原文</dt><dd><code>0018-ios-style-folders.md</code></dd></div>
   </dl>
 </header>
 
@@ -221,7 +221,7 @@ svg .wire-dot-dim { fill: var(--separator); }
 
 <section id="summary">
   <h2>摘要</h2>
-  <p>「iOS 文件夹」开关（提案《<a href="draft-split-ios-style-switches.md">把「iOS 风格」拆成四个独立开关</a>》的四个开关之一，旧键 <code>springboard-style = ios</code> 读作开）打开时，文件夹照 iPhone 的样子开合：</p>
+  <p>「iOS 文件夹」开关（提案《<a href="0019-split-ios-style-switches.md">把「iOS 风格」拆成四个独立开关</a>》的四个开关之一，旧键 <code>springboard-style = ios</code> 读作开）打开时，文件夹照 iPhone 的样子开合：</p>
   <ul>
     <li>点文件夹，它的图标直接放大成屏幕中央一块 3×3 的面板，里面的小图标长成完整的图标；面板上方是左对齐的粗体标题。</li>
     <li>背后的主页模糊并蒙上一层暗色，不缩小、不消失。</li>
@@ -233,7 +233,7 @@ svg .wire-dot-dim { fill: var(--separator); }
   <div class="callout callout-note">
     <ul>
       <li><strong>所属愿景</strong>：<a href="../Visions/IOSStyleLaunchpad.md">iOS 风格的 Launchpad</a></li>
-      <li><strong>关联提案</strong>：<a href="draft-ios-style-foundation.md">iOS 风格开关、液态玻璃、搜索胶囊与飞入动画</a>（用它的开关与 <code>SpringboardGlassLayer</code>）、<a href="draft-badges-and-live-icons.md">补上 macOS 15 的 App 角标与日历、时钟的实时图标</a>（文件夹的角标）、<a href="draft-split-ios-style-switches.md">把「iOS 风格」拆成四个独立开关</a>（文件夹归其中的「iOS 文件夹」开关）</li>
+      <li><strong>关联提案</strong>：<a href="0016-ios-style-foundation.md">iOS 风格开关、液态玻璃、搜索胶囊与飞入动画</a>（用它的开关与 <code>SpringboardGlassLayer</code>）、<a href="0017-badges-and-live-icons.md">补上 macOS 15 的 App 角标与日历、时钟的实时图标</a>（文件夹的角标）、<a href="0019-split-ios-style-switches.md">把「iOS 风格」拆成四个独立开关</a>（文件夹归其中的「iOS 文件夹」开关）</li>
       <li><strong>实现分支 / PR</strong>：<code>feature/ios-style-folders</code>（叠在 <code>feature/badges-and-live-icons</code> 上）</li>
       <li><strong>配套文档</strong>：实现说明 <a href="../Internal/LaunchpadReplica.md">Launchpad 复刻</a>（iOS 风格的文件夹：几何、显示页、开与合、拖进拖出、改名框）</li>
       <li><strong>网页版</strong>：同目录同名的 <code>.html</code>（即本页）</li>
@@ -640,7 +640,7 @@ svg .wire-dot-dim { fill: var(--separator); }
     <summary>玻璃</summary>
     <div class="details-body">
       <ul>
-        <li><strong>面板与关着的文件夹图标的底板都是 <code>SpringboardGlassLayer</code></strong>：来自提案《<a href="draft-ios-style-foundation.md">iOS 风格开关、液态玻璃、搜索胶囊与飞入动画</a>》，归「玻璃」开关；它关着时面板是 15 的模糊、底板是 15 的白色方块，开合不变。</li>
+        <li><strong>面板与关着的文件夹图标的底板都是 <code>SpringboardGlassLayer</code></strong>：来自提案《<a href="0016-ios-style-foundation.md">iOS 风格开关、液态玻璃、搜索胶囊与飞入动画</a>》，归「玻璃」开关；它关着时面板是 15 的模糊、底板是 15 的白色方块，开合不变。</li>
         <li><strong>面板的玻璃跟着弹簧一起动</strong>：形状矩形与圆角在同一个动画事务里设，背板随形状一起动。</li>
         <li><strong>底板一个文件夹一份玻璃</strong>：底板是普通图层，跟着图标抖动、拖动、缩放。</li>
         <li><strong>建不出玻璃时退回</strong>：面板与底板都退回 15 的模糊加同样的圆角，开合动画不变。</li>
@@ -827,7 +827,7 @@ svg .wire-dot-dim { fill: var(--separator); }
 <section id="results">
   <h2>实测结果</h2>
   <ul>
-    <li><strong>完整验证</strong>：（正式收尾时填：所有分支合进来后的全量 <code>swift test</code> 与两个 scheme 的构建。）</li>
+    <li><strong>完整验证</strong>：2026-12-20 在合并后的代码上（main 与各功能分支合并后同一棵树）全量 <code>swift test</code> 退出码 0，约 1000 个测试；注入版与独立版的 <code>RunScript.sh</code> 都退出码 0，daemon 与 payload 切片 <code>x86_64 arm64 arm64e</code>；测试 MacBook 部署最终构建后打开文件夹，四项全开时是 iOS 的 3×3 玻璃面板，四项全关时是 15 的通栏面板，两次都正常。</li>
     <li><strong>时序</strong>：MacBook 注入版录屏逐帧，打开约 0.3 秒、模糊约 0.07–0.1 秒到位、标题约 0.1 秒起淡入，合上约 0.13 秒，与 iPhone 模拟器录屏一致。</li>
     <li><strong>合上时图标从面板大小缩回</strong>（MacBook 注入版，60 帧录屏）：0.05 到 0.15 秒之间面板交叉淡化成正在缩放的文件夹图标，图标接着缩小、约 0.3 秒落回原位，做法与 iPhone 模拟器录屏一致；缩放结束那一帧文件夹下面不再露出一整列缩略图。</li>
     <li><strong>关着的文件夹</strong>：缩略图改回 15 的网格后，MacBook 注入版截图里底板是玻璃、缩略图与 15 一样大。</li>
@@ -849,7 +849,7 @@ svg .wire-dot-dim { fill: var(--separator); }
 <section id="log">
   <h2>决策日志</h2>
   <details>
-    <summary>36 条，最近一条：网格外缩略图的透明动画不自己结束，和恢复裁剪一起撤掉</summary>
+    <summary>38 条，最近一条：配套文档与新术语</summary>
     <div class="details-body">
       <div class="table-wrap">
       <table>
@@ -891,6 +891,8 @@ svg .wire-dot-dim { fill: var(--separator); }
           <tr><td class="numeric">2026-12-20</td><td>合上时文件夹图标照 iOS 从面板的大小缩回：底板与缩略网格随面板的形状一起缩，缩略图落在面板图标的图片上，标题留在原处淡入；玻璃的边缘与圆角随缩放一起变大</td><td>60 fps 录屏里面板还差约四分之三路程、比图标大不少时就淡没了，图标在原处整个冒出来；用户选了 iOS 的做法，没选让面板再多缩一段</td></tr>
           <tr><td class="numeric">2026-12-20</td><td>缩放期间网格不裁剪缩略图，滚在网格外的缩略图用一段透明的动画藏住</td><td>缩略图要跟着面板图标走出网格边界；文件夹多于 9 个 App 时网格下面还排着缩略图，不藏就会露出来</td></tr>
           <tr><td class="numeric">2026-12-20</td><td>网格外缩略图的透明动画不自己结束，和恢复裁剪一起撤掉</td><td>MacBook 录屏里缩放结束那一帧，文件夹下面露出整列缩略图：缩放的结束晚一帧以上才传回主线程</td></tr>
+          <tr><td class="numeric">2026-12-20</td><td>Implemented，编号 0018</td><td>所有分支合进 main 后全量测试、两个 scheme 的构建与测试机上的终检都通过</td></tr>
+          <tr><td class="numeric">2026-12-20</td><td>配套文档与新术语</td><td>配套文档是复刻实现说明「iOS 风格的文件夹」各段，不另写使用指南；新术语「显示页」已登记，收尾前改正了它的换算说法</td></tr>
         </tbody>
       </table>
       </div>

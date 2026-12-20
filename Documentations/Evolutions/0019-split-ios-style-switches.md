@@ -1,13 +1,13 @@
-# Draft - 把「iOS 风格」拆成四个独立开关
+# 0019 - 把「iOS 风格」拆成四个独立开关
 
-- **状态**: In Progress
+- **状态**: Implemented
 - **作者**: JH
 - **创建日期**: 2026-12-20
 - **最后更新**: 2026-12-20
 - **所属愿景**: [iOS 风格的 Launchpad](../Visions/IOSStyleLaunchpad.md)
-- **关联提案**: [iOS 风格开关、液态玻璃、搜索胶囊与飞入动画](draft-ios-style-foundation.md)（拆它的开关；它的玻璃、胶囊与飞入飞出不变）、[补上 macOS 15 的 App 角标与日历、时钟的实时图标](draft-badges-and-live-icons.md)（iOS 角标与秒针改由第四个开关决定）、[iOS 式文件夹](draft-ios-style-folders.md)（文件夹改由第二个开关决定，玻璃与它脱钩）
+- **关联提案**: [iOS 风格开关、液态玻璃、搜索胶囊与飞入动画](0016-ios-style-foundation.md)（拆它的开关；它的玻璃、胶囊与飞入飞出不变）、[补上 macOS 15 的 App 角标与日历、时钟的实时图标](0017-badges-and-live-icons.md)（iOS 角标与秒针改由第四个开关决定）、[iOS 式文件夹](0018-ios-style-folders.md)（文件夹改由第二个开关决定，玻璃与它脱钩）
 - **实现分支 / PR**: `feature/split-ios-style-switches`
-- **配套文档**: 待定 —— 落地时登记实现说明的链接
+- **配套文档**: 实现说明 [Launchpad 复刻](../Internal/LaunchpadReplica.md)（样式开关与各项归属）、[控制面板](../Internal/ControlPanel.md)（四个样式开关）、[独立版](../Internal/StandaloneLaunchpad.md)（设置窗口的四行）
 - **网页版**: 同目录同名的 `.html`
 
 ## 摘要
@@ -151,7 +151,7 @@
 | `Sources/LaunchpadAwakenerAppUI/ControlPanel/ControlPanelViewController.swift` · `ControlPanelViewController` | 修改 | 一行换四行：开关、行、副标题、悬停提示、动作、观察；SIP 开着时那一节也换成四行 | 注入版的入口 | 6 |
 | `Sources/LaunchpadAwakenerStandaloneCore/StandaloneSettings.swift` · `StandaloneSettingsViewController` | 修改 | 一行换四行，悬停提示 | 独立版的入口 | 6 |
 | `Documentations/Visions/IOSStyleLaunchpad.md` | 修改 | 「我们选的方向」第 1、4、5 条从一个开关改写为四个开关 | 文档与代码同批 | 6 |
-| `Documentations/Evolutions/draft-ios-style-foundation.md`、`draft-badges-and-live-icons.md`、`draft-ios-style-folders.md` | 修改 | 提到「iOS 风格」那一个开关的地方改成现状写法并链接本提案 | 关联提案写现状 | 6 |
+| `Documentations/Evolutions/0016-ios-style-foundation.md`、`0017-badges-and-live-icons.md`、`0018-ios-style-folders.md` | 修改 | 提到「iOS 风格」那一个开关的地方改成现状写法并链接本提案 | 关联提案写现状 | 6 |
 | `Documentations/Internal/LaunchpadReplica.md` | 修改 | 「样式开关每次打开读一次」改写成四个开关与迁移；玻璃、搜索胶囊、飞入飞出、iOS 文件夹各段、iOS 角标、秒针各段写明归哪一项；加「15 面板的玻璃」与组合规则 | 实现说明跟上 | 1–6 |
 | `Documentations/Internal/ControlPanel.md`（`:68`、`:86`）、`Documentations/Internal/StandaloneLaunchpad.md` | 修改 | 四行开关、迁移的写法、测试 | 实现说明跟上 | 6 |
 | `Documentations/Glossary.md` | 修改 | 「iOS 风格」条目改写成四个开关的总称，列出各自的键 | 术语跟上 | 6 |
@@ -495,7 +495,15 @@ C1. **检查点：四个开关在两版上各自成立、任意组合都画得�
 
 ## 实测结果
 
-实现后填写。
+- **完整验证**：2026-12-20 在合并后的代码上（main 与各功能分支合并后同一棵树）全量 `swift test` 退出码 0，约 1000 个测试；注入版与独立版的 `RunScript.sh` 都退出码 0，daemon 与 payload 切片 `x86_64 arm64 arm64e`；测试 MacBook 部署最终构建后打开文件夹，四项全开时是 iOS 的 3×3 玻璃面板，四项全关时是 15 的通栏面板，两次都正常。
+- **测试机**（详见检查点 C1 的证据）：A–F 六种配置、迁移（只有旧键时四项全开，在设置里拨一次写下四个新键并删掉旧键）、独立版自检、26 虚拟机（只换 payload、四项全开）都通过；只开玻璃时 15 的通栏玻璃面板开合 60 fps。
+
+## 后续项
+
+- **用户未确认：只开 iOS 文件夹时面板的模糊边缘**：iOS 面板的模糊落在已经模糊压暗的主页上，边缘很淡。
+- **用户未确认：iOS 角标的样子**：测试 MacBook 上暂时没有可显示的角标计数，没上屏看过。
+- **用户未确认：独立版设置窗口里的四行开关**：没上屏看过。
+- **26 虚拟机只验了四项全开**：照「只换 payload」的做法注入，其余组合没在 26 上看。
 
 ## 决策日志
 
@@ -519,3 +527,5 @@ C1. **检查点：四个开关在两版上各自成立、任意组合都画得�
 | 2026-12-20 | 独立版四行照它表单的写法：标题带冒号、没有副标题，说明写在悬停提示里 | 起草时定：沿用 iOS 风格地基提案定下的独立版表单写法 |
 | 2026-12-20 | 用户批准，开始实现；每步交给新开的 subagent 实现，带验收 | 简报看过后批准 |
 | 2026-12-20 | 第 2 步「iOS 面板配 15 打开」的测试先以已知问题写好，第 3 步去掉 | 那个组合要等第 3 步按 `.iOSFolders` 选面板才建得出来；第 2 步实际也依赖第 3 步的面板选型 |
+| 2026-12-20 | Implemented，编号 0019 | 所有分支合进 main 后全量测试、两个 scheme 的构建与测试机上的终检都通过 |
+| 2026-12-20 | 配套文档与新术语 | 配套文档是复刻、控制面板与独立版三份实现说明，不另写使用指南：设置里四个开关的副标题已说明；没有新术语，术语表「iOS 风格」条目已改写成四个开关的总称 |
