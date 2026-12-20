@@ -17,11 +17,16 @@ import QuartzCore
 /// gave these timings: the panel settles in about 0.3 s and nothing changes after about 0.5 s, the spring's
 /// settling duration.
 ///
-/// Closing runs the same spring back to the plate from wherever it shows, but the panel crossfades into
-/// the folder icon between 0.05 and 0.15 s, while the spring is still three quarters of the way; the
-/// recording shows the panel back on the icon in about 0.15 s. The labels go within 0.1 s and the blur
-/// and tint within 0.15 s, from the start. A close while it opens turns everything back from what shows.
-/// With Reduce Motion the panel and the blur behind it only fade.
+/// Closing runs the same spring back to the plate from wherever it shows, and the folder icon zooms back
+/// with it, as iOS zooms its folder icon down from the panel: the icon's plate and thumbnail grid start
+/// scaled, each axis on its own, onto the panel's shape and spring home on the same spring, so the plate lies
+/// on the panel's shape throughout (its glass rim and corners scale with it); each thumbnail whose slot has
+/// an icon on the panel's page rides that icon's picture, as iOS's `_SBInnerFolderIconZoomAnimator` does.
+/// The panel crossfades into the icon between 0.05 and 0.15 s, and the close is done then, the panel gone;
+/// the icon goes on landing, at about 0.3 s, and settles by 0.5 s. Its title stays at home, unscaled, and
+/// fades in with it. The labels go within 0.1 s and the blur and tint within 0.15 s, from the start. A close
+/// while it opens turns everything back from what shows. With Reduce Motion, or with no folder icon to
+/// close onto, the panel and the blur behind it only fade.
 ///
 /// The panel is glass, a ``SpringboardGlassLayer`` in ``backgroundLayer`` whose shape rides the same spring as
 /// ``maskLayer``, which clips the pages: the backdrop, the shape and the size's filter inputs move together.
@@ -64,6 +69,14 @@ final class SpringboardIOSFolderPanel: SpringboardOpenFolder {
     static let cornerRadiusAnimationKey = "SpringboardIOSFolderPanel.cornerRadius"
     static let fadeAnimationKey = "SpringboardIOSFolderPanel.fade"
     static let blurAnimationKey = "SpringboardIOSFolderPanel.blur"
+    /// The folder icon's plate zooming back from the panel as the folder closes: on the plate's layers'
+    /// transform.
+    static let zoomAnimationKey = "SpringboardIOSFolderPanel.zoom"
+    /// The folder icon's thumbnails riding the closing panel's icons inside the zoom.
+    static let zoomPositionAnimationKey = "SpringboardIOSFolderPanel.zoomPosition"
+    static let zoomBoundsAnimationKey = "SpringboardIOSFolderPanel.zoomBounds"
+    /// Keeps the thumbnails scrolled out of the grid out of sight while the zoom lifts the grid's clipping.
+    static let zoomHiddenAnimationKey = "SpringboardIOSFolderPanel.zoomHidden"
 
     // MARK: Layers
 
@@ -89,6 +102,10 @@ final class SpringboardIOSFolderPanel: SpringboardOpenFolder {
     /// Set once the panel has been taken away at once; a close it cut short then leaves the springboard
     /// and the folder icon alone, which may belong to a panel opened since.
     private var isRemovedAtOnce = false
+    /// The zoom this panel's close left on the folder icon, and the icon; taking the panel away at once
+    /// takes the zoom with it, unless the icon has another one since.
+    private var folderIconZoom: SpringboardFolderIconZoom?
+    private weak var zoomedFolderItemLayer: SpringboardItemLayer?
     let isNew: Bool
 
     var panelFrame: CGRect {
@@ -275,6 +292,7 @@ final class SpringboardIOSFolderPanel: SpringboardOpenFolder {
     /// with nothing animated: the state ``animateOpen(from:springboardLayer:containerLayer:completion:)``
     /// ends in.
     func showOpen(over folderItemLayer: SpringboardItemLayer, springboardLayer: CALayer, containerLayer: CALayer) {
+        Self.endIconZoom(on: folderItemLayer)
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         containerLayer.addSublayer(folderLayer)
@@ -290,6 +308,8 @@ final class SpringboardIOSFolderPanel: SpringboardOpenFolder {
         containerLayer: CALayer,
         completion: @escaping @MainActor (_ didFinishOpening: Bool) -> Void
     ) {
+        // A close a moment ago may still be zooming the icon back; the panel grows out of it at rest.
+        Self.endIconZoom(on: folderItemLayer)
         let plateFrame = rectInFolder(folderItemLayer.folderBackdropFrame, of: folderItemLayer, springboardLayer: springboardLayer)
         let plateCornerRadius = folderItemLayer.folderCornerRadius
         let shownItemLayers = pages.currentPageGrid?.itemLayers ?? []
@@ -417,6 +437,11 @@ final class SpringboardIOSFolderPanel: SpringboardOpenFolder {
 
         let plateFrame = rectInFolder(folderItemLayer.folderBackdropFrame, of: folderItemLayer, springboardLayer: springboardLayer)
         let minimizedFrames = minimizedFrames(of: shownItemLayers, onPlate: plateFrame)
+        // Where the shape and the pictures start from, which the folder icon zooms back from with them.
+        let startShapeFrame = Self.shown(maskLayer).frame
+        let startPictureFrames = shownItemLayers.map { itemLayer in
+            itemLayer.jitterLayer.convert(Self.shown(itemLayer.imageLayer).frame, to: folderLayer)
+        }
 
         // The spring runs on past the crossfade; nothing waits for it.
         CATransaction.begin()
@@ -431,6 +456,13 @@ final class SpringboardIOSFolderPanel: SpringboardOpenFolder {
             Self.springFrame(of: itemLayer.imageLayer, from: nil, to: minimizedFrame.icon)
             Self.springFrame(of: itemLayer.labelLayer, from: nil, to: minimizedFrame.label)
         }
+        zoomFolderIcon(
+            folderItemLayer,
+            fromShape: startShapeFrame,
+            ontoPlate: plateFrame,
+            pictureFrames: startPictureFrames,
+            springboardLayer: springboardLayer
+        )
         CATransaction.commit()
 
         CATransaction.begin()
@@ -453,6 +485,9 @@ final class SpringboardIOSFolderPanel: SpringboardOpenFolder {
         CATransaction.setDisableActions(true)
         folderLayer.removeFromSuperlayer()
         uncoverSpringboard(springboardLayer)
+        if let zoomedFolderItemLayer, let folderIconZoom {
+            Self.endIconZoom(on: zoomedFolderItemLayer, onlyIf: folderIconZoom)
+        }
         CATransaction.commit()
     }
 
@@ -465,11 +500,24 @@ final class SpringboardIOSFolderPanel: SpringboardOpenFolder {
     /// `rect`, in `itemLayer`, in the folder layer, which lies over the springboard layer at rest.
     private func rectInFolder(_ rect: CGRect, of itemLayer: CALayer, springboardLayer: CALayer) -> CGRect {
         let rectInSpringboard = itemLayer.convert(rect, to: springboardLayer)
+        let offset = folderOffset(fromSpringboard: springboardLayer)
+        return rectInSpringboard.offsetBy(dx: offset.dx, dy: offset.dy)
+    }
+
+    /// `rect`, in the folder layer, in `layer`: the way back of ``rectInFolder(_:of:springboardLayer:)``.
+    private func rectFromFolder(_ rect: CGRect, to layer: CALayer, springboardLayer: CALayer) -> CGRect {
+        let offset = folderOffset(fromSpringboard: springboardLayer)
+        return springboardLayer.convert(rect.offsetBy(dx: -offset.dx, dy: -offset.dy), to: layer)
+    }
+
+    /// How far a point in the springboard layer's untransformed space is from the same place in the folder
+    /// layer.
+    private func folderOffset(fromSpringboard springboardLayer: CALayer) -> CGVector {
         let springboardOrigin = CGPoint(
             x: springboardLayer.position.x - springboardLayer.bounds.width * springboardLayer.anchorPoint.x,
             y: springboardLayer.position.y - springboardLayer.bounds.height * springboardLayer.anchorPoint.y
         )
-        return rectInSpringboard.offsetBy(dx: springboardOrigin.x - folderLayer.frame.minX, dy: springboardOrigin.y - folderLayer.frame.minY)
+        return CGVector(dx: springboardOrigin.x - folderLayer.frame.minX, dy: springboardOrigin.y - folderLayer.frame.minY)
     }
 
     /// Where each icon's picture and title go while the panel is shut, in its jitter layer: the picture on
@@ -575,6 +623,180 @@ final class SpringboardIOSFolderPanel: SpringboardOpenFolder {
         layer.add(fade, forKey: Self.fadeAnimationKey)
     }
 
+    // MARK: - Zooming the folder icon
+
+    /// How often the thumbnails' path through the zoom is sampled, per second.
+    private static let zoomSampleRate: CFTimeInterval = 120
+
+    /// How much of SpringBoard's folder spring is still to go `time` seconds in: 1 at the start, falling to
+    /// 0 as it settles. The spring starts at rest, so this is its step response turned over; its damping
+    /// ratio is within a millionth of 1, where the critically damped form holds.
+    nonisolated static func springRemainingFraction(at time: CFTimeInterval) -> CGFloat {
+        let naturalFrequency = (springStiffness / springMass).squareRoot()
+        let dampingRatio = springDamping / (2 * (springStiffness * springMass).squareRoot())
+        let time = CGFloat(time)
+        if abs(dampingRatio - 1) < 1e-6 {
+            return (1 + naturalFrequency * time) * exp(-naturalFrequency * time)
+        }
+        if dampingRatio < 1 {
+            let dampedFrequency = naturalFrequency * (1 - dampingRatio * dampingRatio).squareRoot()
+            let decay = exp(-dampingRatio * naturalFrequency * time)
+            return decay * (cos(dampedFrequency * time) + dampingRatio * naturalFrequency / dampedFrequency * sin(dampedFrequency * time))
+        }
+        let spread = naturalFrequency * (dampingRatio * dampingRatio - 1).squareRoot()
+        let slowRate = -dampingRatio * naturalFrequency + spread
+        let fastRate = -dampingRatio * naturalFrequency - spread
+        return (fastRate * exp(slowRate * time) - slowRate * exp(fastRate * time)) / (fastRate - slowRate)
+    }
+
+    /// Zooms `folderItemLayer`'s plate back from the closing panel, as iOS zooms its folder icon: the plate,
+    /// its darkening and its thumbnail grid start scaled per axis from the plate `plateFrame` onto the panel's
+    /// shape `startShapeFrame` (both in the folder layer) and spring home on the panel's spring, so the plate
+    /// lies on the panel's shape throughout. Each thumbnail whose slot has an icon on the panel's page rides
+    /// that icon's picture, which starts at `pictureFrames[slot]` and springs onto the thumbnail; the others
+    /// scale with the grid, and those scrolled out of the grid stay out of sight. The title, the badge and the
+    /// rest of the item are left alone. Called inside the transaction that starts the panel's spring.
+    private func zoomFolderIcon(
+        _ folderItemLayer: SpringboardItemLayer,
+        fromShape startShapeFrame: CGRect,
+        ontoPlate plateFrame: CGRect,
+        pictureFrames: [CGRect],
+        springboardLayer: CALayer
+    ) {
+        Self.endIconZoom(on: folderItemLayer)
+        let jitterLayer = folderItemLayer.jitterLayer
+        let startShape = rectFromFolder(startShapeFrame, to: jitterLayer, springboardLayer: springboardLayer)
+        let plate = rectFromFolder(plateFrame, to: jitterLayer, springboardLayer: springboardLayer)
+        guard plate.width > 0, plate.height > 0, startShape.width > 0, startShape.height > 0 else { return }
+        let zoom = SpringboardFolderIconZoom(
+            startScale: CGSize(width: startShape.width / plate.width, height: startShape.height / plate.height),
+            startOffset: CGVector(dx: startShape.midX - plate.midX, dy: startShape.midY - plate.midY),
+            plateCenter: CGPoint(x: plate.midX, y: plate.midY)
+        )
+        let duration = Self.springAnimation(keyPath: "transform").duration
+
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        CATransaction.setCompletionBlock { [weak folderItemLayer] in
+            MainActor.assumeIsolated {
+                guard let folderItemLayer else { return }
+                Self.endIconZoom(on: folderItemLayer, onlyIf: zoom)
+            }
+        }
+        let plateLayers = [folderItemLayer.backdropLayer, folderItemLayer.plateDarkeningLayer, folderItemLayer.thumbnailGridLayer]
+            .compactMap(\.self)
+            .filter { $0.superlayer === jitterLayer }
+        for plateLayer in plateLayers {
+            let transform = Self.springAnimation(keyPath: "transform")
+            transform.fromValue = NSValue(caTransform3D: zoom.startTransform(of: plateLayer))
+            transform.toValue = NSValue(caTransform3D: plateLayer.transform)
+            plateLayer.add(transform, forKey: Self.zoomAnimationKey)
+        }
+        if let gridLayer = folderItemLayer.thumbnailGridLayer, gridLayer.superlayer === jitterLayer {
+            let thumbnailLayers = folderItemLayer.thumbnailLayers
+            zoom.unclippedLayers = Self.clippingLayers(between: gridLayer, and: thumbnailLayers)
+            zoom.unclippedLayers.forEach { $0.masksToBounds = false }
+            let visibleGridFrame = gridLayer.convert(gridLayer.bounds, to: jitterLayer).insetBy(dx: 1, dy: 1)
+            for (slot, thumbnailLayer) in thumbnailLayers.enumerated() {
+                guard let itemsLayer = thumbnailLayer.superlayer else { continue }
+                let restFrame = itemsLayer.convert(thumbnailLayer.frame, to: jitterLayer)
+                if pictureFrames.indices.contains(slot) {
+                    let startPictureFrame = rectFromFolder(pictureFrames[slot], to: jitterLayer, springboardLayer: springboardLayer)
+                    zoomThumbnail(thumbnailLayer, from: startPictureFrame, to: restFrame, in: jitterLayer, along: zoom, duration: duration)
+                } else if !visibleGridFrame.intersects(restFrame) {
+                    let hidden = CABasicAnimation(keyPath: "opacity")
+                    hidden.fromValue = 0
+                    hidden.toValue = 0
+                    hidden.duration = duration
+                    thumbnailLayer.add(hidden, forKey: Self.zoomHiddenAnimationKey)
+                }
+            }
+        }
+        CATransaction.commit()
+        folderItemLayer.folderIconZoom = zoom
+        folderIconZoom = zoom
+        zoomedFolderItemLayer = folderItemLayer
+    }
+
+    /// Takes `thumbnailLayer` from `startPictureFrame` to `restFrame` (both in `jitterLayer`) as the closing
+    /// panel's icon goes, on the panel's spring, while the grid it is in zooms along `zoom`: keyframes of its
+    /// position and bounds that undo the zoom at each instant. Its model frame is left as it is.
+    private func zoomThumbnail(
+        _ thumbnailLayer: CALayer,
+        from startPictureFrame: CGRect,
+        to restFrame: CGRect,
+        in jitterLayer: CALayer,
+        along zoom: SpringboardFolderIconZoom,
+        duration: CFTimeInterval
+    ) {
+        guard let itemsLayer = thumbnailLayer.superlayer else { return }
+        let sampleCount = max(Int((duration * Self.zoomSampleRate).rounded(.up)), 1)
+        var positions: [NSValue] = []
+        var bounds: [NSValue] = []
+        var keyTimes: [NSNumber] = []
+        for sampleIndex in 0 ... sampleCount {
+            let fraction = CGFloat(sampleIndex) / CGFloat(sampleCount)
+            keyTimes.append(NSNumber(value: Double(fraction)))
+            guard sampleIndex < sampleCount else {
+                positions.append(NSValue(point: thumbnailLayer.position))
+                bounds.append(NSValue(rect: thumbnailLayer.bounds))
+                continue
+            }
+            let remaining = Self.springRemainingFraction(at: duration * Double(fraction))
+            let shownFrame = CGRect(
+                x: restFrame.minX + (startPictureFrame.minX - restFrame.minX) * remaining,
+                y: restFrame.minY + (startPictureFrame.minY - restFrame.minY) * remaining,
+                width: restFrame.width + (startPictureFrame.width - restFrame.width) * remaining,
+                height: restFrame.height + (startPictureFrame.height - restFrame.height) * remaining
+            )
+            let unzoomedFrame = jitterLayer.convert(zoom.unzoomed(shownFrame, remaining: remaining), to: itemsLayer)
+            positions.append(NSValue(point: Self.position(ofFrame: unzoomedFrame, anchorPoint: thumbnailLayer.anchorPoint)))
+            bounds.append(NSValue(rect: CGRect(origin: thumbnailLayer.bounds.origin, size: unzoomedFrame.size)))
+        }
+        for (keyPath, values, key) in [("position", positions, Self.zoomPositionAnimationKey), ("bounds", bounds, Self.zoomBoundsAnimationKey)] {
+            let animation = CAKeyframeAnimation(keyPath: keyPath)
+            animation.values = values
+            animation.keyTimes = keyTimes
+            animation.calculationMode = .linear
+            animation.duration = duration
+            thumbnailLayer.add(animation, forKey: key)
+        }
+    }
+
+    /// The grid and every layer between it and the thumbnails that clips, top down.
+    private static func clippingLayers(between gridLayer: CALayer, and thumbnailLayers: [CALayer]) -> [CALayer] {
+        var layers: [CALayer] = [gridLayer]
+        for thumbnailLayer in thumbnailLayers {
+            var ancestorLayer = thumbnailLayer.superlayer
+            while let currentLayer = ancestorLayer, currentLayer !== gridLayer {
+                if !layers.contains(where: { $0 === currentLayer }) {
+                    layers.append(currentLayer)
+                }
+                ancestorLayer = currentLayer.superlayer
+            }
+        }
+        return layers.filter(\.masksToBounds)
+    }
+
+    /// Takes the zoom off `folderItemLayer` at once — its plate and thumbnails at rest, the grid clipping
+    /// again — or, given `zoom`, only if that is still the icon's zoom.
+    static func endIconZoom(on folderItemLayer: SpringboardItemLayer, onlyIf zoom: SpringboardFolderIconZoom? = nil) {
+        guard let currentZoom = folderItemLayer.folderIconZoom, zoom == nil || zoom === currentZoom else { return }
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        for plateLayer in [folderItemLayer.backdropLayer, folderItemLayer.plateDarkeningLayer, folderItemLayer.thumbnailGridLayer].compactMap(\.self) {
+            plateLayer.removeAnimation(forKey: zoomAnimationKey)
+        }
+        for thumbnailLayer in folderItemLayer.thumbnailLayers {
+            for key in [zoomPositionAnimationKey, zoomBoundsAnimationKey, zoomHiddenAnimationKey] {
+                thumbnailLayer.removeAnimation(forKey: key)
+            }
+        }
+        currentZoom.unclippedLayers.forEach { $0.masksToBounds = true }
+        folderItemLayer.folderIconZoom = nil
+        CATransaction.commit()
+    }
+
     // MARK: - The springboard behind
 
     /// Puts the blur and the tint on the springboard layer, at nothing, unless they are there.
@@ -650,5 +872,54 @@ final class SpringboardIOSFolderPanel: SpringboardOpenFolder {
         let radius = springboardBlurFilter(of: shown(springboardLayer))?.value(forKey: "inputRadius")
             ?? springboardBlurFilter(of: springboardLayer)?.value(forKey: "inputRadius")
         return (radius as? NSNumber).map { CGFloat($0.doubleValue) } ?? 0
+    }
+}
+
+/// A folder icon zooming back from a closing iOS-style panel, as iOS zooms its folder icon down from the
+/// panel's frame: its plate starts scaled per axis onto the panel's shape and springs home. In the coordinates
+/// of the plate's superlayer, the jitter layer, the zoom at an instant with a fraction `remaining` of the spring
+/// still to go maps a point `p` to `plateCenter + startOffset·remaining + scale·(p − plateCenter)`, with each
+/// axis's scale `1 + (startScale − 1)·remaining`: it takes the plate onto the panel's shape as that shrinks.
+@MainActor
+final class SpringboardFolderIconZoom {
+    /// The panel's shape over the plate, per axis, at the start.
+    let startScale: CGSize
+    /// From the plate's centre to the panel shape's, at the start.
+    let startOffset: CGVector
+    let plateCenter: CGPoint
+    /// The layers the zoom stopped clipping, so the thumbnails can ride outside the grid; they clip again
+    /// once it ends.
+    var unclippedLayers: [CALayer] = []
+
+    init(startScale: CGSize, startOffset: CGVector, plateCenter: CGPoint) {
+        self.startScale = startScale
+        self.startOffset = startOffset
+        self.plateCenter = plateCenter
+    }
+
+    /// The transform that puts `plateLayer`, a sublayer of the jitter layer, where the zoom starts: its own
+    /// transform, then the start's scale about its anchor and the move that makes that a scale about the
+    /// plate's centre, carried onto the panel shape's centre.
+    func startTransform(of plateLayer: CALayer) -> CATransform3D {
+        let anchor = plateLayer.position
+        let translation = CGVector(
+            dx: startOffset.dx + (startScale.width - 1) * (anchor.x - plateCenter.x),
+            dy: startOffset.dy + (startScale.height - 1) * (anchor.y - plateCenter.y)
+        )
+        let scaled = CATransform3DConcat(plateLayer.transform, CATransform3DMakeScale(startScale.width, startScale.height, 1))
+        return CATransform3DConcat(scaled, CATransform3DMakeTranslation(translation.dx, translation.dy, 0))
+    }
+
+    /// Where something must lie, unzoomed, to show at `shownFrame` with a fraction `remaining` of the spring
+    /// still to go; both in the jitter layer.
+    func unzoomed(_ shownFrame: CGRect, remaining: CGFloat) -> CGRect {
+        let scale = CGSize(width: 1 + (startScale.width - 1) * remaining, height: 1 + (startScale.height - 1) * remaining)
+        let offset = CGVector(dx: startOffset.dx * remaining, dy: startOffset.dy * remaining)
+        return CGRect(
+            x: plateCenter.x + (shownFrame.minX - plateCenter.x - offset.dx) / scale.width,
+            y: plateCenter.y + (shownFrame.minY - plateCenter.y - offset.dy) / scale.height,
+            width: shownFrame.width / scale.width,
+            height: shownFrame.height / scale.height
+        )
     }
 }

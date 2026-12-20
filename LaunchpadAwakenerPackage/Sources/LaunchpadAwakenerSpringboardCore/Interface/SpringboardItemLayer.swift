@@ -192,6 +192,9 @@ final class SpringboardItemLayer: CALayer {
     /// plate itself draws the glass apart from what lies beneath it: off screen, glass darkened that way
     /// came out 73 levels from the darkened wallpaper, against 31 with this blend.
     private(set) var plateDarkeningLayer: CALayer?
+    /// The zoom an iOS-style folder panel closing onto this folder icon left running on its plate and
+    /// thumbnails, until it ends or is taken away (see ``SpringboardIOSFolderPanel``).
+    var folderIconZoom: SpringboardFolderIconZoom?
     private let thumbnailSource = SpringboardThumbnailSource()
 
     override init() {
