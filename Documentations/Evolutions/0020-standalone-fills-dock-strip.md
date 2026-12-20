@@ -222,6 +222,7 @@ C1. **检查点：测试 MacBook 上独立版的网格铺到底边**（已完成
 ## 实测结果
 
 - **完整验证**：`queued-build swift test`（全量 963 个）退出码 0；两个 scheme 的 `RunScript.sh` 退出码 0，daemon 与 payload 切片 `x86_64 arm64 arm64e`，注入版包里有独立版。
+- **合并后终检**：2026-12-20 在合并了全部 iOS 风格与独立版改动的 main 上，全量 `swift test` 退出码 0（约 1000 个测试），注入版与独立版的 `RunScript.sh` 退出码 0，切片 `x86_64 arm64 arm64e`；MacBook 上最终构建四项全开与全关各开一次文件夹，样子正确。
 - **测试机**（MacBook 27.2.1，1920×1080，Dock 在下方、默认大小）：网格从离底边 109 点改为 30 点处开始，页高 871 → 933、格子高 174 → 186（改前的数按公式算），图标 120 → 128 点（15 的上限）；截图里页点离底边约 55 点，下面没有空着的 Dock 带。
 - **偶发失败**：此前两次全量在机器负载高时各有一条失败——`sixteen discoveries at once all finish`（30 秒超时）与 `an executable that cannot run puts the cannot-open slash across the icon`，都是别的提案后续项里登记过的，所在代码本分支没动；单跑重跑都过，基线全量那次也都过。
 - **没做的验证**：Dock 在左右两侧、带刘海的屏、多显示器没在真机上看（侧边 Dock 与刘海有单元测试）；26 虚拟机没跑；铺开后只看了主页一张截图，没打开文件夹、没点搜索。
