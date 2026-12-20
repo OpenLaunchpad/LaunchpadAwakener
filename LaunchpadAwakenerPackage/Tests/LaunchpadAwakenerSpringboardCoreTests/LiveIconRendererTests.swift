@@ -14,7 +14,11 @@ private let isContinuousIntegration = ProcessInfo.processInfo.environment["GITHU
 /// The Calendar's live icon: composed for a day as CalendarUIKit composes it (``CalendarIconCompositionTests``), the
 /// icon provider caches it by the day and falls back to the static icon, and a showing asks for it again when the
 /// day changes.
-@Suite("Live icons", .timeLimit(.minutes(1)))
+///
+/// The time limit only turns a hang into a failure. It runs from the test's start, including the wait for the
+/// main actor behind every other suite's tests, which on GitHub's runners reached a minute and a half: five
+/// minutes leaves room for that wait and still ends a hang long before the job's own timeout.
+@Suite("Live icons", .timeLimit(.minutes(5)))
 @MainActor
 struct LiveIconRendererTests {
     init() {
@@ -99,7 +103,9 @@ struct LiveIconRendererTests {
             interface?.iconDidBecomeAvailable(forApplicationAt: bundleURL)
             arrival.bundleURL = bundleURL
         }
-        let deadline = ContinuousClock.now + .seconds(5)
+        // Generous: the icon comes back by way of the main actor, which other suites' tests may keep busy for
+        // tens of seconds on a slow runner. An icon that arrives ends the wait at once.
+        let deadline = ContinuousClock.now + .seconds(30)
         while arrival.bundleURL == nil, ContinuousClock.now < deadline {
             try? await Task.sleep(for: .milliseconds(10))
         }
@@ -587,7 +593,9 @@ struct LiveIconRendererTests {
             iconsMayHaveChanged: { reported.changes.append($0) }
         )
         tickingLiveIcons.start()
-        let deadline = ContinuousClock.now + .seconds(3)
+        // Generous: the timer fires on the main run loop, which other suites' tests may keep busy for tens of
+        // seconds on a slow runner. The tick that comes ends the wait at once.
+        let deadline = ContinuousClock.now + .seconds(30)
         while reported.changes.isEmpty, ContinuousClock.now < deadline {
             try await Task.sleep(for: .milliseconds(10))
         }

@@ -45,6 +45,9 @@ package protocol SpringboardHost: AnyObject, Sendable {
     func makeWindow(onDisplay displayIdentifier: CGDirectDisplayID) -> (any SpringboardWindow)?
     /// The wallpaper as it is now, for macOS 15's blurred background; nil leaves 15's gradient.
     func wallpaperImage(onDisplay displayIdentifier: CGDirectDisplayID) -> CGImage?
+    /// Accessibility's Reduce Motion, which macOS 15 honoured by fading without scaling or flying: the
+    /// system's setting wherever the springboard really shows.
+    var reducesMotion: Bool { get }
     /// Whether `springboard-background` set to `glass` means anything here. Where it does not, the
     /// springboard keeps 15's blurred wallpaper rather than a stand-in blur of whatever is behind it.
     var offersGlassBackground: Bool { get }
@@ -537,6 +540,15 @@ final class DetachedSpringboardHost: SpringboardHost {
 
     func wallpaperImage(onDisplay displayIdentifier: CGDirectDisplayID) -> CGImage? {
         nil
+    }
+
+    /// Reduce Motion as a test sets it; off until then, whatever the machine running the tests says. GitHub's
+    /// macOS runners turn it on (`actions/runner-images`' `configure-system.sh`), and a test of an animation
+    /// must see the same animation there as on a development machine.
+    var testReducesMotion = false
+
+    var reducesMotion: Bool {
+        testReducesMotion
     }
 
     var offersGlassBackground: Bool {

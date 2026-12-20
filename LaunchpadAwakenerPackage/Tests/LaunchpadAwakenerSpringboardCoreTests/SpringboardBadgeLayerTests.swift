@@ -7,7 +7,11 @@ import Testing
 
 /// The iOS style's badge and the Clock's sweeping second hand: iOS 27.2's `SBIconBadgeView` and
 /// `SBHClockApplicationIconImageView`, sized for the Mac's icons. The numbers are SpringBoard's, worked out by hand.
-@Suite("The iOS style's badges and second hand", .timeLimit(.minutes(1)))
+///
+/// The time limit only turns a hang into a failure. It runs from the test's start, including the wait for the
+/// main actor behind every other suite's tests, which on GitHub's runners reached a minute and a half: five
+/// minutes leaves room for that wait and still ends a hang long before the job's own timeout.
+@Suite("The iOS style's badges and second hand", .timeLimit(.minutes(5)))
 @MainActor
 struct SpringboardBadgeLayerTests {
     private static let metrics = SpringboardMetrics(

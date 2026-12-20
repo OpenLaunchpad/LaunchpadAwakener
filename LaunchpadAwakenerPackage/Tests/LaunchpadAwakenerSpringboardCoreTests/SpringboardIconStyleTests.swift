@@ -10,7 +10,11 @@ import Testing
 /// Icons in the host's icon style. In the clear and tinted styles the Dock draws its tiles' icons over glass,
 /// blending them into it; Launchpad draws no glass beneath its icons, so it draws them as the Dock draws its
 /// stacks and folder tiles: whole, with no compositing filter (`/Volumes/RE/Dock/27.2/Notes/ClearIconStyle.md`).
-@Suite("Icon style", .timeLimit(.minutes(1)))
+///
+/// The time limit only turns a hang into a failure. It runs from the test's start, including the wait for the
+/// main actor behind every other suite's tests, which on GitHub's runners reached a minute and a half: five
+/// minutes leaves room for that wait and still ends a hang long before the job's own timeout.
+@Suite("Icon style", .timeLimit(.minutes(5)))
 @MainActor
 struct SpringboardIconStyleTests {
     init() {
@@ -121,7 +125,9 @@ struct SpringboardIconStyleTests {
             interface?.iconDidBecomeAvailable(forApplicationAt: bundleURL)
             arrival.bundleURL = bundleURL
         }
-        let deadline = ContinuousClock.now + .seconds(5)
+        // Generous: the icon comes back by way of the main actor, which other suites' tests may keep busy for
+        // tens of seconds on a slow runner. An icon that arrives ends the wait at once.
+        let deadline = ContinuousClock.now + .seconds(30)
         while arrival.bundleURL == nil, ContinuousClock.now < deadline {
             try? await Task.sleep(for: .milliseconds(10))
         }

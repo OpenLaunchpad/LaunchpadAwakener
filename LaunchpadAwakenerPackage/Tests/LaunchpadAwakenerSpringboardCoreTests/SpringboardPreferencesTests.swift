@@ -200,4 +200,16 @@ struct SpringboardPreferencesTests {
         #expect(LaunchpadStyleIdentity.legacyKey == "springboard-style")
         #expect(LaunchpadStyleIdentity.legacyIOSValue == "ios")
     }
+
+    /// GitHub's macOS runners turn Reduce Motion on (`actions/runner-images`' `configure-system.sh`), so a test
+    /// of an animation would see 15's fade there instead of the animation it checks. The springboard asks its
+    /// host, and the host the tests run on answers off until a test says otherwise.
+    @Test("Reduce Motion is the host's: off on the test host whatever this machine says, on once a test turns it on")
+    func reducesMotionIsTheHosts() {
+        let host = SpringboardHostSystem.detachedHost
+        defer { host.testReducesMotion = false }
+        #expect(SpringboardPreferences.reducesMotion == false)
+        host.testReducesMotion = true
+        #expect(SpringboardPreferences.reducesMotion == true)
+    }
 }

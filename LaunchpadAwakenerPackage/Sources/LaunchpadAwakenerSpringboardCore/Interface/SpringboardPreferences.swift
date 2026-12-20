@@ -84,8 +84,15 @@ package enum SpringboardPreferences {
         positiveDuration(forKey: "springboard-hide-duration") ?? 0.25
     }
 
-    /// Accessibility's Reduce Motion: 15 then faded without scaling.
+    /// Accessibility's Reduce Motion: 15 then faded without scaling. Asked of the host, which reads the system's
+    /// setting (``systemReducesMotion``) where the springboard really shows.
+    @MainActor
     package static var reducesMotion: Bool {
+        SpringboardHostSystem.host.reducesMotion
+    }
+
+    /// The system's Reduce Motion setting.
+    package static var systemReducesMotion: Bool {
         CFPreferencesCopyAppValue("reduceMotion" as CFString, "com.apple.universalaccess" as CFString) as? Bool ?? false
     }
 
