@@ -711,6 +711,34 @@ struct SpringboardIOSFolderAnimationTests {
         Self.expectNoZoom(on: folderItemLayer)
     }
 
+    @Test("the thumbnails scrolled out of the grid stay out of sight as the zoom ends, before the grid clips again")
+    func keepsScrolledOutThumbnailsHiddenAsZoomEnds() throws {
+        let (interface, _, folderItemLayer, rootLayer, renderer) = try Self.folderStartingToClose()
+        defer { interface.tearDown() }
+        let gridLayer = try #require(folderItemLayer.thumbnailGridLayer)
+        let scrolledOutThumbnailLayers = folderItemLayer.thumbnailLayers.filter { thumbnailLayer in
+            guard let itemsLayer = thumbnailLayer.superlayer else { return false }
+            return !gridLayer.bounds.insetBy(dx: 1, dy: 1).intersects(gridLayer.convert(thumbnailLayer.frame, from: itemsLayer))
+        }
+        // Twelve applications: three thumbnails wait below the grid's nine.
+        try #require(scrolledOutThumbnailLayers.count == 3)
+        let zoomDuration = SpringboardIOSFolderPanel.springAnimation(keyPath: "transform").duration
+
+        // The zoom is over on screen; the main thread has not yet heard so and put the clipping back.
+        Self.show(rootLayer, at: zoomDuration + 0.05, since: rootLayer.timeOffset, renderer: renderer)
+
+        for thumbnailLayer in scrolledOutThumbnailLayers {
+            var clippingLayer = thumbnailLayer.superlayer
+            var isClipped = false
+            while let currentLayer = clippingLayer, !isClipped {
+                isClipped = currentLayer.masksToBounds
+                clippingLayer = currentLayer === gridLayer ? nil : currentLayer.superlayer
+            }
+            let shownOpacity = try #require(thumbnailLayer.presentation()).opacity
+            #expect(isClipped || shownOpacity == 0, "a thumbnail below the grid shows unclipped at opacity \(shownOpacity)")
+        }
+    }
+
     @Test("a folder taken away at once while it closes leaves no zoom on its icon")
     func leavesNoZoomWhenDismissedWhileClosing() throws {
         let (interface, _, folderItemLayer, rootLayer, renderer) = try Self.folderStartingToClose()

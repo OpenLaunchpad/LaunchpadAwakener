@@ -704,10 +704,15 @@ final class SpringboardIOSFolderPanel: SpringboardOpenFolder {
                     let startPictureFrame = rectFromFolder(pictureFrames[slot], to: jitterLayer, springboardLayer: springboardLayer)
                     zoomThumbnail(thumbnailLayer, from: startPictureFrame, to: restFrame, in: jitterLayer, along: zoom, duration: duration)
                 } else if !visibleGridFrame.intersects(restFrame) {
+                    // Hidden until `endIconZoom` puts the clipping back in the same transaction: the zoom's
+                    // end reaches the main thread a frame or more after it shows, and a hiding that ended
+                    // with the zoom would show these thumbnails below the plate for that frame.
                     let hidden = CABasicAnimation(keyPath: "opacity")
                     hidden.fromValue = 0
                     hidden.toValue = 0
                     hidden.duration = duration
+                    hidden.fillMode = .forwards
+                    hidden.isRemovedOnCompletion = false
                     thumbnailLayer.add(hidden, forKey: Self.zoomHiddenAnimationKey)
                 }
             }
