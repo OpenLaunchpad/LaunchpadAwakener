@@ -177,21 +177,21 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
 <div class="page">
 
 <header class="doc-header">
-  <p class="eyebrow"><span class="crumb">LaunchpadAwakener</span><span class="crumb">Evolutions</span><span class="crumb">Draft</span></p>
-  <h1><span class="proposal-number">Draft</span> 飞入动画的参数可在运行时调</h1>
+  <p class="eyebrow"><span class="crumb">LaunchpadAwakener</span><span class="crumb">Evolutions</span><span class="crumb">0022</span></p>
+  <h1><span class="proposal-number">0022</span> 飞入动画的参数可在运行时调</h1>
   <dl class="meta">
-    <div><dt>状态</dt><dd><span class="status status-in-progress">In Progress</span></dd></div>
-    <div><dt>最后更新</dt><dd>2026-12-20</dd></div>
+    <div><dt>状态</dt><dd><span class="status status-implemented">Implemented</span></dd></div>
+    <div><dt>最后更新</dt><dd>2026-12-21</dd></div>
     <div><dt>创建日期</dt><dd>2026-12-20</dd></div>
     <div><dt>作者</dt><dd>JH</dd></div>
     <div><dt>项目类型</dt><dd>App</dd></div>
-    <div><dt>原文</dt><dd><code>draft-fly-in-tuning-keys.md</code></dd></div>
+    <div><dt>原文</dt><dd><code>0022-fly-in-tuning-keys.md</code></dd></div>
   </dl>
   <dl class="meta">
     <div><dt>所属愿景</dt><dd><a href="../Visions/IOSStyleLaunchpad.md">iOS 风格的 Launchpad</a></dd></div>
     <div><dt>关联提案</dt><dd><a href="0016-ios-style-foundation.md">iOS 风格开关、液态玻璃、搜索胶囊与飞入动画</a>（飞入动画本身）、<a href="0019-split-ios-style-switches.md">把「iOS 风格」拆成四个独立开关</a>（「iOS 打开动画」开关）</dd></div>
     <div><dt>实现分支 / PR</dt><dd><code>feature/fly-in-tuning-keys</code></dd></div>
-    <div><dt>配套文档</dt><dd>待定 —— 落地时在实现说明《<a href="../Internal/LaunchpadReplica.md">复刻 macOS 15 的 Launchpad</a>》的飞入一节登记参数表</dd></div>
+    <div><dt>配套文档</dt><dd>实现说明《<a href="../Internal/LaunchpadReplica.md">复刻 macOS 15 的 Launchpad</a>》飞入一节末尾的参数表与命令</dd></div>
   </dl>
 </header>
 
@@ -208,6 +208,7 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
     <li><a href="#impact">影响</a></li>
     <li><a href="#steps">落地步骤</a></li>
     <li><a href="#results">实测结果</a></li>
+    <li><a href="#follow-ups">后续项</a></li>
     <li><a href="#log">决策日志</a></li>
   </ol>
 </nav>
@@ -347,6 +348,8 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
       <ul>
         <li>深度响应：<code>depthResponse ± depthResponseGrowth · (min(d / R, 1))³</code>，飞入加、飞出减且不低于 <code>minimumExitDepthResponse</code>；<code>R = referenceRadius · 屏幕长边 / 1376</code>（1376 是 iPad 13 寸的长边，保持常量）。</li>
         <li>透视：<code>m34 = −1 / eyeDistance</code>；起点纵深 <code>depth(forScale: startScale)</code>，飞出终点 <code>depth(forScale: exitScale)</code>。</li>
+        <li>散开曲线：<code>spread(atTime:…)</code> 按 <code>spreadResponse</code> 与 <code>spreadDampingRatio</code> 算，阻尼比小于 1 时用欠阻尼的解析解；淡出关键帧在平方之前把散开值截在 0 到 1。</li>
+        <li>模糊：图标区的模糊用 <code>spreadResponse</code>，阻尼比固定为 1，散开调成会回弹时不跟着冲成负数。</li>
         <li>校验：<code>Double</code> 或 <code>Int</code> 都收（<code>defaults write … -float 2.5</code>、<code>-int 3</code>、字符串 <code>"2.5"</code> 都认），NaN、无穷、越界的忽略并记日志。范围写在 <code>Configuration</code> 旁边的一张表里，测试逐项核对。</li>
         <li><code>springAnimation(keyPath:response:dampingRatio:)</code> 照旧是静态函数：角标的弹出动画也在用它，与飞入的配置无关。</li>
       </ul>
@@ -375,32 +378,43 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
 <section id="steps">
   <h2>落地步骤</h2>
   <ol>
-    <li><strong>配置值，行为不变</strong>：新增 <code>Configuration</code> 与 <code>standard</code>，<code>SpringboardFlyIn</code> 与 <code>SpringboardInterface</code> 改为带配置，删掉被取代的常量。
+    <li><strong>配置值，行为不变</strong>（已完成）：新增 <code>Configuration</code> 与 <code>standard</code>，<code>SpringboardFlyIn</code> 与 <code>SpringboardInterface</code> 改为带配置，删掉被取代的常量。
       <ul>
         <li>行为：<code>standard</code> 的每个字段等于 1.3.2 的值；用 <code>standard</code> 飞入、飞出、捏合时挂的动画与改动前逐项相同（现有测试改用 <code>standard</code> 后全过）。</li>
         <li>行为：换一份配置（如起始 2 倍、散开 0.5、深度响应 0.6），飞入挂的纵深起点、平移起点、弹簧参数都跟着变。</li>
       </ul>
     </li>
-    <li><strong>偏好覆盖与日志</strong>：<code>SpringboardPreferences.flyInConfiguration</code>、<code>SpringboardController.show</code> 读取与传递、日志。
+    <li><strong>偏好覆盖与日志</strong>（已完成）：<code>SpringboardPreferences.flyInConfiguration</code>、<code>SpringboardController.show</code> 读取与传递、日志。
       <ul>
         <li>行为：没有任何键时得到 <code>standard</code>；设了某个键，只有那一项变。</li>
         <li>行为：越界、NaN、类型不对的值被忽略，其余照常生效，日志写明忽略了哪个键。</li>
         <li>行为：显示期间改键不影响这一次，关掉再开才用新值。</li>
       </ul>
     </li>
-    <li><strong>文档与实机</strong>：实现说明加参数表；在测试 MacBook 上设一个键（如 <code>springboard-fly-in-start-scale -float 2</code>），打开一次，日志里看到生效的配置，录屏看到图标从 2 倍起飞；删掉键后恢复。</li>
+    <li><strong>文档与实机</strong>（已完成）：实现说明加参数表；在测试 MacBook 上设一个键（如 <code>springboard-fly-in-start-scale -float 2</code>），打开一次，日志里看到生效的配置，录屏看到图标从 2 倍起飞；删掉键后恢复。</li>
   </ol>
 </section>
 
 <section id="results">
   <h2>实测结果</h2>
-  <p>实现后填写。</p>
+  <ul>
+    <li><strong>测试 MacBook（27.2.1，注入版开发构建，2026-12-20）</strong>：设 <code>springboard-fly-in-start-scale -float 2</code> 与越界的 <code>springboard-fly-in-depth-damping-ratio -float 3</code>，打开一次。日志一条 <code>Ignored springboard-fly-in-depth-damping-ratio: 3 is outside 0.05…1; the fly-in keeps its standard value</code>，<code>Shown …</code> 那条末尾是 <code>…, iOS badges on, fly-in start-scale 2</code>；录屏里图标从约两倍大缩回（默认是三倍）。删掉两个键再开一次，<code>Shown …</code> 末尾不再列任何 <code>fly-in</code> 项。不用重启 Dock。</li>
+    <li><strong>单元测试</strong>：<code>SpringboardPreferencesTests</code> 19 个、<code>SpringboardFlyInTests</code> 与 <code>SpringboardFlyOutVisibilityTests</code> 33 个全过（含自审补的 <code>keepsBlurAtOrAboveZeroWithBouncySpread</code>）；参数表与本提案详细设计的表逐项核对。整包测试只有负载高时偶发超时的 <code>sixteen discoveries at once all finish</code> 失败，单独重跑通过，main 上同样偶发。</li>
+    <li><strong>没做的验证</strong>：独立版没有在实机上设键再打开。它经 <code>UserDefaults(suiteName: "com.apple.dock")</code> 读同一个域，路径与四个样式开关相同，样式开关在独立版上实测过。</li>
+  </ul>
+</section>
+
+<section id="follow-ups">
+  <h2>后续项</h2>
+  <ul>
+    <li>在独立版上实机设一次键、打开确认生效：它读同一个域，路径与样式开关相同，风险低。</li>
+  </ul>
 </section>
 
 <section id="log">
   <h2>决策日志</h2>
   <details>
-    <summary>3 条，最近一条：每次打开读一次，不做显示期间实时生效</summary>
+    <summary>14 条，最近一条：Implemented，编号 0022</summary>
     <div class="details-body">
       <div class="table-wrap">
       <table>
@@ -409,6 +423,17 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
           <tr><td class="numeric">2026-12-20</td><td>Created as Draft</td><td>用户在 1.3.2 定下飞入手感后，要求把动画参数抽出来以后自己调，并选了「运行时可调」</td></tr>
           <tr><td class="numeric">2026-12-20</td><td>键名用 <code>springboard-fly-in-</code> 前缀，放在 <code>com.apple.dock</code></td><td>与 15 的隐藏键同一个域、同一种命名，两版宿主都已读这个域</td></tr>
           <tr><td class="numeric">2026-12-20</td><td>每次打开读一次，不做显示期间实时生效</td><td>与样式开关一致，改值后开一下就能看到，实现简单</td></tr>
+          <tr><td class="numeric">2026-12-20</td><td>可选工序：不带验收，没做独立方案对比与小实验</td><td>前两步是纯代码与单元测试，第三步在测试 MacBook 上设一个键、看日志与录屏确认一次即可；读偏好、传配置的路径与样式开关相同，没有要先摸清的技术未知</td></tr>
+          <tr><td class="numeric">2026-12-20</td><td>用户批准，开始实现</td><td></td></tr>
+          <tr><td class="numeric">2026-12-20</td><td>第 1 步：<code>SpringboardFlyIn</code> 的 <code>init</code>、<code>animate</code>、<code>setSpread</code> 都必须显式传配置，只有 <code>SpringboardInterface</code> 的构造参数默认 <code>.standard</code></td><td>调用方不会漏传；界面在第 2 步改由控制器传入读到的配置</td></tr>
+          <tr><td class="numeric">2026-12-20</td><td>第 1 步：散开曲线 <code>spread(atTime:…)</code> 改为按传入的响应与阻尼比算，阻尼比小于 1 时用欠阻尼的解析解，淡出关键帧在平方前把散开值限制在 0 到 1</td><td>散开弹簧的阻尼比可调到 1 以下后，原来只对临界阻尼成立的公式会与弹簧对不上，冲过头时页面还会再显出来</td></tr>
+          <tr><td class="numeric">2026-12-20</td><td>第 1 步：被配置取代的 <code>static let</code>（<code>startZPosition</code>、<code>exitZPosition</code>、<code>eyeDistance</code>、<code>perspective</code> 等）全部删掉，只留 <code>referenceScreenLongerSide</code>；配置另有 <code>perspective</code> 与 <code>depth(forScale:)</code> 两个计算值</td><td>一个数只在一处；1376 是 iPad 13 寸的长边，不随手感调</td></tr>
+          <tr><td class="numeric">2026-12-20</td><td>第 2 步：键名、字段与范围放在一张表 <code>SpringboardFlyIn.Configuration.parameters</code> 里，偏好读取与测试都照它走；测试逐项核对它与本提案详细设计的表一致</td><td>一处定义，不会漏改</td></tr>
+          <tr><td class="numeric">2026-12-20</td><td>第 2 步：<code>SpringboardPreferences.flyInConfiguration</code> 一次返回配置与被忽略的键及原因；布尔值算类型不对，字符串去掉首尾空白再解析，<code>nan</code>、<code>inf</code> 按非有限数忽略；不论「iOS 打开动画」开没开都读、都记日志</td><td>控制器只读一遍；日志让用户在测试机上确认改动被读到</td></tr>
+          <tr><td class="numeric">2026-12-20</td><td>自审后：图标区的模糊只跟散开弹簧一样快，阻尼比固定为 1，不跟着回弹</td><td>散开阻尼比调到 1 以下时，模糊半径跟着回弹会冲成负数（0.3 时约 −2），交给高斯模糊的是负半径；图标的平移仍按设定回弹</td></tr>
+          <tr><td class="numeric">2026-12-20</td><td>自审后：<code>exit-scale</code> 调大又配很低的 <code>depth-damping-ratio</code> 时飞出会冲过视点，不做跨参数校验，参数表写明后果，记进已裁决清单</td><td>只在两项都调到极端时出现，这些键给开发者调手感用</td></tr>
+          <tr><td class="numeric">2026-12-21</td><td>实现完成，待用户看过后收尾</td><td>三步都已完成；整体自审三轮（最后一轮无发现），整包测试只剩负载高时偶发超时的「sixteen discoveries at once all finish」，单独重跑通过，main 上同样偶发</td></tr>
+          <tr><td class="numeric">2026-12-21</td><td>Implemented，编号 0022</td><td>用户看过后收尾。配套文档：实现说明《复刻 macOS 15 的 Launchpad》飞入一节已有参数表与命令，不另写使用指南（这些键给开发者调手感用）；没有新术语要登记（<code>springboard-fly-in-*</code> 是键名，列在参数表里）</td></tr>
         </tbody>
       </table>
       </div>

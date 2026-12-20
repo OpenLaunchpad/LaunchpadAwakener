@@ -1,13 +1,13 @@
-# Draft - 飞入动画的参数可在运行时调
+# 0022 - 飞入动画的参数可在运行时调
 
-- **状态**: In Progress
+- **状态**: Implemented
 - **作者**: JH
 - **创建日期**: 2026-12-20
-- **最后更新**: 2026-12-20
+- **最后更新**: 2026-12-21
 - **所属愿景**: [iOS 风格的 Launchpad](../Visions/IOSStyleLaunchpad.md)
 - **关联提案**: [iOS 风格开关、液态玻璃、搜索胶囊与飞入动画](0016-ios-style-foundation.md)（飞入动画本身）、[把「iOS 风格」拆成四个独立开关](0019-split-ios-style-switches.md)（「iOS 打开动画」开关）
 - **实现分支 / PR**: `feature/fly-in-tuning-keys`
-- **配套文档**: 待定 —— 落地时在实现说明《[复刻 macOS 15 的 Launchpad](../Internal/LaunchpadReplica.md)》的飞入一节登记参数表
+- **配套文档**: 实现说明《[复刻 macOS 15 的 Launchpad](../Internal/LaunchpadReplica.md)》飞入一节末尾的参数表与命令
 - **网页版**: 同目录同名的 `.html`
 
 ## 摘要
@@ -109,6 +109,8 @@ extension SpringboardFlyIn {
 
 - 深度响应：`depthResponse ± depthResponseGrowth · (min(d / R, 1))³`，飞入加、飞出减且不低于 `minimumExitDepthResponse`；`R = referenceRadius · 屏幕长边 / 1376`（1376 是 iPad 13 寸的长边，保持常量）。
 - 透视：`m34 = −1 / eyeDistance`；起点纵深 `depth(forScale: startScale)`，飞出终点 `depth(forScale: exitScale)`。
+- 散开曲线：`spread(atTime:…)` 按 `spreadResponse` 与 `spreadDampingRatio` 算，阻尼比小于 1 时用欠阻尼的解析解；淡出关键帧在平方之前把散开值截在 0 到 1。
+- 模糊：图标区的模糊用 `spreadResponse`，阻尼比固定为 1，散开调成会回弹时不跟着冲成负数。
 - 校验：`Double` 或 `Int` 都收（`defaults write … -float 2.5`、`-int 3`、字符串 `"2.5"` 都认），NaN、无穷、越界的忽略并记日志。范围写在 `Configuration` 旁边的一张表里，测试逐项核对。
 - `springAnimation(keyPath:response:dampingRatio:)` 照旧是静态函数：角标的弹出动画也在用它，与飞入的配置无关。
 
@@ -136,8 +138,12 @@ extension SpringboardFlyIn {
 ## 实测结果
 
 - **测试 MacBook（27.2.1，注入版开发构建，2026-12-20）**：设 `springboard-fly-in-start-scale -float 2` 与越界的 `springboard-fly-in-depth-damping-ratio -float 3`，打开一次。日志一条 `Ignored springboard-fly-in-depth-damping-ratio: 3 is outside 0.05…1; the fly-in keeps its standard value`，`Shown …` 那条末尾是 `…, iOS badges on, fly-in start-scale 2`；录屏里图标从约两倍大缩回（默认是三倍）。删掉两个键再开一次，`Shown …` 末尾不再列任何 `fly-in` 项。不用重启 Dock。
-- **单元测试**：`SpringboardPreferencesTests` 19 个、`SpringboardFlyInTests` 与 `SpringboardFlyOutVisibilityTests` 33 个全过（含自审补的 `keepsBlurAtOrAboveZeroWithBouncySpread`）；参数表与本提案详细设计的表逐项核对；整包测试全过。
+- **单元测试**：`SpringboardPreferencesTests` 19 个、`SpringboardFlyInTests` 与 `SpringboardFlyOutVisibilityTests` 33 个全过（含自审补的 `keepsBlurAtOrAboveZeroWithBouncySpread`）；参数表与本提案详细设计的表逐项核对。整包测试只有负载高时偶发超时的 `sixteen discoveries at once all finish` 失败，单独重跑通过，main 上同样偶发。
 - **没做的验证**：独立版没有在实机上设键再打开。它经 `UserDefaults(suiteName: "com.apple.dock")` 读同一个域，路径与四个样式开关相同，样式开关在独立版上实测过。
+
+## 后续项
+
+- 在独立版上实机设一次键、打开确认生效：它读同一个域，路径与样式开关相同，风险低。
 
 ## 决策日志
 
@@ -156,3 +162,4 @@ extension SpringboardFlyIn {
 | 2026-12-20 | 自审后：图标区的模糊只跟散开弹簧一样快，阻尼比固定为 1，不跟着回弹 | 散开阻尼比调到 1 以下时，模糊半径跟着回弹会冲成负数（0.3 时约 −2），交给高斯模糊的是负半径；图标的平移仍按设定回弹 |
 | 2026-12-20 | 自审后：`exit-scale` 调大又配很低的 `depth-damping-ratio` 时飞出会冲过视点，不做跨参数校验，参数表写明后果，记进已裁决清单 | 只在两项都调到极端时出现，这些键给开发者调手感用 |
 | 2026-12-21 | 实现完成，待用户看过后收尾 | 三步都已完成；整体自审三轮（最后一轮无发现），整包测试只剩负载高时偶发超时的「sixteen discoveries at once all finish」，单独重跑通过，main 上同样偶发 |
+| 2026-12-21 | Implemented，编号 0022 | 用户看过后收尾。配套文档：实现说明《复刻 macOS 15 的 Launchpad》飞入一节已有参数表与命令，不另写使用指南（这些键给开发者调手感用）；没有新术语要登记（`springboard-fly-in-*` 是键名，列在参数表里） |
