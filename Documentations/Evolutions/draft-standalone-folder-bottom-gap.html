@@ -185,6 +185,7 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
     <div><dt>项目类型</dt><dd>App</dd></div>
     <div><dt>关联提案</dt><dd><code>draft-standalone-fills-dock-strip.md</code></dd></div>
     <div><dt>实现分支</dt><dd><code>feature/standalone-folder-bottom-gap</code></dd></div>
+    <div><dt>配套文档</dt><dd><code>Internal/StandaloneLaunchpad.md</code></dd></div>
     <div><dt>原文</dt><dd><code>draft-standalone-folder-bottom-gap.md</code></dd></div>
   </dl>
 </header>
@@ -210,7 +211,7 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
 
 <section id="summary">
   <h2>摘要</h2>
-  <p>独立版不再给 Dock 留位置之后，满 5 行的 15 式文件夹面板会一直铺到屏幕底边，下沿的圆角贴着屏幕边。改动后，独立版里面板往下伸那 30 点会让底边离屏幕底边不到 30 点时就不伸，底边停在离屏幕底边约 31 点处，面板里每行比主页矮 6 点。4 行及以下的文件夹和注入版都不变。</p>
+  <p>独立版不再给 Dock 留位置之后，满 5 行的 15 式文件夹面板会一直铺到屏幕底边，下沿的圆角贴着屏幕边。改动后，独立版里面板往下伸那 30 点会让底边离屏幕底边不到 30 点时就不伸，底边停在离屏幕底边约 31 点处，面板里每行比主页矮 6 点；落点、让位与删除后的补位按面板里实际的格子算。4 行及以下的文件夹和注入版都不变。</p>
 </section>
 
 <section id="motivation">
@@ -228,7 +229,7 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
     <li><i class="swatch swatch-kept"></i>不变</li>
   </ul>
   <div class="figure">
-  <svg viewBox="0 0 1240 300" role="img" aria-label="Metrics input carries reservesDockRoom to the macOS 15 folder metrics">
+  <svg viewBox="0 0 1240 380" role="img" aria-label="Metrics input carries reservesDockRoom to the macOS 15 folder metrics">
     <rect class="group" x="10" y="10" width="560" height="190" rx="10"/>
     <text class="group-label" x="22" y="30">SpringboardController.metrics(onDisplay:)</text>
     <rect class="box-kept" x="25" y="44" width="530" height="50" rx="6"/><text x="35" y="64">host.reservesDockRoom</text><text class="caption" x="35" y="82">Dock host: true · standalone host: false</text>
@@ -241,13 +242,18 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
 
     <path class="arrow" d="M 555 147 L 625 141"/>
 
-    <rect class="group" x="10" y="220" width="1220" height="70" rx="10"/>
-    <text class="group-label" x="22" y="240">Unchanged</text>
-    <rect class="box-kept" x="25" y="248" width="590" height="32" rx="6"/><text class="caption" x="35" y="269">SpringboardIOSFolderMetrics (iOS panel)</text>
-    <rect class="box-kept" x="625" y="248" width="590" height="32" rx="6"/><text class="caption" x="635" y="269">injected geometry (reservesDockRoom = true)</text>
+    <rect class="group" x="610" y="214" width="620" height="76" rx="10"/>
+    <text class="group-label" x="622" y="234">SpringboardPageGrid</text>
+    <rect class="box-changed" x="625" y="242" width="590" height="40" rx="6"/><text class="caption" x="635" y="259">cellSize from the grid's own bounds (÷ rows / columns, truncated)</text><text class="caption" x="635" y="275">→ cellFrame, itemIndex, making room, closing up</text>
+    <path class="arrow" d="M 920 184 L 920 242"/>
+
+    <rect class="group" x="10" y="300" width="1220" height="70" rx="10"/>
+    <text class="group-label" x="22" y="320">Unchanged</text>
+    <rect class="box-kept" x="25" y="328" width="590" height="32" rx="6"/><text class="caption" x="35" y="349">SpringboardIOSFolderMetrics (iOS panel)</text>
+    <rect class="box-kept" x="625" y="328" width="590" height="32" rx="6"/><text class="caption" x="635" y="349">injected geometry (reservesDockRoom = true)</text>
   </svg>
   </div>
-  <p class="figure-caption">宿主的回答随 metrics 输入到达 15 的面板几何；只有不给 Dock 留位置、且伸完会低于 30 点时才不伸。</p>
+  <p class="figure-caption">宿主的回答随 metrics 输入到达 15 的面板几何；只有不给 Dock 留位置、且伸完会低于 30 点时才不伸。页格子按自己的大小算格子，界面层的落点与补位跟着变矮的行走。</p>
 </section>
 
 <section id="interface">
@@ -281,14 +287,14 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
   <ul>
     <li><code>SpringboardMetrics.Input</code> 带上宿主的 <code>reservesDockRoom</code>：便利构造照传，原来的构造默认为真（直接构造 metrics 的三十来个测试不变）。</li>
     <li>15 的面板往下伸 30 点之前多看一条：不给 Dock 留位置时，伸完底边离屏幕底边会不到 <code>SpringboardMetrics.edgeGap</code>（30 点），就不伸。给 Dock 留位置时（注入版，含 Dock 在侧边）照 15 原样伸。</li>
-    <li>不伸时走 15 公式里已有的那条路：底边停在居中的位置，页矮 30 点，每行矮 30 / 行数；拖动落点的偏差与侧边 Dock 时相同，不另做处理。</li>
+    <li>不伸时走 15 公式里已有的那条路：底边停在居中的位置，页矮 30 点，每行矮 30 / 行数。</li>
+    <li>页格子的 <code>cellSize</code> 改成按它自己的 bounds 算，公式与页格子排图标的一样（除以行列数后取整）；还没排过版、bounds 为空时退回主页的格子。主页的页与满格的文件夹页算出来就是主页的格子，不变；不伸的文件夹页从此落点、让位、补位都对得上。</li>
     <li>4 行及以下的文件夹伸完底边仍在 30 点以上，照伸，与现在相同。</li>
   </ul>
   <h3>非目标</h3>
   <ul>
     <li><strong>注入版不变</strong>：Dock 露在面板下面那一条上，伸到 Dock 上沿是 15 的样子；Dock 在侧边时铺到底边也是 15 的样子。</li>
     <li><strong>不挪面板顶上的留白来保住格子高度</strong>：那样几何不再照 15，用户选了不伸。</li>
-    <li><strong>不修拖动落点的那几点偏差</strong>：侧边 Dock 时就有，已记在已知降级里，单独处理。</li>
   </ul>
 </section>
 
@@ -301,6 +307,8 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
       <tr><td><code>SpringboardCore/Interface/SpringboardMetrics.swift</code> · <code>SpringboardMetrics.Input</code></td><td><span class="tag tag-changed">修改</span></td><td>加 <code>reservesDockRoom: Bool</code>；原构造多一个默认为 <code>true</code> 的参数，便利构造把宿主的值传进来</td><td>面板要知道有没有给 Dock 留位置</td><td class="numeric">1</td></tr>
       <tr><td><code>SpringboardCore/Interface/SpringboardFolderMetrics.swift</code> · <code>SpringboardFolderMetrics.init</code></td><td><span class="tag tag-changed">修改</span></td><td>往下伸 30 点的条件加上「留位置，或伸完底边仍不低于 <code>edgeGap</code>」</td><td>独立版满 5 行时留出底边</td><td class="numeric">1</td></tr>
       <tr><td><code>Tests/…SpringboardCoreTests/SpringboardFolderMetricsTests.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>步骤 1 的几何用例</td><td>行为清单</td><td class="numeric">1</td></tr>
+      <tr><td><code>SpringboardCore/Interface/SpringboardPageGrid.swift</code> · <code>SpringboardPageGrid.cellSize</code></td><td><span class="tag tag-changed">修改</span></td><td>从存主页的格子改成按网格自己的 bounds 算，bounds 为空时退回主页的格子</td><td>不伸的文件夹页每行比主页矮，界面层要用页格子实际的格子</td><td class="numeric">2</td></tr>
+      <tr><td><code>Tests/…SpringboardCoreTests/SpringboardFolderPageCellTests.swift</code></td><td><span class="tag tag-added">新增</span></td><td>步骤 2 的用例</td><td>行为清单</td><td class="numeric">2</td></tr>
       <tr><td><code>Documentations/Internal/StandaloneLaunchpad.md</code></td><td><span class="tag tag-changed">修改</span></td><td>「网格不给 Dock 留位置」一段里满 5 行文件夹的说法改成留底边；「验证」补本次截图</td><td>文档与代码同批</td><td class="numeric">1、C1</td></tr>
       <tr><td><code>Documentations/Evolutions/draft-standalone-fills-dock-strip.md</code>（与 <code>.html</code>）</td><td><span class="tag tag-changed">修改</span></td><td>后续项里「满 5 行的 15 式文件夹面板铺到屏幕底边」改成指向本提案</td><td>那条后续项由本提案处理</td><td class="numeric">1</td></tr>
     </tbody>
@@ -311,7 +319,7 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
 <section id="design">
   <h2>详细设计</h2>
   <details>
-    <summary>Input 的新字段与面板公式的条件</summary>
+    <summary>Input 的新字段、面板公式的条件与页格子的格子</summary>
     <div class="details-body">
 <pre><code>// SpringboardMetrics.swift
 package struct Input: Sendable, Equatable {
@@ -330,6 +338,15 @@ let stretchedBottom = folderY - 30
 if folderY &gt; 30, metrics.input.reservesDockRoom || stretchedBottom &gt;= SpringboardMetrics.edgeGap {
     folderY = stretchedBottom
     folderHeight += 30
+}
+
+// SpringboardPageGrid.swift
+/// The size the grid gives each cell: its bounds over its rows and columns, truncated, as
+/// `-[ECGridLayer layout]` does; the main grid's cell until the grid is first laid out.
+var cellSize: CGSize {
+    let bounds = gridLayer.bounds
+    guard bounds.width &gt; 0, bounds.height &gt; 0 else { return metricsCellSize }
+    return CGSize(width: CGFloat(Int(bounds.width / CGFloat(columnCount))), height: CGFloat(Int(bounds.height / CGFloat(rowCount))))
 }</code></pre>
     </div>
   </details>
@@ -342,7 +359,8 @@ if folderY &gt; 30, metrics.input.reservesDockRoom || stretchedBottom &gt;= Spri
     <div class="details-body">
       <ul>
         <li><strong>面板的几何</strong>：<code>SpringboardFolderMetrics(metrics:applicationCount:isDragging:)</code> 按行数算 <code>folderHeight = 行数 × 格子高 + 主页底边距 + 主页顶边距 + 30</code>，在 <code>springboardFrame</code> 里竖直居中得 <code>folderY</code>；<code>folderY &gt; 30</code> 时 <code>folderY -= 30</code>、<code>folderHeight += 30</code>。面板里的滚动层、页、磨砂方块都按 <code>folderHeight - 30</code> 算，所以伸了这 30 点，页高才正好等于「行数 × 主页格子高」；不伸时页矮 30 点，页格子按自己的 bounds 排，每行矮 30 / 行数。唯一的调用方是 15 的面板 <code>SpringboardFolderPanel</code>；iOS 式面板用自己的 <code>SpringboardIOSFolderMetrics</code>，不受影响。</li>
-        <li><strong>「不伸」本来就是 15 的一条路</strong>：Dock 在左右两侧时网格从离底边 30 点处开始，满 5 行的面板居中后底边常常正好在 30 点、不满足「超过 30」，于是不伸，格子比主页矮 6 点；复刻照做，记在复刻实现说明的「已知降级」里（拖动时界面按主页的格子算落点与让位，会偏几点）。</li>
+        <li><strong>「不伸」本来就是 15 公式里的一条路</strong>：居中后底边离屏幕底边不超过 30 点时就不伸，页矮 30 点、格子比主页矮。复刻实现说明的「已知降级」推断 Dock 在侧边时会走到这条路；按公式，1920×1080 上侧边 Dock 的满 5 行面板其实照样伸到底（<code>folderFrame.minY == 2</code>）。</li>
+        <li><strong>界面层按主页的格子算文件夹页</strong>：<code>SpringboardPageGrid</code> 的 <code>cellSize</code> 取的是主页的 <code>metrics.cellSize</code>，<code>cellFrame(at:)</code>、落点换算（<code>SpringboardDragging.itemIndex</code>）、拖动让位、删除后的补位与卸载失败后放回都用它；而页格子（Dock 的 <code>ECGridLayer</code> 与替身）按自己的 bounds 除以行列数取整排图标。伸了 30 点时两者相等；不伸时每行差 6 点，到第 5 行差 30 点，第 5 行上沿 24 点的落点会算进第 4 行。</li>
         <li><strong>按公式核算测试 MacBook 上的数</strong>（1920×1080，7 列 5 行，主页格子 215×186，顶边距 35、底边距 52，取自 C1 自检的 metrics）：</li>
       </ul>
       <div class="table-wrap">
@@ -368,7 +386,7 @@ if folderY &gt; 30, metrics.input.reservesDockRoom || stretchedBottom &gt;= Spri
   <ul>
     <li>独立版里满 5 行的 15 式文件夹面板底边离屏幕底边约 30 点，不再贴边；面板里每行比主页矮约 6 点（1920×1080 上 180 对 186），图标大小不变。</li>
     <li>4 行及以下的文件夹、iOS 式文件夹、注入版都没有变化。</li>
-    <li>拖进这样的面板时落点偏几点，与 Dock 在侧边时相同。</li>
+    <li>在这样的面板里拖动、删除 App 时，落点、让位与补位都落在面板实际的格子上。</li>
   </ul>
   <h3>可发现性</h3>
   <p>改动即生效，没有设置项。</p>
@@ -392,6 +410,20 @@ if folderY &gt; 30, metrics.input.reservesDockRoom || stretchedBottom &gt;= Spri
         <li>证据：四条 <code>swift test --filter</code> → 退出码 0；改前只有 <code>standaloneFullFolderStopsAboveTheBottomEdge</code> 失败，另三条是守护，分别在「只看 30 点」「只看留没留位置」「留了位置反而不伸」三种临时改坏下失败。全量 <code>swift test</code>（967 个）退出码 0；两个 scheme 的 <code>RunScript.sh</code> 退出码 0，切片 <code>x86_64 arm64 arm64e</code></li>
       </ul>
     </li>
+    <li><strong>界面层按页格子实际的大小算格子</strong>（已完成） —— 改动地图里步骤 2 的各行
+      <ul>
+        <li>依赖：步骤 1</li>
+        <li>行为：
+          <ul>
+            <li><code>folderPageCellsMatchTheGridLayout</code>：独立版满 5 行的文件夹页里，<code>cellFrame(at:)</code> 与每个图标实际的 frame 一致，格高 180</li>
+            <li><code>dropNearTheTopOfTheLastRowLandsInIt</code>：落点在第 5 行上沿往下 5 点处时，换算出第 5 行的第一个</li>
+            <li><code>mainPageCellsStayTheMetricsCells</code>：主页的格子仍是 <code>metrics.cellSize</code>，与图标实际的 frame 一致</li>
+          </ul>
+        </li>
+        <li>验收：<code>queued-build swift test --filter SpringboardFolderPageCellTests</code> → 退出码 0；全量退出码 0（只有单元测试）</li>
+        <li>证据：三条 <code>swift test --filter SpringboardFolderPageCellTests</code> → 退出码 0；改前文件夹页两条失败（35 个格子全对不上、第 5 行上沿的落点算进第 4 行），主页那条是守护、改前改后都过；全量 <code>swift test</code>（970 个）退出码 0，两个 scheme 的 <code>RunScript.sh</code> 退出码 0</li>
+      </ul>
+    </li>
   </ol>
   <div class="callout callout-note">
     <p class="callout-title">C1. 检查点：测试 MacBook 上独立版满 5 行的 15 式文件夹留出底边（已完成） —— 依赖：步骤 1</p>
@@ -403,16 +435,16 @@ if folderY &gt; 30, metrics.input.reservesDockRoom || stretchedBottom &gt;= Spri
 <section id="results">
   <h2>实测结果</h2>
   <ul>
-    <li><strong>完整验证</strong>：<code>queued-build swift test</code>（全量 967 个）退出码 0；两个 scheme 的 <code>RunScript.sh</code> 退出码 0，daemon 与 payload 切片 <code>x86_64 arm64 arm64e</code>。</li>
+    <li><strong>完整验证</strong>：<code>queued-build swift test</code>（全量 970 个）退出码 0；两个 scheme 的 <code>RunScript.sh</code> 退出码 0，daemon 与 payload 切片 <code>x86_64 arm64 arm64e</code>。</li>
     <li><strong>测试机</strong>（MacBook 27.2.1，1920×1080，Dock 在下方、默认大小）：满 5 行的「其他」面板下沿离屏幕底边约 32 点（公式算 31），圆角完整；行距比主页略紧，与公式算的每行 180 对 186 一致。</li>
-    <li><strong>没做的验证</strong>：拖进这样的面板时落点的偏差没在真机上试（与侧边 Dock 时相同，记在复刻实现说明的已知降级里）；26 虚拟机没跑。</li>
+    <li><strong>没做的验证</strong>：在这样的面板里拖动、删除 App 没在真机上试（单元测试核对了格子与落点）；26 虚拟机没跑。</li>
   </ul>
 </section>
 
 <section id="log">
   <h2>决策日志</h2>
   <details>
-    <summary>6 条，最近一条：用户批准，开始实现</summary>
+    <summary>8 条，最近一条：前期调研里「Dock 在侧边时常常不伸」改成按公式核算的结论</summary>
     <div class="details-body">
       <div class="table-wrap">
       <table>
@@ -424,6 +456,8 @@ if folderY &gt; 30, metrics.input.reservesDockRoom || stretchedBottom &gt;= Spri
           <tr><td class="numeric">2026-12-20</td><td>由 metrics 的输入带上 <code>reservesDockRoom</code>，不按「厚度为 0」猜是不是独立版</td><td>与上一份提案同理：「Dock 多厚」和「给不给它留位置」是两件事</td></tr>
           <tr><td class="numeric">2026-12-20</td><td>只在伸完会低于 30 点时才不伸，4 行及以下照伸</td><td>不伸会让每行变矮，只在必须时才付这个代价</td></tr>
           <tr><td class="numeric">2026-12-20</td><td>用户批准，开始实现</td><td>看过简报后批准；在当前会话里做，带验收</td></tr>
+          <tr><td class="numeric">2026-12-20</td><td>界面层的页格子按自己的 bounds 算格子，与页格子排图标同一公式；撤掉「不修落点偏差」那条非目标</td><td>自审发现不伸时界面层仍按主页 186 点的格子算，补位、让位、落点到第 5 行差 30 点，比起草时说的「偏几点」严重；用户看过后选修</td></tr>
+          <tr><td class="numeric">2026-12-20</td><td>前期调研里「Dock 在侧边时常常不伸」改成按公式核算的结论</td><td>1920×1080 上侧边 Dock 的满 5 行面板其实照样伸到底</td></tr>
         </tbody>
       </table>
       </div>
