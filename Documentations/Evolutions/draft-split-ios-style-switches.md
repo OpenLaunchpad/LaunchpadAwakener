@@ -475,11 +475,11 @@ protocol SpringboardOpenFolder {
    - 行为：`launchpad15PanelUsesGlassWhenGlassIsOn`；`launchpad15PanelGlassGrowsFromPlateInTheSameTransactionAsTheMask`；`launchpad15PanelGlassTurnsBackWithACloseWhileOpening`；`launchpad15PanelKeepsWhiteTintWhenGlassIsOff`；`launchpad15PanelGlassSitsOutsideTheMask`；`searchFieldIsCapsuleOnlyWhenGlassIsOn`；`searchFieldIsLaunchpad15FieldWhenGlassIsOffWhateverElseIsOn`；`hostsSearchTextAtTheGeometryOfTheFieldShown`
    - 验收：`queued-build swift test --filter "SpringboardFolderAnimationTests|SpringboardSearchCapsuleTests"` → 退出码 0；全量退出码 0；独立版 `--self-check` 在测试 MacBook 上写出四项与搜索框（胶囊或 15 的框）并入 C1
    - 证据：`--filter "SpringboardFolderAnimationTests|SpringboardSearchCapsuleTests"` 19 个测试退出码 0（改前面板的 5 条编译不过、胶囊与托管框共 3 例失败）；全量退出码 0（590 个）。独立版 `--self-check` 与只开玻璃的实机样子并入 C1
-5. **角标与秒针的开关** —— `putClockSecondHand` / `startLiveIcons` / `putBadge`、`showsClockSecondHand`、`setStatusLabel`、`SpringboardBadgeLayerTests`、`LiveIconRendererTests`
+5. **角标与秒针的开关**（已完成） —— `putClockSecondHand` / `startLiveIcons` / `putBadge`、`showsClockSecondHand`、`setStatusLabel`、`SpringboardBadgeLayerTests`、`LiveIconRendererTests`
    - 依赖：步骤 1
    - 行为：`drawsIOSBadgeWithIOSBadgesAlone`；`drawsHostBadgeWhenIOSBadgesIsOffEvenWithIOSFolders`；`groupsFolderBadgeDigitsOnlyWithIOSBadges`；`sweepsSecondHandOnlyWithIOSBadges`；`honoursPluginSecondHandPreferenceWhenIOSBadgesIsOff`
    - 验收：`queued-build swift test --filter "SpringboardBadgeLayerTests|LiveIconRendererTests"` → 退出码 0；全量退出码 0；自检日志里的时钟出图与秒针并入 C1
-   - 证据：
+   - 证据：`--filter "SpringboardBadgeLayerTests|LiveIconRendererTests"` 32 个测试退出码 0（改前 5 条新测试 10 个问题）；全量退出码 0（595 个）；源码里不再有 `style == .ios` 这类整体判断。自检日志里的时钟出图与秒针并入 C1
 6. **两个 App 的四行开关与写入时迁移** —— `LaunchpadStyleSetting`、`LaunchpadStyleSettingTests`、`ControlPanelViewController`、`StandaloneSettings`、文档各行
    - 依赖：步骤 1
    - 行为：`readsFourSwitchesFromTheirKeys`；`readsLegacyIOSValueAsAllFourOn`；`firstChangeWritesAllFourKeysAndRemovesLegacyKey`；`writesFalseForSwitchesTurnedOff`；`refreshReadsBackValuesChangedInTerminal`；`refreshDoesNotWrite`

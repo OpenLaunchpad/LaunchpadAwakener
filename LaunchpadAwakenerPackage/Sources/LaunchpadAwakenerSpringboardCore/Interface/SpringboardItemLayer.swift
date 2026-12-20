@@ -608,28 +608,29 @@ final class SpringboardItemLayer: CALayer {
 
     /// The badge's label; nil without a badge.
     private(set) var statusLabel: String?
-    /// The badge, made when a label first comes and dropped when it goes. In macOS 15's style it is 15's
-    /// `statusLayer` (`-[ECSBItemLayer setStatus:]`, 15.5 `0x100021638`), from the host's layer factory; in the iOS
-    /// style a ``SpringboardBadgeLayer``. Either way it is on top of the jitter layer, so that it shakes with the icon
+    /// The badge, made when a label first comes and dropped when it goes. Without the iOS badges option it is 15's
+    /// `statusLayer` (`-[ECSBItemLayer setStatus:]`, 15.5 `0x100021638`), from the host's layer factory; with it a
+    /// ``SpringboardBadgeLayer``. Either way it is on top of the jitter layer, so that it shakes with the icon
     /// in jiggle mode and is carried with it in a drag, but outside the picture's group blending. 15's is laid out on
     /// the icon's resting frame, a folder's whole icon rather than its frosted square, as 15's was on its picture
     /// (`-[ECSBItemLayer layout]`, `0x100020A14`); the iOS one on the icon's rounded square, a folder's frosted square.
     private(set) var statusLabelLayer: CALayer?
-    /// The appearance the badge was last given; a new one recolours it in either style.
+    /// The appearance the badge was last given; a new one recolours either kind of badge.
     private var statusLabelAppearance: SpringboardBadgeAppearance?
 
-    /// Where the iOS style's badge is laid out against: the rounded square of an application's icon, or the
+    /// Where SpringBoard's badge, the iOS badges option's, is laid out against: the rounded square of an application's icon, or the
     /// frosted square that is a folder's.
     private var badgeShapeFrame: CGRect {
         isFolder ? folderBackdropFrame : Self.iconShapeFrame(forIconFrame: iconFrame)
     }
 
-    /// Shows `label` on the icon in `style`'s badge, or takes the badge away for nil. `appearance` colours the badge
-    /// and, when it changes, recolours it in place: the iOS style's, and the replica of the Dock's; the Dock's own
-    /// follows the Dock's settings by itself.
-    /// In the iOS style an `animated` badge pops in, crossfades a new label and pops out, as SpringBoard's does;
-    /// macOS 15's never animates. A badge of the other style is replaced. macOS 15's badge comes from `layerFactory`,
-    /// the host's unless a test hands over another.
+    /// Shows `label` on the icon in `style`'s badge — SpringBoard's with the iOS badges option, macOS 15's without
+    /// it; the other options play no part — or takes the badge away for nil. `appearance` colours the badge and,
+    /// when it changes, recolours it in place: SpringBoard's, and the replica of the Dock's; the Dock's own follows
+    /// the Dock's settings by itself.
+    /// With the iOS badges option an `animated` badge pops in, crossfades a new label and pops out, as SpringBoard's
+    /// does; macOS 15's never animates. A badge of the other kind is replaced. macOS 15's badge comes from
+    /// `layerFactory`, the host's unless a test hands over another.
     func setStatusLabel(
         _ label: String?,
         style: SpringboardStyle = .launchpad15,
@@ -637,7 +638,8 @@ final class SpringboardItemLayer: CALayer {
         animated: Bool = false,
         layerFactory: any SpringboardLayerFactory = SpringboardHostSystem.layerFactory
     ) {
-        let isOfOtherStyle = statusLabelLayer.map { ($0 is SpringboardBadgeLayer) != (style == .ios) } ?? false
+        let drawsIOSBadge = style.contains(.iOSBadges)
+        let isOfOtherStyle = statusLabelLayer.map { ($0 is SpringboardBadgeLayer) != drawsIOSBadge } ?? false
         let isRecoloured = statusLabelLayer != nil && statusLabelAppearance != appearance
         guard label != statusLabel || isOfOtherStyle || isRecoloured || (label != nil && statusLabelLayer == nil) else { return }
         CATransaction.begin()
@@ -658,7 +660,7 @@ final class SpringboardItemLayer: CALayer {
             statusLabelLayer = nil
             return
         }
-        if style != .ios {
+        if !drawsIOSBadge {
             if statusLabelLayer == nil {
                 guard let newStatusLabelLayer = layerFactory.makeStatusLabelLayer(scaleFactor: Float(contentsScale), appearance: appearance) else {
                     // No badge to show it on: hold no label either, so that nothing counts this icon as showing one.
@@ -713,7 +715,7 @@ final class SpringboardItemLayer: CALayer {
 
     // MARK: - Clock's second hand
 
-    /// The iOS style's sweeping second hand, over the Clock's picture: in the picture's group, so that it is above
+    /// The iOS badges option's sweeping second hand, over the Clock's picture: in the picture's group, so that it is above
     /// the picture and shakes with it, laid out on the icon's rounded square as the picture is laid out on its frame.
     private(set) var clockSecondHandLayer: SpringboardClockSecondHandLayer?
 

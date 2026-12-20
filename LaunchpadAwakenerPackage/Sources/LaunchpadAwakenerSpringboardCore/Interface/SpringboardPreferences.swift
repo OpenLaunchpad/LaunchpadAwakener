@@ -150,12 +150,12 @@ package enum SpringboardPreferences {
     }
 
     /// `com.apple.clock.docktile.showSecondHand`, which Clock's plug-in reads before each redraw: whether its icon
-    /// shows a second hand, redrawn each second. Off unless set, as in the plug-in. Only macOS 15's style reads
-    /// it; the iOS style never draws a second hand into the icon, redrawing it each second costs too much for a
-    /// hand that is to sweep.
+    /// shows a second hand, redrawn each second. Off unless set, as in the plug-in. It is read only without the
+    /// iOS badges option, whatever the other options; with it the second hand sweeps over the icon instead and is
+    /// never drawn into it, redrawing it each second costs too much for a hand that is to sweep.
     /// `defaults write com.apple.dock.extra com.apple.clock.docktile.showSecondHand -bool YES` turns it on.
     static func showsClockSecondHand(style: SpringboardStyle, in preferences: UserDefaults) -> Bool {
-        style != .ios && preferences.bool(forKey: "com.apple.clock.docktile.showSecondHand")
+        !style.contains(.iOSBadges) && preferences.bool(forKey: "com.apple.clock.docktile.showSecondHand")
     }
 
     /// `springboard-edit-group-title`: whether clicking an open folder's title renames it. On unless set.

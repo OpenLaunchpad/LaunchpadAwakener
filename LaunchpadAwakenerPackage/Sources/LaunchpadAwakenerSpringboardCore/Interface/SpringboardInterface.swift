@@ -543,11 +543,12 @@ final class SpringboardInterface {
         return SpringboardIconProvider.legacyIcon(from: application.legacyIconPNGData)
     }
 
-    /// The iOS style's Clock sweeps a second hand of its own over its picture, from the current second; each time the
-    /// Clock's icon is put — each minute, and after a clock, time zone or appearance change — the sweep starts anew
-    /// from the time then, and its colour follows the icon style. Every other icon, and macOS 15's style, has none.
+    /// With the iOS badges option the Clock sweeps a second hand of its own over its picture, from the current
+    /// second; each time the Clock's icon is put — each minute, and after a clock, time zone or appearance change —
+    /// the sweep starts anew from the time then, and its colour follows the icon style. Every other icon, and the
+    /// Clock without the option, has none.
     private func putClockSecondHand(in itemLayer: SpringboardItemLayer, for application: LaunchpadApplication) {
-        guard style == .ios, LiveIconRenderer.kind(forBundleIdentifier: application.bundleIdentifier) == .clock else {
+        guard style.contains(.iOSBadges), LiveIconRenderer.kind(forBundleIdentifier: application.bundleIdentifier) == .clock else {
             itemLayer.removeClockSecondHand()
             return
         }
@@ -582,7 +583,8 @@ final class SpringboardInterface {
     /// zone or the language changes, they are asked for again, and whatever has changed is rendered anew. A new icon
     /// appearance redraws every icon in it. ``tearDown()`` stops it.
     ///
-    /// - Parameter clockPreferences: Where the Clock's second-hand preference is read, in macOS 15's style only.
+    /// - Parameter clockPreferences: Where the Clock's second-hand preference is read, without the iOS badges option
+    ///   only.
     func startLiveIcons(
         notificationCenter: NotificationCenter = .default,
         iconAppearanceNotificationCenter: NotificationCenter = SpringboardLiveIcons.systemIconAppearanceNotificationCenter,
@@ -723,7 +725,7 @@ final class SpringboardInterface {
     /// Takes an update from the badge source and gives a new badge to every icon it changed: the applications it
     /// names, wherever they show, and the folders holding them.
     ///
-    /// In the iOS style a change pops its badges in and out; a source's whole report — which every source sends as it
+    /// With the iOS badges option a change pops its badges in and out; a source's whole report — which every source sends as it
     /// starts, as a showing opens — does not, so that the badges already there appear with their icons.
     func applyBadgeUpdate(_ update: BadgeLabelUpdate) {
         let changedBundleIdentifiers = badgeLabels.apply(update)
@@ -757,14 +759,15 @@ final class SpringboardInterface {
 
     /// An application's badge as the Dock writes it, or a folder's: the sum of its applications' numeric badges, on
     /// every page — plain, as 15's `-[LPGroup _recalculateStatusLabel]` (15.5 `0x10000EE18`) wrote it, or with the
-    /// current locale's grouping separators in the iOS style, as iOS writes it. In the iOS style a badge the source
-    /// has just changed is `animated`; one put as the icon is filled in, or from a whole report, is not.
+    /// current locale's grouping separators with the iOS badges option, as iOS writes it. With that option a badge
+    /// the source has just changed is `animated`; one put as the icon is filled in, or from a whole report, is not.
+    /// The option alone decides, in an open folder of either kind as on the main pages.
     private func putBadge(in itemLayer: SpringboardItemLayer, animated: Bool = false) {
         let label: String? = switch itemLayer.item {
         case .application(let application):
             badgeLabels.displayLabel(forBundleIdentifier: application.bundleIdentifier)
         case .folder(let folder):
-            if style == .ios {
+            if style.contains(.iOSBadges) {
                 badgeLabels.folderLabel(forBundleIdentifiers: folder.applications.map(\.bundleIdentifier))
             } else {
                 badgeLabels.folderCount(forBundleIdentifiers: folder.applications.map(\.bundleIdentifier)).map { String($0) }
