@@ -82,9 +82,16 @@ Sparkle 给后台 App 的一组代理方法：定时检查找到的更新先交�
 
 ### iOS style（iOS 风格）
 
-Launchpad 的另一种样式，与默认的「15 的样子」相对：图标打开时像 iOS 解锁那样从屏幕外围飞进格位、收起时飞出，搜索框是一枚液态玻璃的小胶囊。由 `com.apple.dock` 域的 `springboard-style` 键切换（值为 `ios` 时是 iOS 风格，其他或没有时是 15 的），两个 App 的设置里各有一个开关写它。每次打开读一次、存进那次的界面（`SpringboardInterface.style`），显示期间改开关只影响下一次打开。整屏背景两种样式下都是 15 的模糊壁纸。代码里的枚举是 `SpringboardStyle`（`.launchpad15` / `.ios`），键名与取值定义在 `LaunchpadStyleIdentity`。
+与默认的「15 的样子」相对的四个样式开关的总称，四项各自独立、可以任意组合，默认都关：
 
-- **主要出现在**：`LaunchpadAwakenerShared/LaunchpadStyleIdentity.swift`、`LaunchpadAwakenerSpringboardCore/Interface/SpringboardPreferences.swift`、[提案](Evolutions/draft-ios-style-foundation.md)
+- **iOS 打开动画**（`springboard-ios-opening-animation`）：图标打开时像 iOS 解锁那样从屏幕外围飞进格位、收起时飞出。
+- **iOS 文件夹**（`springboard-ios-folders`）：3×3 的文件夹面板、每 9 个一页的[显示页](#display-page显示页)、弹簧开合与它的拖动规则。
+- **玻璃**（`springboard-glass`）：文件夹面板、关着的文件夹底板与搜索框三处用自搭的液态玻璃，搜索框是一枚玻璃小胶囊。
+- **iOS 角标与秒针**（`springboard-ios-badges`）：iOS 的角标与时钟上扫动的秒针。
+
+四个键都是 `com.apple.dock` 域里的布尔值，两个 App 的设置里各有四行开关写它们（`LaunchpadStyleSetting`）。键不存在时按旧的单个开关读：旧键 `springboard-style` 是 `ios` 就读作开，所以以前打开「iOS 风格」的用户升级后四项都开；设置里第一次拨动任何一项时写全四个键并删掉旧键。每次打开读一次、存进那次的界面（`SpringboardInterface.style`），显示期间改开关只影响下一次打开。整屏背景不归这几个开关，仍是另一项设置（`springboard-background`）。代码里是 OptionSet `SpringboardStyle`（`.iOSOpeningAnimation`、`.iOSFolders`、`.glass`、`.iOSBadges`；`.launchpad15` 是全关，`.ios` 是全开），键名定义在 `LaunchpadStyleIdentity`。说「iOS 风格」不加限定时指四项全开。
+
+- **主要出现在**：`LaunchpadAwakenerShared/LaunchpadStyleIdentity.swift`、`LaunchpadAwakenerSpringboardCore/Interface/SpringboardPreferences.swift`、`LaunchpadAwakenerSharedUI/LaunchpadStyleSetting.swift`、[提案](Evolutions/draft-ios-style-foundation.md)、[拆成四个开关的提案](Evolutions/draft-split-ios-style-switches.md)
 
 ### Jiggle mode（抖动模式）
 

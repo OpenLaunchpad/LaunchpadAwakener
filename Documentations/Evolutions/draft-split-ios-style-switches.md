@@ -480,11 +480,11 @@ protocol SpringboardOpenFolder {
    - 行为：`drawsIOSBadgeWithIOSBadgesAlone`；`drawsHostBadgeWhenIOSBadgesIsOffEvenWithIOSFolders`；`groupsFolderBadgeDigitsOnlyWithIOSBadges`；`sweepsSecondHandOnlyWithIOSBadges`；`honoursPluginSecondHandPreferenceWhenIOSBadgesIsOff`
    - 验收：`queued-build swift test --filter "SpringboardBadgeLayerTests|LiveIconRendererTests"` → 退出码 0；全量退出码 0；自检日志里的时钟出图与秒针并入 C1
    - 证据：`--filter "SpringboardBadgeLayerTests|LiveIconRendererTests"` 32 个测试退出码 0（改前 5 条新测试 10 个问题）；全量退出码 0（595 个）；源码里不再有 `style == .ios` 这类整体判断。自检日志里的时钟出图与秒针并入 C1
-6. **两个 App 的四行开关与写入时迁移** —— `LaunchpadStyleSetting`、`LaunchpadStyleSettingTests`、`ControlPanelViewController`、`StandaloneSettings`、文档各行
+6. **两个 App 的四行开关与写入时迁移**（已完成） —— `LaunchpadStyleSetting`、`LaunchpadStyleSettingTests`、`ControlPanelViewController`、`StandaloneSettings`、文档各行
    - 依赖：步骤 1
    - 行为：`readsFourSwitchesFromTheirKeys`；`readsLegacyIOSValueAsAllFourOn`；`firstChangeWritesAllFourKeysAndRemovesLegacyKey`；`writesFalseForSwitchesTurnedOff`；`refreshReadsBackValuesChangedInTerminal`；`refreshDoesNotWrite`
    - 验收：`queued-build swift test --filter LaunchpadStyleSettingTests` → 退出码 0；两个 scheme 的 `queued-build ./RunScript.sh --no-launch` 退出码 0、切片校验通过；测试 MacBook 上 `defaults write com.apple.dock springboard-style ios` 后打开控制面板四项都开，切一项后 `defaults read com.apple.dock` 有四个新键、没有 `springboard-style`；要你看：两边四行开关的位置与文字
-   - 证据：
+   - 证据：`--filter LaunchpadStyleSettingTests` 9 个测试退出码 0（改前新 API 不存在、编译失败）；全量退出码 0（595 个）；两个 scheme 的 RunScript 退出码 0，daemon / payload 切片 x86_64 arm64 arm64e。控制面板四项与迁移的实机核对并入 C1
 
 C1. **检查点：四个开关在两版上各自成立、任意组合都画得通** —— 依赖：步骤 2、3、4、5、6
    - 验收：
