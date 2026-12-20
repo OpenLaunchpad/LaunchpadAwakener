@@ -202,6 +202,7 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
     <li><a href="#impact">影响</a></li>
     <li><a href="#steps">落地步骤</a></li>
     <li><a href="#results">实测结果</a></li>
+    <li><a href="#followups">后续项</a></li>
     <li><a href="#log">决策日志</a></li>
   </ol>
 </nav>
@@ -418,7 +419,7 @@ extension SpringboardMetrics.Input {
   <h3>用户可见变化</h3>
   <ul>
     <li>独立版的网格往下铺满原来空着的那一条：同一块屏上行距变大，图标在不少屏幕上大一档（1920×1080 上从 120 点到 15 的上限 128 点）；Dock 在左右两侧时，网格也不再往那一侧让。</li>
-    <li>5 行的 15 式文件夹面板随网格居中，比原来低约 40 点；原来它的底边对着 Dock 那条线，那条线在独立版里本来就看不见。</li>
+    <li>满 5 行的 15 式文件夹面板随网格变高、下移，按公式算在 1920×1080 上底边离屏幕底边只剩约 1 点：15 的面板离底边 30 点以上时会再往下伸 30 点，原来这一伸停在 Dock 那一条之上，现在那一条归了网格。</li>
     <li>注入版没有任何变化。没有失效的操作习惯。</li>
   </ul>
   <h3>可发现性</h3>
@@ -464,10 +465,18 @@ extension SpringboardMetrics.Input {
   </ul>
 </section>
 
+<section id="followups">
+  <h2>后续项</h2>
+  <ul>
+    <li><strong>满 5 行的 15 式文件夹面板铺到屏幕底边</strong>：按公式算，1920×1080 上面板底边离屏幕底边约 1 点，没在测试机上打开文件夹看过；是否顺眼要用户看一眼。不顺眼时另起一份小提案改独立版的面板位置，注入版不变。</li>
+    <li><strong>没在真机上看的情形</strong>：Dock 在左右两侧、带刘海的屏、多显示器、macOS 26 虚拟机；铺开后的搜索框与 iOS 式文件夹也只在主页截图里看了搜索胶囊。</li>
+  </ul>
+</section>
+
 <section id="log">
   <h2>决策日志</h2>
   <details>
-    <summary>5 条，最近一条：不加开关</summary>
+    <summary>11 条，最近一条：实现完成，待用户看过后收尾</summary>
     <div class="details-body">
       <div class="table-wrap">
       <table>
@@ -478,6 +487,12 @@ extension SpringboardMetrics.Input {
           <tr><td class="numeric">2026-12-20</td><td>由宿主说要不要留位置，不把独立版的厚度直接报成 0</td><td>报成 0 会让独立版自检里的真实 Dock 几何消失，也把「Dock 多厚」和「给它留多少」混成一个值。</td></tr>
           <tr><td class="numeric">2026-12-20</td><td>不留位置时按「Dock 在下方、厚度 0」排</td><td>侧边 Dock 减放大系数的理由是网格变窄，Dock 不占地方时不成立；这样 Dock 在哪一边，网格都一样。</td></tr>
           <tr><td class="numeric">2026-12-20</td><td>不加开关</td><td>独立版里那一条没有用处，没有换回去的需要。</td></tr>
+          <tr><td class="numeric">2026-12-20</td><td>用户批准，开始实现；交给同仓库另一个会话实现，与拆开关并行，用测试 MacBook 前互相知会</td><td>简报看过后批准</td></tr>
+          <tr><td class="numeric">2026-12-20</td><td>实现方式：在当前会话里做，带验收；功能分支从本地 <code>main</code> 切出</td><td>交给本会话时就定了；本地 <code>main</code> 领先远端的提交都等正式收尾，不推送</td></tr>
+          <tr><td class="numeric">2026-12-20</td><td>分离宿主的 <code>reservesDockRoom</code> 做成测试可改、默认 <code>true</code>，另加一条经控制器的测试</td><td>打开、自检、预取都经 <code>metrics(onDisplay:)</code>，只测便利构造守不住这处接线</td></tr>
+          <tr><td class="numeric">2026-12-20</td><td>1920×1080 上图标按实测写成 128 点，不是推算的 136</td><td>推算漏了 15 的图标上限 <code>maximumIconSide</code>（128）；格子 186 高时公式给 138，被截到 128</td></tr>
+          <tr><td class="numeric">2026-12-20</td><td>满 5 行的 15 式文件夹面板照公式铺到屏幕底边，不另做处理，列进后续项</td><td>提案定了文件夹照旧从 metrics 派生；单独挪独立版的面板超出范围，先请用户看效果</td></tr>
+          <tr><td class="numeric">2026-12-20</td><td>实现完成，待用户看过后收尾</td><td>自审两轮，各有两条建议，都是文档对不上，已改；没有代码问题</td></tr>
         </tbody>
       </table>
       </div>
