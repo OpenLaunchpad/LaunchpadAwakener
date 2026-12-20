@@ -131,11 +131,12 @@ extension SpringboardFlyIn {
    - 行为：没有任何键时得到 `standard`；设了某个键，只有那一项变。
    - 行为：越界、NaN、类型不对的值被忽略，其余照常生效，日志写明忽略了哪个键。
    - 行为：显示期间改键不影响这一次，关掉再开才用新值。
-3. **文档与实机**：实现说明加参数表；在测试 MacBook 上设一个键（如 `springboard-fly-in-start-scale -float 2`），打开一次，日志里看到生效的配置，录屏看到图标从 2 倍起飞；删掉键后恢复。
+3. **文档与实机**（已完成）：实现说明加参数表；在测试 MacBook 上设一个键（如 `springboard-fly-in-start-scale -float 2`），打开一次，日志里看到生效的配置，录屏看到图标从 2 倍起飞；删掉键后恢复。
 
 ## 实测结果
 
-实现后填写。
+- **测试 MacBook（27.2.1，注入版开发构建，2026-12-20）**：设 `springboard-fly-in-start-scale -float 2` 与越界的 `springboard-fly-in-depth-damping-ratio -float 3`，打开一次。日志一条 `Ignored springboard-fly-in-depth-damping-ratio: 3 is outside 0.05…1; the fly-in keeps its standard value`，`Shown …` 那条末尾是 `…, iOS badges on, fly-in start-scale 2`；录屏里图标从约两倍大缩回（默认是三倍）。删掉两个键再开一次，`Shown …` 末尾不再列任何 `fly-in` 项。不用重启 Dock。
+- **单元测试**：`SpringboardPreferencesTests` 19 个、`SpringboardFlyInTests` 与 `SpringboardFlyOutVisibilityTests` 32 个全过；参数表与本提案详细设计的表逐项核对。
 
 ## 决策日志
 
