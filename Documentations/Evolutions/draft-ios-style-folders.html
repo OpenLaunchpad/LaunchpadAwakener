@@ -221,19 +221,19 @@ svg .wire-dot-dim { fill: var(--separator); }
 
 <section id="summary">
   <h2>摘要</h2>
-  <p>「iOS 风格」开关打开时，文件夹照 iPhone 的样子开合：</p>
+  <p>「iOS 文件夹」开关（提案《<a href="draft-split-ios-style-switches.md">把「iOS 风格」拆成四个独立开关</a>》的四个开关之一，旧键 <code>springboard-style = ios</code> 读作开）打开时，文件夹照 iPhone 的样子开合：</p>
   <ul>
-    <li>点文件夹，它的图标直接放大成屏幕中央一块 3×3 的液态玻璃面板，里面的小图标长成完整的图标；面板上方是左对齐的粗体标题。</li>
+    <li>点文件夹，它的图标直接放大成屏幕中央一块 3×3 的面板，里面的小图标长成完整的图标；面板上方是左对齐的粗体标题。</li>
     <li>背后的主页模糊并蒙上一层暗色，不缩小、不消失。</li>
     <li>每页 9 个，在面板里左右翻页，页码点在面板底部。</li>
     <li>合上时面板缩回文件夹图标，图标从面板的大小一路缩回原处。</li>
-    <li>关着的文件夹图标底板也是玻璃。</li>
+    <li>「玻璃」开关也开着时，面板与关着的文件夹图标底板是玻璃。</li>
   </ul>
   <p>布局库不变，切换开关不改用户的文件夹；默认模式仍是 15 的通栏面板。</p>
   <div class="callout callout-note">
     <ul>
       <li><strong>所属愿景</strong>：<a href="../Visions/IOSStyleLaunchpad.md">iOS 风格的 Launchpad</a></li>
-      <li><strong>关联提案</strong>：<a href="draft-ios-style-foundation.md">iOS 风格开关、液态玻璃、搜索胶囊与飞入动画</a>（用它的开关与 <code>SpringboardGlassLayer</code>）、<a href="draft-badges-and-live-icons.md">补上 macOS 15 的 App 角标与日历、时钟的实时图标</a>（文件夹的角标）</li>
+      <li><strong>关联提案</strong>：<a href="draft-ios-style-foundation.md">iOS 风格开关、液态玻璃、搜索胶囊与飞入动画</a>（用它的开关与 <code>SpringboardGlassLayer</code>）、<a href="draft-badges-and-live-icons.md">补上 macOS 15 的 App 角标与日历、时钟的实时图标</a>（文件夹的角标）、<a href="draft-split-ios-style-switches.md">把「iOS 风格」拆成四个独立开关</a>（文件夹归其中的「iOS 文件夹」开关）</li>
       <li><strong>实现分支 / PR</strong>：<code>feature/ios-style-folders</code>（叠在 <code>feature/badges-and-live-icons</code> 上）</li>
       <li><strong>配套文档</strong>：实现说明 <a href="../Internal/LaunchpadReplica.md">Launchpad 复刻</a>（iOS 风格的文件夹：几何、显示页、开与合、拖进拖出、改名框）</li>
       <li><strong>网页版</strong>：同目录同名的 <code>.html</code>（即本页）</li>
@@ -249,30 +249,34 @@ svg .wire-dot-dim { fill: var(--separator); }
     <li><i class="swatch swatch-changed"></i>修改</li>
   </ul>
   <div class="figure">
-  <svg viewBox="0 0 1000 440" role="img" aria-label="Module changes">
-    <rect class="group" x="10" y="10" width="980" height="305" rx="10"/>
+  <svg viewBox="0 0 1000 580" role="img" aria-label="Module changes">
+    <rect class="group" x="10" y="10" width="980" height="445" rx="10"/>
     <text class="group-label" x="22" y="30">LaunchpadAwakenerSpringboardCore/Interface</text>
 
     <rect class="box-changed" x="25" y="45" width="460" height="44" rx="6"/><text x="35" y="63">SpringboardInterface</text><text class="caption" x="35" y="80">style → which SpringboardOpenFolder</text>
     <rect class="box-changed" x="25" y="115" width="460" height="44" rx="6"/><text x="35" y="133">SpringboardInterface+Dragging</text><text class="caption" x="35" y="150">drop edits mapped through SpringboardFolderDisplayPages</text>
     <rect class="box-added" x="25" y="185" width="460" height="44" rx="6"/><text x="35" y="203">SpringboardFolderDisplayPages</text><text class="caption" x="35" y="220">stored pages ⇄ flat order ⇄ display pages of 9</text>
-    <rect class="box-changed" x="25" y="255" width="460" height="44" rx="6"/><text x="35" y="273">SpringboardItemLayer</text><text class="caption" x="35" y="290">.ios: glass plate under 15's thumbnail grid</text>
+    <rect class="box-changed" x="25" y="255" width="460" height="58" rx="6"/><text x="35" y="273">SpringboardItemLayer</text><text class="caption" x="35" y="290">.ios: glass plate under 15's thumbnail grid</text><text class="caption" x="35" y="304">+ folderIconZoom while closing</text>
+    <rect class="box-added" x="25" y="325" width="460" height="44" rx="6"/><text x="35" y="343">SpringboardFolderIconZoom</text><text class="caption" x="35" y="360">closing: plate and thumbnail grid zoom back from the panel's shape</text>
+    <rect class="box-changed" x="25" y="395" width="460" height="44" rx="6"/><text x="35" y="413">SpringboardGlassLayer</text><text class="caption" x="35" y="430">+ animateShape(from:to:animation:) for the spring</text>
 
     <rect class="box-added" x="515" y="45" width="460" height="44" rx="6"/><text x="525" y="63">SpringboardOpenFolder (protocol)</text><text class="caption" x="525" y="80">open / close / restore / hit tests / pages / title editing</text>
     <rect class="box-changed" x="560" y="115" width="415" height="44" rx="6"/><text x="570" y="133">SpringboardFolderPanel</text><text class="caption" x="570" y="150">conforms; macOS 15 behaviour unchanged</text>
     <rect class="box-added" x="560" y="185" width="415" height="44" rx="6"/><text x="570" y="203">SpringboardIOSFolderPanel</text><text class="caption" x="570" y="220">glass panel (SpringboardGlassLayer), 3 × 3 pages, spring zoom</text>
     <rect class="box-added" x="515" y="255" width="460" height="44" rx="6"/><text x="525" y="273">SpringboardIOSFolderMetrics</text><text class="caption" x="525" y="290">panel = 3w + s × 3h + 52, radius = width × 55/487</text>
+    <rect class="box-changed" x="515" y="325" width="460" height="58" rx="6"/><text x="525" y="343">SpringboardFolderMetrics</text><text class="caption" x="525" y="360">+ thumbnailFrames(inBackdrop:), thumbnailSpacing</text><text class="caption" x="525" y="374">15's grid, both styles</text>
 
     <path class="arrow" d="M 485 67 L 513 67"/>
     <path class="arrow" d="M 255 159 L 255 183"/>
     <path class="arrow" d="M 560 137 L 540 137 L 540 91"/>
     <path class="arrow" d="M 560 207 L 528 207 L 528 91"/>
+    <path class="arrow" d="M 255 313 L 255 323"/>
 
-    <rect class="group" x="10" y="335" width="980" height="95" rx="10"/>
-    <text class="group-label" x="22" y="355">LaunchpadAwakenerShared / TextInputCore / PayloadCore</text>
-    <rect class="box-changed" x="25" y="370" width="460" height="44" rx="6"/><text x="35" y="388">TextInputFieldConfiguration</text><text class="caption" x="35" y="405">+ fontWeight?, alignment?  (optional, default = today)</text>
-    <rect class="box-changed" x="515" y="370" width="460" height="44" rx="6"/><text x="525" y="388">TextInputService / SpringboardRemoteTextField</text><text class="caption" x="525" y="405">pass and apply them</text>
-    <path class="arrow" d="M 515 392 L 487 392"/>
+    <rect class="group" x="10" y="475" width="980" height="95" rx="10"/>
+    <text class="group-label" x="22" y="495">LaunchpadAwakenerShared / TextInputCore / PayloadCore</text>
+    <rect class="box-changed" x="25" y="510" width="460" height="44" rx="6"/><text x="35" y="528">TextInputFieldConfiguration</text><text class="caption" x="35" y="545">+ fontWeight?, alignment?  (optional, default = today)</text>
+    <rect class="box-changed" x="515" y="510" width="460" height="44" rx="6"/><text x="525" y="528">TextInputService / SpringboardRemoteTextField</text><text class="caption" x="525" y="545">pass and apply them</text>
+    <path class="arrow" d="M 515 532 L 487 532"/>
   </svg>
   </div>
   <p class="figure-caption">两种面板都遵循 <code>SpringboardOpenFolder</code>，<code>SpringboardInterface</code> 按样式选用其中之一；拖动放下的编辑经 <code>SpringboardFolderDisplayPages</code> 换算。下方一组是改名框的配置多出的两个可选字段。</p>
@@ -636,7 +640,7 @@ svg .wire-dot-dim { fill: var(--separator); }
     <summary>玻璃</summary>
     <div class="details-body">
       <ul>
-        <li><strong>面板与关着的文件夹图标的底板都是 <code>SpringboardGlassLayer</code></strong>：来自提案《<a href="draft-ios-style-foundation.md">iOS 风格开关、液态玻璃、搜索胶囊与飞入动画</a>》。</li>
+        <li><strong>面板与关着的文件夹图标的底板都是 <code>SpringboardGlassLayer</code></strong>：来自提案《<a href="draft-ios-style-foundation.md">iOS 风格开关、液态玻璃、搜索胶囊与飞入动画</a>》，归「玻璃」开关；它关着时面板是 15 的模糊、底板是 15 的白色方块，开合不变。</li>
         <li><strong>面板的玻璃跟着弹簧一起动</strong>：形状矩形与圆角在同一个动画事务里设，背板随形状一起动。</li>
         <li><strong>底板一个文件夹一份玻璃</strong>：底板是普通图层，跟着图标抖动、拖动、缩放。</li>
         <li><strong>建不出玻璃时退回</strong>：面板与底板都退回 15 的模糊加同样的圆角，开合动画不变。</li>
@@ -670,6 +674,7 @@ svg .wire-dot-dim { fill: var(--separator); }
 <pre><code><span class="token-keyword">package struct</span> <span class="token-type">SpringboardIOSFolderMetrics</span>: <span class="token-type">Sendable</span>, <span class="token-type">Equatable</span> {
     <span class="token-keyword">package static let</span> columnCount = <span class="token-number">3</span>
     <span class="token-keyword">package static let</span> rowCount = <span class="token-number">3</span>
+    <span class="token-keyword">package static let</span> itemsPerPage = columnCount * rowCount     <span class="token-comment">// 9</span>
     <span class="token-keyword">package static let</span> titleFontSize: <span class="token-type">CGFloat</span> = <span class="token-number">34</span>
     <span class="token-keyword">package static let</span> titleMinimumFontSize: <span class="token-type">CGFloat</span> = <span class="token-number">20</span>
     <span class="token-keyword">package static let</span> titleLeadingInset: <span class="token-type">CGFloat</span> = <span class="token-number">15</span>
@@ -682,8 +687,10 @@ svg .wire-dot-dim { fill: var(--separator); }
     <span class="token-keyword">package let</span> panelCornerRadius: <span class="token-type">CGFloat</span>
     <span class="token-keyword">package let</span> titleFrame: <span class="token-type">CGRect</span>
     <span class="token-keyword">package let</span> pageControlFrame: <span class="token-type">CGRect</span>
+    <span class="token-keyword">package let</span> pageSize: <span class="token-type">CGSize</span>
     <span class="token-keyword">package init</span>(metrics: <span class="token-type">SpringboardMetrics</span>)
     <span class="token-keyword">package func</span> pageFrame(at pageIndex: <span class="token-type">Int</span>) -&gt; <span class="token-type">CGRect</span>
+    <span class="token-keyword">package func</span> scrollValue(forPageAt pageIndex: <span class="token-type">Int</span>) -&gt; <span class="token-type">CGFloat</span>
 }
 
 <span class="token-keyword">extension</span> <span class="token-type">SpringboardFolderMetrics</span> {
@@ -746,9 +753,9 @@ svg .wire-dot-dim { fill: var(--separator); }
 <section id="impact">
   <h2>影响</h2>
   <h3>用户可见变化</h3>
-  <p>iOS 风格下文件夹的开合、面板、标题、翻页与关着的图标都变成 iOS 的样子；拖进拖出、悬停打开、新建文件夹、改名的操作不变。默认模式完全不变。</p>
+  <p>「iOS 文件夹」开关打开时，文件夹的开合、面板、标题与翻页变成 iOS 的样子，关着的图标照旧是 15 的缩略网格；拖进拖出、悬停打开、新建文件夹、改名的操作不变。开关关着时完全不变。</p>
   <h3>可发现性</h3>
-  <p>跟着提案《<a href="draft-ios-style-foundation.md">iOS 风格开关、液态玻璃、搜索胶囊与飞入动画</a>》的开关，没有单独的入口。</p>
+  <p>是拆开关提案里的「iOS 文件夹」开关，与另外三个开关并列在两个 App 的设置里。</p>
   <h3>数据与配置兼容</h3>
   <p>不改布局库：库里文件夹的页仍是主网格一页的大小，显示时才切成每页 9 个。切换开关、用整理窗口编辑都不受影响。辅助进程的消息多两个可选字段，缺省时与现在相同。</p>
 </section>
@@ -762,9 +769,9 @@ svg .wire-dot-dim { fill: var(--separator); }
         <li><strong>iOS 文件夹的几何</strong>（已完成） —— 改动地图 <code>SpringboardIOSFolderMetrics</code>、<code>SpringboardIOSFolderMetricsTests</code>
           <ul>
             <li>依赖：提案《iOS 风格开关、液态玻璃、搜索胶囊与飞入动画》第 1 步</li>
-            <li>行为：<code>sizesPanelFromMainGridCells</code>；<code>centersPanelInSpringboard</code>；<code>scalesCornerRadiusWithPanelWidth</code>；<code>placesTitleLeftAlignedAbovePanel</code>；<code>placesPageDotsInBottomBand</code>；<code>scalesThumbnailCellsFromIconSide</code></li>
+            <li>行为：<code>sizesPanelFromMainGridCells</code>；<code>centersPanelInSpringboard</code>；<code>scalesCornerRadiusWithPanelWidth</code>；<code>placesTitleLeftAlignedAbovePanel</code>；<code>placesPageDotsInBottomBand</code></li>
             <li>验收：<code>queued-build swift test --filter SpringboardIOSFolderMetricsTests</code> → 退出码 0（只有单元测试）</li>
-            <li>证据：<code>queued-build swift test --filter SpringboardIOSFolderMetricsTests</code> 退出码 0，8 个测试通过（先红：类型不存在）；全量 <code>swift test</code> 退出码 0</li>
+            <li>证据：<code>queued-build swift test --filter SpringboardIOSFolderMetricsTests</code> 退出码 0（先红：类型不存在），现为 6 个测试；全量 <code>swift test</code> 退出码 0</li>
           </ul>
         </li>
         <li><strong>显示时分页与编辑换算</strong>（已完成） —— <code>SpringboardFolderDisplayPages</code>、<code>SpringboardFolderDisplayPagesTests</code>、术语表
@@ -778,9 +785,9 @@ svg .wire-dot-dim { fill: var(--separator); }
         <li><strong>iOS 面板的开与合</strong>（已完成） —— <code>SpringboardOpenFolder</code>、<code>SpringboardFolderPanel</code>（遵循）、<code>SpringboardIOSFolderPanel</code>、<code>SpringboardInterface</code>、<code>SpringboardIOSFolderAnimationTests</code>
           <ul>
             <li>依赖：步骤 1、2</li>
-            <li>行为：<code>growsPanelFromFolderIconPlateOnEachAxis</code>；<code>growsFirstPageIconsFromMiniGridCells</code>；<code>usesSpringBoardFolderSpring</code>；<code>blursAndTintsSpringboardWithoutScalingIt</code>；<code>fadesLabelsAfterDelay</code>；<code>reversesOpeningWhenClosedMidway</code>；<code>showsOpenWithoutAnimationOnRestore</code>；<code>onlyFadesWhenReduceMotionIsOn</code>；<code>keepsLaunchpad15PanelInDefaultStyle</code>；<code>zoomsFolderIconPlateAlongClosingPanelShape</code>；<code>zoomsThumbnailsOntoClosingPanelIcons</code>；<code>keepsFolderTitleInPlaceWhileClosing</code>；<code>restoresThumbnailClippingWhenZoomEnds</code>；<code>leavesNoZoomWhenDismissedWhileClosing</code>；<code>leavesNoZoomWhenReopenedMidZoom</code>；<code>closesWithoutZoomWhenReduceMotionIsOn</code></li>
+            <li>行为：<code>growsPanelFromFolderIconPlateOnEachAxis</code>；<code>growsFirstPageIconsFromMiniGridCells</code>；<code>usesSpringBoardFolderSpring</code>；<code>blursAndTintsSpringboardWithoutScalingIt</code>；<code>fadesLabelsAfterDelay</code>；<code>reversesOpeningWhenClosedMidway</code>；<code>showsOpenWithoutAnimationOnRestore</code>；<code>onlyFadesWhenReduceMotionIsOn</code>；<code>keepsLaunchpad15PanelInDefaultStyle</code>；<code>zoomsFolderIconPlateAlongClosingPanelShape</code>；<code>zoomsThumbnailsOntoClosingPanelIcons</code>；<code>keepsFolderTitleInPlaceWhileClosing</code>；<code>restoresThumbnailClippingWhenZoomEnds</code>；<code>leavesNoZoomWhenDismissedWhileClosing</code>；<code>leavesNoZoomWhenReopenedMidZoom</code>；<code>closesWithoutZoomWhenReduceMotionIsOn</code>；<code>keepsScrolledOutThumbnailsHiddenAsZoomEnds</code></li>
             <li>验收：单元测试退出码 0；测试 MacBook 上录下开合，与模拟器的录屏（<code>/tmp/claude/folder-reference/</code>）逐帧对照：打开约 0.3 秒、模糊约 0.1 秒到位，合上约 0.15 秒；要你看：两段录屏</li>
-            <li>证据：<code>--filter SpringboardIOSFolderAnimationTests</code> 11 个测试与 15 的两组文件夹动画测试退出码 0，全量 <code>swift test</code> 退出码 0，两个 scheme 构建退出码 0；MacBook 注入版录屏逐帧：打开约 0.3 秒、模糊约 0.07–0.1 秒到位、标题约 0.1 秒起淡入，合上约 0.13 秒、模糊同时退去，与模拟器录屏一致；要你看：两段录屏（面板底在第 4 步换成玻璃前几乎看不出）</li>
+            <li>证据：<code>--filter SpringboardIOSFolderAnimationTests</code> 11 个测试与 15 的两组文件夹动画测试退出码 0，全量 <code>swift test</code> 退出码 0，两个 scheme 构建退出码 0；MacBook 注入版录屏逐帧：打开约 0.3 秒、模糊约 0.07–0.1 秒到位、标题约 0.1 秒起淡入，合上约 0.13 秒、模糊同时退去，与模拟器录屏一致；合上时图标的缩放见实测结果；要你看：两段录屏</li>
           </ul>
         </li>
         <li><strong>玻璃面板与关着的文件夹底板</strong>（已完成） —— <code>SpringboardIOSFolderPanel</code>（玻璃）、<code>SpringboardItemLayer</code>、<code>SpringboardIOSFolderAnimationTests</code>
@@ -788,7 +795,7 @@ svg .wire-dot-dim { fill: var(--separator); }
             <li>依赖：步骤 3，以及提案《iOS 风格开关、液态玻璃、搜索胶囊与飞入动画》第 3 步</li>
             <li>行为：<code>animatesGlassShapeWithPanelSpring</code>；<code>drawsFolderIconPlateAsGlass</code>；<code>fallsBackToBlurWhenGlassUnavailable</code>；<code>keepsPlateGlassUnderJiggleAndDrag</code></li>
             <li>验收：离屏渲染单元测试退出码 0；要你看：测试 MacBook 与 26 虚拟机上面板与底板的样子</li>
-            <li>证据：<code>SpringboardIOSFolderAnimationTests</code> 等 32 个测试与全量 <code>swift test</code> 退出码 0，两个 scheme 构建退出码 0；离屏一页 35 个文件夹：35 块玻璃，整屏重画每帧 0.32 ms（15 为 0.16 ms）；MacBook 注入版截图：底板是玻璃、缩略图与 15 一样大（2026-12-20 改回 15 的网格后重截），面板是玻璃、背后主页模糊压暗，WindowServer 占用 4.9%（15 为 4.8%）；要你看：26 虚拟机上的样子（并入 C1）</li>
+            <li>证据：<code>SpringboardIOSFolderAnimationTests</code> 等 32 个测试与全量 <code>swift test</code> 退出码 0，两个 scheme 构建退出码 0；离屏一页 35 个文件夹：35 块玻璃，整屏重画每帧 0.32 ms（15 为 0.16 ms）；MacBook 注入版截图：底板是玻璃、缩略图与 15 一样大，面板是玻璃、背后主页模糊压暗，WindowServer 占用 4.9%（15 为 4.8%）；要你看：26 虚拟机上的样子（并入 C1）</li>
           </ul>
         </li>
         <li><strong>拖进拖出、悬停打开与新建文件夹</strong>（已完成） —— <code>SpringboardInterface+Dragging</code>、<code>SpringboardIOSFolderDraggingTests</code>
@@ -820,10 +827,12 @@ svg .wire-dot-dim { fill: var(--separator); }
 <section id="results">
   <h2>实测结果</h2>
   <ul>
-    <li><strong>完整验证</strong>（最后一次修复之后）：<code>swift test</code> 537 个测试里只有两条读显示器的测试失败（<code>activeDisplays</code>、<code>dockDisplayOfThisMachine</code>），原因是开发机显示器在睡眠、读不到活动显示器，基线分支上同样失败；<code>RunScript.sh --no-launch</code> 与 <code>--scheme LaunchpadAwakenerStandalone</code> 退出码 0，daemon 与 payload 带 <code>x86_64 arm64 arm64e</code>。</li>
+    <li><strong>完整验证</strong>：（正式收尾时填：所有分支合进来后的全量 <code>swift test</code> 与两个 scheme 的构建。）</li>
     <li><strong>时序</strong>：MacBook 注入版录屏逐帧，打开约 0.3 秒、模糊约 0.07–0.1 秒到位、标题约 0.1 秒起淡入，合上约 0.13 秒，与 iPhone 模拟器录屏一致。</li>
+    <li><strong>合上时图标从面板大小缩回</strong>（MacBook 注入版，60 帧录屏）：0.05 到 0.15 秒之间面板交叉淡化成正在缩放的文件夹图标，图标接着缩小、约 0.3 秒落回原位，做法与 iPhone 模拟器录屏一致；缩放结束那一帧文件夹下面不再露出一整列缩略图。</li>
+    <li><strong>关着的文件夹</strong>：缩略图改回 15 的网格后，MacBook 注入版截图里底板是玻璃、缩略图与 15 一样大。</li>
     <li><strong>开销</strong>：离屏一页 35 个文件夹时 35 块玻璃，整屏重画每帧 0.32 ms（15 为 0.16 ms）；MacBook 上 Launchpad 静止时 WindowServer 4.9%（15 为 4.8%），面板打开时 5.8%。</li>
-    <li><strong>测试机</strong>：见各步与 C1 的证据。没做：拼音改名、开合手感（要用户看）。</li>
+    <li><strong>用户看过的</strong>：打开文件夹的样子，用户认可；关着的文件夹缩略图大小与合上的做法是用户看过后要求改的。</li>
   </ul>
 </section>
 
@@ -832,13 +841,15 @@ svg .wire-dot-dim { fill: var(--separator); }
   <ul>
     <li><strong>拖出文件夹后主页补空位的延时</strong>：仍用 15 的 0.25 + 0.25 秒，比 iOS 合上的 0.15 秒长。</li>
     <li><strong>主网格只设 2 行或 2 列时面板超出屏幕</strong>：面板按 3 格的公式算，不夹到主页区域以内；只有改过偏好的人会遇到，先不处理。</li>
+    <li><strong>26 虚拟机上没做的</strong>：只验了换 payload 的注入版（底板与面板是玻璃、各批 hook 装上）；独立版、拖进拖出、改名、合上时的图标缩放没在 26 上做。</li>
+    <li><strong>用户未确认</strong>：拼音改名（切输入法的工具已不在测试机上）；合上改成图标缩回之后的手感。</li>
   </ul>
 </section>
 
 <section id="log">
   <h2>决策日志</h2>
   <details>
-    <summary>33 条，最近一条：关着的文件夹的缩略图改回 15 的大小</summary>
+    <summary>36 条，最近一条：网格外缩略图的透明动画不自己结束，和恢复裁剪一起撤掉</summary>
     <div class="details-body">
       <div class="table-wrap">
       <table>
@@ -879,6 +890,7 @@ svg .wire-dot-dim { fill: var(--separator); }
           <tr><td class="numeric">2026-12-20</td><td>关着的文件夹的缩略图改回 15 的大小与排法，只保留玻璃底板；去掉 iOS 小格的换算与 152 点的参考底板</td><td>用户看过后觉得照 iOS 比例缩出来的预览太小；开合仍对着缩略图的位置，面板的打开与合上不变</td></tr>
           <tr><td class="numeric">2026-12-20</td><td>合上时文件夹图标照 iOS 从面板的大小缩回：底板与缩略网格随面板的形状一起缩，缩略图落在面板图标的图片上，标题留在原处淡入；玻璃的边缘与圆角随缩放一起变大</td><td>60 fps 录屏里面板还差约四分之三路程、比图标大不少时就淡没了，图标在原处整个冒出来；用户选了 iOS 的做法，没选让面板再多缩一段</td></tr>
           <tr><td class="numeric">2026-12-20</td><td>缩放期间网格不裁剪缩略图，滚在网格外的缩略图用一段透明的动画藏住</td><td>缩略图要跟着面板图标走出网格边界；文件夹多于 9 个 App 时网格下面还排着缩略图，不藏就会露出来</td></tr>
+          <tr><td class="numeric">2026-12-20</td><td>网格外缩略图的透明动画不自己结束，和恢复裁剪一起撤掉</td><td>MacBook 录屏里缩放结束那一帧，文件夹下面露出整列缩略图：缩放的结束晚一帧以上才传回主线程</td></tr>
         </tbody>
       </table>
       </div>
