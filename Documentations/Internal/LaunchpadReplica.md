@@ -228,7 +228,6 @@ payload 注入 macOS 26.0 到 27.2 的 Dock，接管所有「打开 Apps」的�
 - **页**：每页 3w × 3h，坐在页码区上面，左边内缩 s/2（取整），页与页相隔一个面板宽，翻页时被面板的边裁掉。
 - **标题**：34 点 Bold 一行，左右各内缩 15，底边在面板顶上 8 点；放不下时缩小到 20 点（缩小由界面做）。
 - **页码点**：15 的那条 15 点高的页码条，和面板一样宽，在底部 36 点里上下居中（偏移取整为 10）。
-- **关着的文件夹图标的小格**：照 iOS 76 点图标那一档（格 11、间距 3）按边长等比换算，`thumbnailCell(forIconSide:)`。
 - **坐标**：面板、标题、页码条的矩形在 springboard 图层里（原点在左下，y 朝上，与 `SpringboardMetrics.searchFieldFrame` 相同）；`pageFrame(at:)` 在面板里。
 
 主网格行数设成 2、或列数设成 2 时，三格高或三格宽的面板会超出 springboard，这种设置下没有另作处理。
@@ -245,8 +244,8 @@ payload 注入 macOS 26.0 到 27.2 的 Dock，接管所有「打开 Apps」的�
 **iOS 风格的文件夹：开与合。** 界面只认协议 `SpringboardOpenFolder`（开合、命中测试、页、标题），按这次显示的样式建 15 的 `SpringboardFolderPanel` 或 iOS 的 `SpringboardIOSFolderPanel`（`SpringboardInterface.makeFolderPanel`）。立刻撤掉面板（文件夹被编辑删掉、拖动取消、不带动画地合上）也经协议的 `removeAtOnce(springboardLayer:)`，各自把主页还原：15 恢复不透明与原大小，iOS 摘掉模糊与暗色。文件夹图标随即显示，合上途中被撤掉时还要摘掉图标上那段交叉淡入（`dismissFolderImmediately`）。被撤掉的面板记着这一点：被打断的合上动画到点后不再动主页与文件夹图标，界面这一侧的收尾也只在面板仍是当前那个时才做，免得这期间又打开的文件夹被它关掉或露出图标。
 
 - **图层**：`folderLayer` 和 springboard 图层一样大、叠在它上面，`SpringboardIOSFolderMetrics` 的矩形在里面原样可用。它下面依次是面板的玻璃（`backgroundLayer`，一个和 `folderLayer` 一样大的 `SpringboardGlassLayer`，形状就是面板）、被 `maskLayer` 按面板形状裁切的页与页码点、标题。玻璃和遮罩是同一个形状，开合时一起动；玻璃不放进被遮罩的图层里，背板在遮罩里取不到背后的画面。主页上的暗色层 `springboardTintLayer` 挂在 springboard 图层最上面，模糊是 springboard 图层上一个名叫 `springboardFolderBlur` 的高斯模糊滤镜。页码点在面板宽度里居中（`SpringboardPagedGrids` 的 `pagerCenteringWidth`），每页 3 列（`columnCount`）。
-- **打开**：文件夹图标立刻隐藏；面板的形状从图标的底板矩形长到面板矩形，两个轴各按各的比例，圆角从图标的变到面板的；当前页的每个图标从底板上对应的小格（`SpringboardIOSFolderMetrics.thumbnailFrames(inPlate:)`，按 11/76、3/76 的比例在底板上居中）长到自己的格位，标题跟在图标下面。这些都用 SpringBoard 的文件夹弹簧：`CASpringAnimation` 质量 1、刚度 341.51、阻尼 36.96、曲线线性，时长取 `settlingDuration`（0.5 秒），打开在弹簧走完时结束。主页在 0.1 秒内（easeOut）模糊到半径 9、盖上灰度 0.157 的暗色、不透明度 0.25，不缩小也不变淡。面板标题、图标标题与页码点在 0.1 秒后用 0.25 秒（easeIn）淡入。角标在飞行时隐藏，打开后 0.1 秒淡回。
-- **合上**：同一个弹簧从当前画面跑回底板，图标回到小格；标题与页码点 0.1 秒内淡出，模糊与暗色 0.15 秒内退去，都不延迟。面板在 0.05 秒起用 0.1 秒淡出、文件夹图标同时淡入，所以 0.15 秒时画面就是关着的图标，此时弹簧才走到四分之三左右。合上在这次交叉淡化结束时就算完成，把面板拿掉，不等弹簧剩下那段。没有文件夹图标可回（所在页被重建过）时，面板与模糊一起在 0.15 秒内淡出。
+- **打开**：文件夹图标立刻隐藏；面板的形状从图标的底板矩形长到面板矩形，两个轴各按各的比例，圆角从图标的变到面板的；当前页的每个图标从底板上对应的缩略图位置（`SpringboardFolderMetrics.thumbnailFrames(inBackdrop:)`）长到自己的格位，标题跟在图标下面。这些都用 SpringBoard 的文件夹弹簧：`CASpringAnimation` 质量 1、刚度 341.51、阻尼 36.96、曲线线性，时长取 `settlingDuration`（0.5 秒），打开在弹簧走完时结束。主页在 0.1 秒内（easeOut）模糊到半径 9、盖上灰度 0.157 的暗色、不透明度 0.25，不缩小也不变淡。面板标题、图标标题与页码点在 0.1 秒后用 0.25 秒（easeIn）淡入。角标在飞行时隐藏，打开后 0.1 秒淡回。
+- **合上**：同一个弹簧从当前画面跑回底板，图标回到缩略图的位置；标题与页码点 0.1 秒内淡出，模糊与暗色 0.15 秒内退去，都不延迟。面板在 0.05 秒起用 0.1 秒淡出、文件夹图标同时淡入，所以 0.15 秒时画面就是关着的图标，此时弹簧才走到四分之三左右。合上在这次交叉淡化结束时就算完成，把面板拿掉，不等弹簧剩下那段。没有文件夹图标可回（所在页被重建过）时，面板与模糊一起在 0.15 秒内淡出。
 - **时序从哪来**：弹簧参数来自 iOS 27.2 的 `SBHFolderOpenSettings` 与 `SBHFolderCloseSettings`；时长来自 iOS 27.2 模拟器的 30 fps 录屏：面板约 0.3 秒到位、约 0.53 秒后画面不再变化，模糊头 70 毫秒就很明显，合上约 0.13–0.17 秒回到图标，标题头一两帧就淡没。暗色「白 0.157」按 `UIColor(white:)` 读成深灰，录屏里背景是变暗而不是变亮。
 - **中途反转**：打开没结束就合上时，每个弹簧和淡入淡出都从呈现层上的当前值出发，用同样的键替换掉打开的动画；打开的完成回调见到正在合上就什么也不做，角标留给合上处理。
 - **恢复**：再次打开时回到开着的文件夹，用 `showOpen` 直接摆成打开后的样子，主页已经模糊、盖着暗色。页码是位置里记下的显示页，按显示页数夹取；上次是在 15 样式下记的，就换算过来（见下文「再次打开回到上次的位置」）。入场时面板照 15 从 1.05 缩回，主页的图标照常飞入。
@@ -273,11 +272,11 @@ payload 注入 macOS 26.0 到 27.2 的 Dock，接管所有「打开 Apps」的�
 - **消息**：`TextInputFieldConfiguration` 相应多了可选的 `fontWeight`（`NSFont.Weight` 的刻度）与 `alignment`（`TextInputFieldAlignment`）。辅助进程照它们建 `NSTextField`（`TextInputService.fieldAppearance(for:)`），缺省时是 15 的 Light，搜索框自然对齐、改名框居中。旧的 payload 发来的 `begin` 没有这两个键，照样解得开（可选字段缺省为 nil），旧的辅助进程收到新消息也只是忽略多出的键；两边仍按「改完代码之后要做什么」同批部署。
 - **测试**：`SpringboardIOSFolderRenamingTests` 打开文件夹、点标题，核对 iOS 风格的编辑框是 Bold 34、文字起点与标题相同、背景圆角 14 且半透明、和面板一样宽，托管框的配置是 Bold、左对齐、在文字区上，打字按 Return 后存进库；15 样式的编辑框仍是居中的 Light 28、没有背景，托管框配置不带新字段。`TextInputFieldAppearanceTests` 核对辅助进程照配置建框，`TextInputMessageTests` 核对新字段经 XPC 原样往返、不带新字段的旧 `begin` 解成两个字段为 nil 的配置（`decodesMessageWithoutNewFieldsAsBefore`），`TextInputHelperClientTests` 核对 payload 把两个字段带给辅助进程。2026-12-19 在测试 MacBook（27.2.1）的注入版上点开文件夹的标题改名：辅助进程托管了改名框（日志 `Hosting the rename field, 712×48`，面板宽减去两边各 15 点再各加 1 点），全选时与打字后都是 Bold、靠左、文字起点与标题相同，背后是和面板一样宽的圆角半透明底；按 Return 后标题换成新名字。这次只打了英文，拼音输入还没在 iOS 风格的改名框里验过。
 
-**iOS 风格的文件夹图标：每个文件夹一块玻璃底板，缩略图落在 iOS 的小格上。** 主页的格子在建出来时就带着这次的样式（`SpringboardPagedGrids` 经 `SpringboardGridSource` 把 `folderStyle` 交给它造的每个 `SpringboardItemLayer`），所以文件夹的底板与缩略图网格第一次就按这个样式建，只建一次；`putIcons` 放缩略图之前再设一遍样式，只为别处造的格子。格子的样式真变了（只有测试会这样），底板与网格才重建。15 样式完全不变。
+**iOS 风格的文件夹图标：每个文件夹一块玻璃底板，缩略图照 15 排。** 主页的格子在建出来时就带着这次的样式（`SpringboardPagedGrids` 经 `SpringboardGridSource` 把 `folderStyle` 交给它造的每个 `SpringboardItemLayer`），所以文件夹的底板与缩略图网格第一次就按这个样式建，只建一次；`putIcons` 放缩略图之前再设一遍样式，只为别处造的格子。格子的样式真变了（只有测试会这样），底板与网格才重建。15 样式完全不变。
 
 - **底板**：`backdropLayer` 换成一个 `SpringboardGlassLayer`，frame 是底板矩形（`folderBackdropFrame`），形状是它自己的 bounds，圆角是图标的圆角。它是 `jitterLayer` 里的一个普通图层，所以跟着抖动一起晃、被拖起时随格子放大 1.1 倍搬进容器图层、有东西悬停时照 15 放大到图标的 1.1 倍并闪两下，都不需要另外处理。所有底板共用主页的背板组（`SpringboardGlassLayer.springboardGroupName`），App 的格子没有玻璃；拖着 App 悬停在别的 App 上时的预览方块仍是 15 的。
 - **按下变暗**：15 给底板设一个乘色滤镜。玻璃不能这样：滤镜让底板先单独画到离屏缓冲里，离屏渲染时，这样压暗的玻璃与「压暗的背景」差 73 个色阶，而在底板上面盖一层灰 0.4、混合模式为乘法（`kCAFilterMultiplyBlendMode`）的同形状图层只差 31，接近没压暗时玻璃与背景之差（66）的四成。所以玻璃底板变暗靠这层 `plateDarkeningLayer`，缩略图网格照旧用滤镜。
-- **小格**：iOS 的小格按底板边长换算，格边 11/76、间距 3/76，在底板上居中（`SpringboardIOSFolderMetrics.thumbnailFrames(inPlate:)`）。面板合上时图标缩回的就是这些位置，所以关着的图标必须正好画在这里。Dock 的 `ECImageGridLayer` 只收整数间距、列宽按整点截断、间距的一半也截断，84 点的底板上放不准 12.16 点的格子。于是网格按 152 点宽的参考底板排：列宽 28、格子 22、间距 6，都是它放得准的整数（偶数间距时两半对称）。整个网格的 bounds 设成 84×84，放在底板中心，再缩放「底板边长 / 152」倍，缩略图就落在小格上（`layOutIOSThumbnailGrid`）。`thumbnailFrame(atSlot:)` 经图层坐标换算，自动带上这个缩放，所以拖进关着的文件夹时飞进去的落点也对。缩略图按小格边长向上取整渲染（`thumbnailSide(forIconSide:style:)`），不再用 15 那个更大的尺寸。
+- **缩略图**：两种风格同一套网格，iOS 风格只换了底板。网格是底板内缩十分之一（取整），三等分取整，每格减去 4 点间距，整体往左上挪半个间距，与 Dock 的 `ECImageGridLayer` 排的一致（`SpringboardFolderMetrics.thumbnailFrames(inBackdrop:)`）；缩略图按 15 的尺寸渲染（`thumbnailSide(forIconSide:)`）。面板合上时图标缩回的就是这些位置，所以关着的图标必须正好画在这里。不照 iOS 的小格（底板边长的 11/76、间距 3/76）缩：Mac 上缩出来的预览太小。
 - **建不出玻璃时**：同样退回 15 的模糊加图标圆角。测试经 `SpringboardItemLayer.glassComponents` 换掉一个类来看退回。
 - **开销**：底板一个文件夹一块，页上有多少文件夹就有多少个 `CABackdropLayer`。离屏实测一页 35 个文件夹：iOS 样式比 15 多 35 个玻璃、35 个背板，图层总数从 316 增加到 421（每块玻璃比 15 的平面方块多 3 层）。在 M3 Ultra 上用 `CARenderer` 以 2 倍分辨率整屏重画 120 帧，平均每帧从 0.16 毫秒增加到 0.32 毫秒。测试 MacBook（27.2.1）当前那页只有 8 个文件夹，打开后静止时 WindowServer 的 CPU 在 15 样式下是 4.8%，iOS 样式下是 4.9%，Dock 都是 0.4%，看不出差别。
 

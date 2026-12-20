@@ -3,7 +3,7 @@
 - **状态**: In Progress
 - **作者**: JH
 - **创建日期**: 2026-12-18
-- **最后更新**: 2026-12-19
+- **最后更新**: 2026-12-20
 - **所属愿景**: [iOS 风格的 Launchpad](../Visions/IOSStyleLaunchpad.md)
 - **关联提案**: [iOS 风格开关、液态玻璃、搜索胶囊与飞入动画](draft-ios-style-foundation.md)（用它的开关与 `SpringboardGlassLayer`）、[补上 macOS 15 的 App 角标与日历、时钟的实时图标](draft-badges-and-live-icons.md)（文件夹的角标）
 - **实现分支 / PR**: `feature/ios-style-folders`（叠在 `feature/badges-and-live-icons` 上）
@@ -73,7 +73,7 @@ iPhone 18 Pro 模拟器（iOS 27.2），打开、合上第 2 页的「Utilities�
 - **照 iPhone 的公式换算**：设主网格的格宽 w、格高 h、图标边长 i，列间距 s = w − i。面板宽 = 3·w + s，高 = 3·h + 16 + 36。圆角 = 面板宽 × 55/487（iPad 的比例），面板在主页区域里水平、竖直居中。
 - **标题**：system 34 pt Bold，白色，左对齐，左边与面板左边对齐再内缩 15，底边在面板顶上 8 pt；放不下时缩小到最小 20 pt。
 - **页码点**：在面板底部 36 pt 高的区域里居中，只有一页时不显示。
-- **关着的文件夹图标**：小格按底板边长等比换算 76 pt 的那一档（格边长 = b × 11/76，间距 = b × 3/76，b 是底板边长：iOS 的文件夹底板就是整个图标，Mac 上底板比图标小一圈），底板是玻璃（见下）。
+- **关着的文件夹图标**：缩略图照 15 的网格排（底板内缩十分之一、三等分取整、每格减去 4 点间距），只把底板换成玻璃（见下）。不照 iOS 的小格缩小：按 iOS 的比例，Mac 上的预览太小。
 
 ### 显示时分页，库不变
 
@@ -87,11 +87,11 @@ iPhone 18 Pro 模拟器（iOS 27.2），打开、合上第 2 页的「Utilities�
 - **打开**：
   - 文件夹图标所在的格子留空，面板从图标的底板矩形开始，按每个轴各自的比例放大到最终的面板矩形，同时圆角从图标的圆角变到面板的圆角。
   - 用 mass 1、stiffness 341.51、damping 36.96 的 `CASpringAnimation`，曲线 linear。
-  - 面板里第一页的 9 个图标从文件夹图标上各自的小格位置放大到各自的格位：复用 15 的「缩小到缩略图格」那套几何，换成 iOS 的小格尺寸。
+  - 面板里第一页的 9 个图标从文件夹图标上各自的缩略图位置放大到各自的格位：复用 15 的「缩小到缩略图格」那套几何。
   - 背后的主页加高斯模糊（半径 0 → 9）并盖一层暗色（灰 0.157，α 0 → 0.25；UIKit 的 white 0.157 是深灰），约 0.1 秒到位（easeOut）；主页不缩放、不消失。
   - 标题、图标标题与页码点延迟 0.1 秒、用 0.25 秒 easeIn 淡入（录屏里约 0.3 秒全显）。
 - **合上**：
-  - 同一个弹簧反过来，面板缩回文件夹图标的底板矩形，图标缩回小格。
+  - 同一个弹簧反过来，面板缩回文件夹图标的底板矩形，图标缩回缩略图的位置。
   - 标题、图标标题与页码点 0.1 秒内淡出；背后的模糊与暗色随面板一起退去，约 0.15 秒，没有延迟。
   - 面板约 0.15 秒缩回图标：合上用同一个弹簧，面板从 0.05 秒起用 0.1 秒线性淡出、文件夹图标同时淡入；0.15 秒交叉淡化结束即算合上完成、拿掉面板，不等弹簧剩下的约 0.35 秒。缩回的是当前显示的那一页。
 - **中途反转**：合上时打开还没结束，从当前的呈现值开始反向，与 15 的处理相同。
@@ -122,13 +122,14 @@ iPhone 18 Pro 模拟器（iOS 27.2），打开、合上第 2 页的「Utilities�
 
 | 文件 / 类型 | 动作 | 改什么 | 为什么 | 步骤 |
 |---|---|---|---|---|
-| `Sources/LaunchpadAwakenerSpringboardCore/Interface/SpringboardIOSFolderMetrics.swift` · `SpringboardIOSFolderMetrics` | 新增 | 面板、标题、页码点、各页的矩形；面板圆角；关着的图标的小格尺寸 | iOS 面板的几何，可单元测试 | 1 |
+| `Sources/LaunchpadAwakenerSpringboardCore/Interface/SpringboardIOSFolderMetrics.swift` · `SpringboardIOSFolderMetrics` | 新增 | 面板、标题、页码点、各页的矩形；面板圆角 | iOS 面板的几何，可单元测试 | 1 |
 | `Sources/LaunchpadAwakenerSpringboardCore/Interface/SpringboardFolderDisplayPages.swift` · `SpringboardFolderDisplayPages` | 新增 | 把库里的页排成一列、每 9 个一页；显示位置与库里位置互相换算 | 库不变 | 2 |
 | `Sources/LaunchpadAwakenerSpringboardCore/Interface/SpringboardOpenFolder.swift` · `SpringboardOpenFolder` | 新增 | 两种面板共用的接口：开合、命中测试、页、标题编辑 | 界面不关心是哪种面板 | 3 |
 | `Sources/LaunchpadAwakenerSpringboardCore/Interface/SpringboardFolderPanel.swift` | 修改 | 实现 `SpringboardOpenFolder`，行为不变 | 15 模式 | 3 |
 | `Sources/LaunchpadAwakenerSpringboardCore/Interface/SpringboardIOSFolderPanel.swift` · `SpringboardIOSFolderPanel` | 新增 | 玻璃面板、标题、页、页码点；弹簧放大与合上、淡入淡出、中途反转、恢复与减少动态效果；背后主页的模糊与暗色 | iOS 的开合 | 3、4 |
 | `Sources/LaunchpadAwakenerSpringboardCore/Interface/SpringboardInterface.swift` | 修改 | 按样式建面板；开合、`restore`、命中测试经 `SpringboardOpenFolder` | 接入 | 3 |
-| `Sources/LaunchpadAwakenerSpringboardCore/Interface/SpringboardItemLayer.swift` | 修改 | iOS 风格下底板换成 `SpringboardGlassLayer`，小格尺寸按 iOS 换算 | 关着的文件夹图标 | 4 |
+| `Sources/LaunchpadAwakenerSpringboardCore/Interface/SpringboardItemLayer.swift` | 修改 | iOS 风格下底板换成 `SpringboardGlassLayer`，缩略网格沿用 15 的 | 关着的文件夹图标 | 4 |
+| `Sources/LaunchpadAwakenerSpringboardCore/Interface/SpringboardFolderMetrics.swift` · `SpringboardFolderMetrics` | 修改 | 加 `thumbnailFrames(inBackdrop:)` 与 `thumbnailSpacing`：15 的缩略网格把九个缩略图排在哪 | 两种风格共用，iOS 面板开合对着它 | 4 |
 | `Sources/LaunchpadAwakenerSpringboardCore/Interface/SpringboardInterface+Dragging.swift` | 修改 | `evaluateDrag` 用 iOS 面板的矩形；`editForDrop`、`carryDraggedItemIntoOpenFolder` 经 `SpringboardFolderDisplayPages` 换算；拖动时的空页 | 拖进拖出 | 5 |
 | `Sources/LaunchpadAwakenerSpringboardCore/Interface/SpringboardPagedGrids.swift`、`SpringboardPageGrid.swift`、`SpringboardMetrics.swift` | 修改 | 可选的列数与页码点的居中宽度，默认值不变 | 面板里是 3 列、页码点按面板居中 | 3 |
 | `Sources/LaunchpadAwakenerSpringboardCore/Interface/SpringboardControlLayers.swift`、`SpringboardTypography.swift` | 修改 | 标签层可换字体；加 Bold 34 的文件夹标题字体 | 标题 | 1、3 |
@@ -139,7 +140,8 @@ iPhone 18 Pro 模拟器（iOS 27.2），打开、合上第 2 页的「Utilities�
 | `Sources/LaunchpadAwakenerPayloadCore/Host/TextInputHelperClient.swift` | 修改 | 开始托管的请求带上两个新字段 | 注入版 | 6 |
 | `Sources/LaunchpadAwakenerTextInputCore/TextInputService.swift` | 修改 | 照字重与对齐建 `NSTextField` | 辅助进程 | 6 |
 | `Sources/LaunchpadAwakenerSpringboardCore/Interface/SpringboardFolderPanel.swift`（`SpringboardTitleEditorLayer`） | 修改 | 本地编辑时的字体、对齐与圆角底跟着配置 | 独立版 | 6 |
-| `Tests/LaunchpadAwakenerSpringboardCoreTests/SpringboardIOSFolderMetricsTests.swift` | 新增 | 面板尺寸公式、居中、圆角比例、标题与页码点的位置、小格换算 | 第 1 步的行为 | 1 |
+| `Tests/LaunchpadAwakenerSpringboardCoreTests/SpringboardIOSFolderMetricsTests.swift` | 新增 | 面板尺寸公式、居中、圆角比例、标题与页码点的位置 | 第 1 步的行为 | 1 |
+| `Tests/LaunchpadAwakenerSpringboardCoreTests/SpringboardFolderMetricsTests.swift` | 修改 | 缩略图的位置 | 第 4 步的行为 | 4 |
 | `Tests/LaunchpadAwakenerSpringboardCoreTests/SpringboardFolderDisplayPagesTests.swift` | 新增 | 切页、换算、交界、满页、拖动时的空页 | 第 2 步的行为 | 2 |
 | `Tests/LaunchpadAwakenerSpringboardCoreTests/SpringboardIOSFolderAnimationTests.swift` | 新增 | 起止几何、弹簧参数、淡入淡出时序、中途反转、恢复、减少动态效果 | 第 3、4 步的行为 | 3、4 |
 | `Tests/LaunchpadAwakenerSpringboardCoreTests/SpringboardIOSFolderDraggingTests.swift` | 新增 | 拖出面板关闭、拖进放在当前显示页末尾、放下的编辑换算正确 | 第 5 步的行为 | 5 |
@@ -160,7 +162,7 @@ LaunchpadAwakenerSpringboardCore/Interface
 + SpringboardFolderDisplayPages          stored pages ⇄ flat order ⇄ display pages of 9
 ~ SpringboardInterface                   style → which SpringboardOpenFolder
 ~ SpringboardInterface+Dragging          drop edits mapped through SpringboardFolderDisplayPages
-~ SpringboardItemLayer                   .ios: glass plate, mini grid i × 11/76, gap i × 3/76
+~ SpringboardItemLayer                   .ios: glass plate under 15's thumbnail grid
 
 LaunchpadAwakenerShared / TextInputCore / PayloadCore
 ~ TextInputFieldConfiguration            + fontWeight?, alignment?  (optional, default = today)
@@ -230,7 +232,7 @@ display page p, slot k ──▶ flat index after the neighbouring app ──▶
   SpringboardItemLayer
     jitterLayer
 ~     backdropLayer → + glassLayer : SpringboardGlassLayer      radius = icon radius
-~     thumbnailGridLayer : ECImageGridLayer / replica            cell i × 11/76, gap i × 3/76
+~     thumbnailGridLayer : ECImageGridLayer / replica            15's grid in both styles
       labelLayer
 ```
 
@@ -254,8 +256,12 @@ package struct SpringboardIOSFolderMetrics: Sendable, Equatable {
     package let pageControlFrame: CGRect
     package init(metrics: SpringboardMetrics)
     package func pageFrame(at pageIndex: Int) -> CGRect
-    /// The closed folder icon's mini grid for an icon side `iconSide`.
-    package static func thumbnailCell(forIconSide iconSide: CGFloat) -> (side: CGFloat, spacing: CGFloat)
+}
+
+extension SpringboardFolderMetrics {
+    package static let thumbnailSpacing: UInt = 4
+    /// Where a folder icon's nine thumbnails sit on its square, in both styles: ECImageGridLayer's layout.
+    package static func thumbnailFrames(inBackdrop backdropFrame: CGRect) -> [CGRect]
 }
 
 package struct SpringboardFolderDisplayPages: Sendable, Equatable {
@@ -398,3 +404,4 @@ C1. **检查点：iOS 式文件夹在两版、两个系统上都对**（已完�
 | 2026-12-19 | iOS 文件夹里拖动时不设库里新页的标记 | 第 2 轮自审：它拿显示页号比库里的页数，含义不对；iOS 的放下路径本来就不读它 |
 | 2026-12-19 | 文档按第 2 轮自审对齐：协议签名、时序图的暗色、配套文档、第 5 步的文件 | 正文与实现不符 |
 | 2026-12-19 | 实现完成，待用户看过后收尾 | 自审两轮：第 1 轮 5 条（修 3 条、文档 1 条、不修 1 条），第 2 轮 4 条建议（修 2 条、文档 1 条、疑似误报 1 条），复核全部通过 |
+| 2026-12-20 | 关着的文件夹的缩略图改回 15 的大小与排法，只保留玻璃底板；去掉 iOS 小格的换算与 152 点的参考底板 | 用户看过后觉得照 iOS 比例缩出来的预览太小；开合仍对着缩略图的位置，面板的打开与合上不变 |

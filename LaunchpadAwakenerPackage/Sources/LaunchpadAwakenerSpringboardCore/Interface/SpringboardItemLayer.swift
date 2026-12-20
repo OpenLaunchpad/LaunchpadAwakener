@@ -160,7 +160,7 @@ package final class SpringboardThumbnailSource: NSObject {
 /// icon and title out inside the cell (`-[ECSBItemLayer layout]`, 15.5 `0x100020A14`). A folder has no
 /// icon image: a frosted square (white 97 % at half opacity, no blur) with a 3 × 3 grid of its first
 /// page's icons on the Dock's `ECImageGridLayer`. In the iOS style the square is a plate of glass, one
-/// ``SpringboardGlassLayer`` per folder, and the grid shows iOS's mini cells (see ``folderStyle``).
+/// ``SpringboardGlassLayer`` per folder, under the same grid (see ``folderStyle``).
 final class SpringboardItemLayer: CALayer {
     static let folderBackdropColor = CGColor(gray: 0.9686, alpha: 0.5)
     /// The darker square behind a target while something is dragged over it.
@@ -222,11 +222,10 @@ final class SpringboardItemLayer: CALayer {
     /// 15.5 `0x100020A14`, returned at once).
     var isPictureAndTitleLayoutSuspended = false
 
-    /// How a folder draws its icon: macOS 15's frosted square and thumbnail grid, or in the iOS style a
-    /// plate of glass with the thumbnails on iOS's mini cells — the frames
-    /// ``SpringboardIOSFolderMetrics/thumbnailFrames(inPlate:)`` gives, where an iOS-style panel closes onto.
-    /// Set it before the thumbnails; a change remakes a folder's plate and grid. An application dragged
-    /// onto keeps 15's preview square in either style.
+    /// How a folder draws its square: macOS 15's frosted one, or in the iOS style a plate of glass. The
+    /// thumbnail grid is 15's in both, at the frames ``SpringboardFolderMetrics/thumbnailFrames(inBackdrop:)``
+    /// gives, where an iOS-style panel closes onto. Set it before the thumbnails; a change remakes a
+    /// folder's plate and grid. An application dragged onto keeps 15's preview square in either style.
     var folderStyle: SpringboardStyle = .launchpad15 {
         didSet {
             guard folderStyle != oldValue, isFolder else { return }
@@ -241,25 +240,6 @@ final class SpringboardItemLayer: CALayer {
 
     /// What an iOS-style folder's glass plate is built from. Tests replace a part to see the fallback.
     var glassComponents: SpringboardGlassLayer.Components = .system
-
-    /// The iOS style lays its thumbnail grid out as if the plate were this wide, then scales the grid to
-    /// the plate: there the mini cells are whole numbers the Dock's `ECImageGridLayer` places exactly —
-    /// 28-point columns holding 22-point thumbnails 6 apart, 14/76 and 11/76 and 3/76 of the side — while
-    /// on a real plate they fall between points.
-    static let iOSThumbnailReferencePlateSide: CGFloat = 152
-    static let iOSThumbnailSpacing: UInt = 6
-    /// macOS 15's grid spacing, which `+[ECSBGroupItemLayer …]` passed to `ECImageGridLayer`.
-    static let launchpad15ThumbnailSpacing: UInt = 4
-
-    private var thumbnailSpacing: UInt {
-        folderStyle == .ios ? Self.iOSThumbnailSpacing : Self.launchpad15ThumbnailSpacing
-    }
-
-    /// The iOS style's grid at its reference size: three columns of a mini cell and its spacing.
-    private static var iOSThumbnailGridReferenceSide: CGFloat {
-        let cell = SpringboardIOSFolderMetrics.thumbnailCell(forIconSide: iOSThumbnailReferencePlateSide)
-        return CGFloat(SpringboardIOSFolderMetrics.columnCount) * (cell.side + cell.spacing)
-    }
 
     /// The folder's frosted square, in this layer.
     var folderBackdropFrame: CGRect {
@@ -389,7 +369,7 @@ final class SpringboardItemLayer: CALayer {
             source: thumbnailSource,
             rowCount: 3,
             columnCount: 3,
-            spacing: thumbnailSpacing,
+            spacing: SpringboardFolderMetrics.thumbnailSpacing,
             scaleFactor: Float(scale)
         ) else { return }
         newThumbnailGridLayer.masksToBounds = true
@@ -485,7 +465,7 @@ final class SpringboardItemLayer: CALayer {
         guard let firstThumbnailLayer = thumbnailLayers.first, let itemsLayer = firstThumbnailLayer.superlayer else {
             // No thumbnails yet: the grid's own layout, unscrolled, each a cell less the spacing.
             let gridBounds = thumbnailGridLayer.bounds
-            let spacing = CGFloat(thumbnailSpacing)
+            let spacing = CGFloat(SpringboardFolderMetrics.thumbnailSpacing)
             let frameInGrid = CGRect(
                 x: spacing / 2 + column * cellWidth,
                 y: gridBounds.height + spacing / 2 - (row + 1) * cellHeight,
@@ -513,14 +493,10 @@ final class SpringboardItemLayer: CALayer {
         SpringboardHostSystem.layerFactory.scrollThumbnailGridLayer(thumbnailGridLayer, toAvailableSpace: toAvailableSpace)
     }
 
-    /// The point size to render a folder's thumbnails at. In macOS 15's style the grid's row height less
-    /// the spacing, clamped to 1…32 as `+[ECSBGroupItemLayer miniIconSizeForBounds:andScaleFactor:]`
-    /// clamped it; in the iOS style the mini cell, rounded up.
-    static func thumbnailSide(forIconSide iconSide: CGFloat, style: SpringboardStyle = .launchpad15) -> CGFloat {
+    /// The point size to render a folder's thumbnails at, in either style: the grid's row height less the
+    /// spacing, clamped to 1…32 as `+[ECSBGroupItemLayer miniIconSizeForBounds:andScaleFactor:]` clamped it.
+    static func thumbnailSide(forIconSide iconSide: CGFloat) -> CGFloat {
         let backdropSide = iconSide - 2 * SpringboardFolderMetrics.folderBackdropInset(forIconSide: iconSide)
-        if style == .ios {
-            return ceil(SpringboardIOSFolderMetrics.thumbnailCell(forIconSide: backdropSide).side)
-        }
         let gridSide = backdropSide - 2 * SpringboardFolderMetrics.thumbnailGridInset(forBackdropSide: backdropSide)
         return min(max(CGFloat(Int(gridSide) / 3) - 4, 1), 32)
     }
@@ -588,11 +564,7 @@ final class SpringboardItemLayer: CALayer {
                 backdropLayer?.cornerRadius = folderCornerRadius
             }
             if let thumbnailGridLayer {
-                if folderStyle == .ios {
-                    layOutIOSThumbnailGrid(thumbnailGridLayer)
-                } else {
-                    thumbnailGridLayer.frame = thumbnailGridFrame
-                }
+                thumbnailGridLayer.frame = thumbnailGridFrame
                 SpringboardHostSystem.layerFactory.layoutThumbnailGridLayer(thumbnailGridLayer)
             }
         } else if let backdropLayer {
@@ -607,17 +579,6 @@ final class SpringboardItemLayer: CALayer {
             selectionLayer.cornerRadius = Self.cornerRadius(forIconSide: iconSide)
         }
         CATransaction.commit()
-    }
-
-    /// The iOS style's grid: laid out at its reference size, centred on the plate and scaled to it, so that
-    /// its thumbnails land on ``SpringboardIOSFolderMetrics/thumbnailFrames(inPlate:)``.
-    private func layOutIOSThumbnailGrid(_ gridLayer: CALayer) {
-        let plateFrame = folderBackdropFrame
-        let referenceSide = Self.iOSThumbnailGridReferenceSide
-        let gridScale = plateFrame.width / Self.iOSThumbnailReferencePlateSide
-        gridLayer.bounds = CGRect(x: 0, y: 0, width: referenceSide, height: referenceSide)
-        gridLayer.position = CGPoint(x: plateFrame.midX, y: plateFrame.midY)
-        gridLayer.transform = CATransform3DMakeScale(gridScale, gridScale, 1)
     }
 
     /// 15 truncated even sizes and rounded odd ones when centring.

@@ -68,4 +68,16 @@ struct SpringboardFolderMetricsTests {
         #expect(backdropSide == 84)
         #expect(SpringboardFolderMetrics.thumbnailGridInset(forBackdropSide: backdropSide) == 8)
     }
+
+    @Test("the thumbnails are the grid's whole-point thirds less the spacing, half the spacing left and up, top row first")
+    func thumbnailFramesOnSquare() {
+        // A 76-point square at (10, 20): the grid 7 in, 62 wide, cut into 20-point thirds.
+        let thumbnailFrames = SpringboardFolderMetrics.thumbnailFrames(inBackdrop: CGRect(x: 10, y: 20, width: 76, height: 76))
+
+        #expect(thumbnailFrames.count == 9)
+        #expect(thumbnailFrames[0] == CGRect(x: 19, y: 71, width: 16, height: 16))
+        #expect(thumbnailFrames[1] == CGRect(x: 39, y: 71, width: 16, height: 16))
+        #expect(thumbnailFrames[3] == CGRect(x: 19, y: 51, width: 16, height: 16))
+        #expect(thumbnailFrames[8] == CGRect(x: 59, y: 31, width: 16, height: 16))
+    }
 }

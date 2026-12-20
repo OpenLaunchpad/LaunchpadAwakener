@@ -511,7 +511,7 @@ final class SpringboardInterface {
             itemLayer.setApplicationIcon(icon(for: application, side: metrics.iconSide))
             putClockSecondHand(in: itemLayer, for: application)
         case .folder(let folder):
-            let thumbnailSide = SpringboardItemLayer.thumbnailSide(forIconSide: metrics.iconSide, style: style)
+            let thumbnailSide = SpringboardItemLayer.thumbnailSide(forIconSide: metrics.iconSide)
             itemLayer.setFolderThumbnails((folder.pages.first?.applications ?? []).map { icon(for: $0, side: thumbnailSide) })
         }
         putBadge(in: itemLayer)

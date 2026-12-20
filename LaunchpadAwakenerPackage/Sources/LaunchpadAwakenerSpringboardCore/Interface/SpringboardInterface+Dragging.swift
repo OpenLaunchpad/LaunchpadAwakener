@@ -1074,7 +1074,7 @@ extension SpringboardInterface {
     private func slideDraggedLayer(intoFolderIcon folderIconLayer: SpringboardItemLayer, completion: @escaping @MainActor () -> Void) {
         guard let dragSession else { return }
         let folderIconRect = folderIconLayer.convert(folderIconLayer.iconFrame, to: containerLayer)
-        let thumbnailScale = SpringboardItemLayer.thumbnailSide(forIconSide: metrics.iconSide, style: style) / max(metrics.iconSide, 1)
+        let thumbnailScale = SpringboardItemLayer.thumbnailSide(forIconSide: metrics.iconSide) / max(metrics.iconSide, 1)
         CATransaction.begin()
         CATransaction.setCompletionBlock {
             MainActor.assumeIsolated {

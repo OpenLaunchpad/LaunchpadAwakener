@@ -111,21 +111,4 @@ struct SpringboardIOSFolderMetricsTests {
         #expect(folderMetrics.pageControlFrame == CGRect(x: 453, y: 181 + 10, width: 564, height: SpringboardMetrics.pagerControlHeight))
         #expect(folderMetrics.pageControlFrame.maxY <= folderMetrics.panelFrame.minY + SpringboardIOSFolderMetrics.pageControlBand)
     }
-
-    @Test(
-        "the closed folder's mini grid scales the 76-point icon's 11-point cells and 3-point gaps",
-        arguments: [(76.0, 11.0, 3.0), (152.0, 22.0, 6.0), (38.0, 5.5, 1.5)]
-    )
-    func scalesThumbnailCellsFromIconSide(iconSide: Double, expectedSide: Double, expectedSpacing: Double) {
-        let cell = SpringboardIOSFolderMetrics.thumbnailCell(forIconSide: CGFloat(iconSide))
-        #expect(abs(cell.side - CGFloat(expectedSide)) < 0.0001)
-        #expect(abs(cell.spacing - CGFloat(expectedSpacing)) < 0.0001)
-    }
-
-    @Test("a 104-point icon's mini grid is 104 × 11/76 with 104 × 3/76 between cells")
-    func scalesThumbnailCellsForMacIcon() {
-        let cell = SpringboardIOSFolderMetrics.thumbnailCell(forIconSide: 104)
-        #expect(abs(cell.side - 104 * 11 / 76) < 0.0001)
-        #expect(abs(cell.spacing - 104 * 3 / 76) < 0.0001)
-    }
 }
