@@ -21,6 +21,14 @@ package enum SkyLightBridge {
     /// `-[DOCKWindowTile beginMinMax:minimizing:animate:]`, `0x1000339D0`).
     private typealias WindowTagsFunction = @convention(c) (UInt32, UInt32, UnsafePointer<UInt64>, Int32) -> Int32
     private static let windowTagsBitCount: Int32 = 64
+    /// `SLSSetMenuBarSystemOverrideAlpha(connection, space, alpha)`: space 0 is every space, a negative alpha takes
+    /// the override off (27.2 `0x182A250CC`, 26.6 `0x18708D32C`).
+    private typealias SetMenuBarAlphaFunction = @convention(c) (UInt32, UInt64, Float) -> Int32
+    private static let setMenuBarAlphaSymbolName = "SLSSetMenuBarSystemOverrideAlpha"
+    /// `SLSResetMenuBarSystemOverrideAlphas(connection)`: takes the override off every space (27.2 `0x182A2511C`,
+    /// 26.6 `0x18708D37C`).
+    private typealias ResetMenuBarAlphasFunction = @convention(c) (UInt32) -> Int32
+    private static let resetMenuBarAlphasSymbolName = "SLSResetMenuBarSystemOverrideAlphas"
 
     /// The flags macOS 15's `-[Springboard prepareForEnterAnimation]` passed when taking key focus.
     private static let launchpadKeyFocusFlags: UInt32 = 1152
@@ -105,6 +113,28 @@ package enum SkyLightBridge {
         getDockRectangle(connectionIdentifier, &rectangle, &reason, &orientation)
         guard rectangle != .zero, rectangle.minX.isFinite, rectangle.minY.isFinite, rectangle.width.isFinite, rectangle.height.isFinite else { return nil }
         return rectangle
+    }
+
+    /// Whether ``setMenuBarAlpha(_:)`` has both functions it needs. Looked up once.
+    package static let canSetMenuBarAlpha: Bool = dlsym(defaultSymbolSearchHandle, setMenuBarAlphaSymbolName) != nil
+        && dlsym(defaultSymbolSearchHandle, resetMenuBarAlphasSymbolName) != nil
+
+    /// Sets the opacity of the menu bar and its status items, on every space and display; nil gives it back to the
+    /// system. Below 0.05 the window server also stops routing clicks to them (27.2 `_WSWindowHitTest`
+    /// `0x1829FF380`, 26.6 `0x1870691DC`), so they reach the window beneath.
+    ///
+    /// Any process may ask, from any thread. The window server ties the opacity to this process's connection and
+    /// takes it off by itself when the connection goes, as in a crash (`WSConnectionTrackOverrideImpl`). Returns the
+    /// error code of sending the request, which is not answered; nil when a function is missing.
+    @discardableResult
+    package static func setMenuBarAlpha(_ alpha: Float?) -> Int32? {
+        guard let connectionIdentifier = mainConnectionIdentifier else { return nil }
+        guard let alpha else {
+            return resolveFunction(named: resetMenuBarAlphasSymbolName, as: ResetMenuBarAlphasFunction.self)
+                .map { resetMenuBarAlphasFunction in resetMenuBarAlphasFunction(connectionIdentifier) }
+        }
+        return resolveFunction(named: setMenuBarAlphaSymbolName, as: SetMenuBarAlphaFunction.self)
+            .map { setMenuBarAlphaFunction in setMenuBarAlphaFunction(connectionIdentifier, 0, alpha) }
     }
 
     private static func resolveFunction<FunctionType>(

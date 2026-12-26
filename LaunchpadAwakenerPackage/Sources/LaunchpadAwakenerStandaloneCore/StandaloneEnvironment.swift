@@ -35,6 +35,12 @@ enum StandaloneEnvironment {
         )
     }
 
+    /// Whether the Dock hides itself until the pointer reaches its edge of the screen: System Settings'
+    /// "Automatically hide and show the Dock".
+    static var dockHidesAutomatically: Bool {
+        dockPreferences.bool(forKey: "autohide")
+    }
+
     /// The display the Dock is on, from the rectangle the window server keeps for it; nil when it keeps none.
     static var dockDisplayIdentifier: CGDirectDisplayID? {
         guard let dockRectangle = SkyLightBridge.dockRectangle else { return nil }

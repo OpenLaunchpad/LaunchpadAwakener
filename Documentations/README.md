@@ -2,7 +2,7 @@
 
 - [Evolutions/README.md](Evolutions/README.md) —— 提案状态总表
 - [Visions/IOSStyleLaunchpad.md](Visions/IOSStyleLaunchpad.md) —— 愿景：iOS 风格的 Launchpad，开关、照 SpringBoard 的真实常量、两个宿主共用的自搭玻璃、数据层不变（Active）
-- [Evolutions/draft-standalone-show-dock.md](Evolutions/draft-standalone-show-dock.md) —— 独立版可以让 Dock 露在 Launchpad 上面：窗口降到 Dock 下面一层、菜单栏淡出、网格让出一条，设置里的开关默认关（Accepted）
+- [Evolutions/draft-standalone-show-dock.md](Evolutions/draft-standalone-show-dock.md) —— 独立版可以让 Dock 露在 Launchpad 上面：窗口降到 Dock 下面一层、菜单栏淡出、网格让出一条，设置里的开关默认关（In Progress）
 - [Evolutions/0022-fly-in-tuning-keys.md](Evolutions/0022-fly-in-tuning-keys.md) —— 飞入动画的参数可在运行时调：参数集中成一份配置，`springboard-fly-in-*` 键覆盖，下次打开生效（Implemented）
 - [Evolutions/0021-standalone-folder-bottom-gap.md](Evolutions/0021-standalone-folder-bottom-gap.md) —— 独立版里满 5 行的 15 式文件夹面板不再铺到屏幕底边：伸完会贴边时不伸，注入版不变（Implemented）
 - [Evolutions/0020-standalone-fills-dock-strip.md](Evolutions/0020-standalone-fills-dock-strip.md) —— 独立版不再给 Dock 留位置：窗口盖住了 Dock，网格铺到屏幕底边，注入版不变（Implemented）

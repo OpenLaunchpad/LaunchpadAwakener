@@ -1,6 +1,6 @@
 # Draft - 独立版可以让 Dock 露在 Launchpad 上面
 
-- **状态**: Accepted
+- **状态**: In Progress
 - **作者**: JH
 - **创建日期**: 2026-12-26
 - **最后更新**: 2026-12-26
@@ -290,11 +290,11 @@ final class StandaloneMenuBar: Sendable {
     static let shared = StandaloneMenuBar { SkyLightBridge.setMenuBarAlpha($0) }
 
     /// - Parameter applyAlpha: Sets the menu bar's opacity; nil gives it back to the system.
-    init(applyAlpha: @escaping @Sendable (Float?) -> Void)
+    init(currentTime: @escaping @Sendable () -> CFTimeInterval = { CACurrentMediaTime() }, applyAlpha: @escaping @Sendable (Float?) -> Void)
 
     /// Also lifts the hold ``restoreAfterHang()`` left.
-    @MainActor func fadeOut(duration: TimeInterval)
-    @MainActor func fadeIn(duration: TimeInterval)
+    @MainActor func fadeOut(duration: CFTimeInterval)
+    @MainActor func fadeIn(duration: CFTimeInterval)
     @MainActor func restore()
     /// From any thread; nothing changes the menu bar again until the next ``fadeOut(duration:)``.
     func restoreAfterHang()
@@ -314,7 +314,7 @@ private typealias SetMenuBarAlphaFunction = @convention(c) (UInt32, UInt64, Floa
 private typealias ResetMenuBarAlphasFunction = @convention(c) (UInt32) -> Int32
 
 /// Whether both functions are there.
-package static var canSetMenuBarAlpha: Bool { get }
+package static let canSetMenuBarAlpha: Bool
 
 /// Sets the opacity of the menu bar and its status items on every space; nil gives it back to the system.
 /// Under 0.05 the window server also stops routing clicks to it. The window server drops the setting by
@@ -352,7 +352,7 @@ package static func setMenuBarAlpha(_ alpha: Float?) -> Int32?
 
 测试机上的验收要打开界面、截图，并用发 `CGEvent` 的小工具点几下 Dock；批准本提案即同意这些操作。开工前先看 MacBook 上装的是谁的构建，测完还原偏好、布局库与原来的 App。
 
-1. **规则、菜单栏与私有函数** —— 改动地图里步骤 1 的各行；不接线，行为不变
+1. **规则、菜单栏与私有函数**（待验证） —— 改动地图里步骤 1 的各行；不接线，行为不变
    - 依赖：无
    - 行为：
      - 开关关着，不管 Dock 是否自动隐藏，都是盖住：层级 27、不留位置、不藏菜单栏
