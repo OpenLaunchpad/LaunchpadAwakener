@@ -119,7 +119,7 @@ payload 注入 macOS 26.0 到 27.2 的 Dock，接管所有「打开 Apps」的�
 - **退出**：离开栏、松手之后、Esc、Launchpad 收起、界面拆除，每次拖动只收尾一次：排 DragLeave（不论指针在哪都会合上间隙；DragEnter 还没处理时它直接撤掉那个 DragEnter），再把内容标志清零。漏了前者，Dock 会留下一个永久的空位；漏了后者，下一次从 Finder 拖进来的文稿会被当成 App。Dock 对两者都没有超时复原，所以收尾集中在 `DockApplicationDrag` 一处，单元测试锁住顺序与成对。
 - **不调的**：`startDragWithProcess:` 的参数是指向结构体的指针，宏推不出它的编码，它在 27.2 上还会装切换空间的屏幕边缘热区；`endDragForcingTrashRedraw:` 在没有 start 时也会无条件复位窗口拖动与 Exposé 的全局状态。间隙与放下这条路只读内容标志，两个都用不着。
 - **被拖的图标从拖起到放下，一直在一扇高于 Dock 的透明窗口里**（`DockDragWindow`，层级 500，即 15 的拖动窗口所在的 `kCGDraggingWindowLevel`）：Launchpad 的窗口在 27 层、Dock 的窗口被抬到 29 层，图标留在 Launchpad 的窗口里，压到 Dock 上的那部分就会被 Dock 盖住。最初只在指针进入 Dock 栏后才挪进这扇窗口，用户拿 15 的录屏对照指出：原版图标始终在 Dock 之上，复刻在进栏之前、图标已经压到 Dock 上时被盖住了。那扇窗口里的容器与 Launchpad 的容器布局相同，却是另一棵图层树，所以被拖图标的几何一律先经 `rectInContainer(_:of:)` 换算到容器坐标再用（判断是否离开文件夹面板、图片飞进文件夹缩略图），不跨树直接 `convert`；回归测试给假窗口的根图层设了偏移，直接跨树换算就会算错。Launchpad 收起时先把图标挪回自己的容器，随界面一起淡出。图标在 Dock 上时界面自己不让位、不弹开文件夹、不翻页：否则停在 Dock 上会被悬停计时弹开文件夹，页面也会把图标排到页末，而松手时它却归了 Dock。
-- 用到的 18 个方法在 26.6.2 与 27.2 签名相同，payload 启动时另成一批核对，不符只停用这一项；`DragController` 照 `DockBar` 的办法按类从全局里认出来（同在 `__DATA,__common`），第一次拖到 Dock 时才扫。独立版的窗口盖住了 Dock，不支持拖到 Dock。
+- 用到的 18 个方法在 26.6.2 与 27.2 签名相同，payload 启动时另成一批核对，不符只停用这一项；`DragController` 照 `DockBar` 的办法按类从全局里认出来（同在 `__DATA,__common`），第一次拖到 Dock 时才扫。独立版不支持拖到 Dock：它在另一个进程里，调不到这些方法。
 
 **Dock 上开始的拖动归 Dock：整段手势交给 Dock，Dock 拖图标期间窗口让指针穿过。** 15 开着 Launchpad 时 Dock 栏照常可用，按住 Dock 里的图标拖出去松手，图标就从 Dock 里移除，Launchpad 不收起（2026-11-16 在 15.5 虚拟机里录屏核对过）。复刻起初只把 Dock 上的按下交给 Dock，之后的拖动全被界面收下，Dock 根本拖不动图标。做法（提案 [Launchpad 开着时拖动 Dock 栏里的图标](../Evolutions/0014-dock-icon-dragging.md)）：
 
@@ -135,7 +135,7 @@ payload 注入 macOS 26.0 到 27.2 的 Dock，接管所有「打开 Apps」的�
 - 撤销一个 Dock 没登记过的原因，Dock 会抛异常、直接崩溃。所以只在拿过的那个对象上撤销，撤销前先读 `_dockForceHiddenReasons` 确认原因还在，原因也用自己的字符串 `LaunchpadAwakener-ShowGroup`。
 - 重新显示时，先不撤上一次的显示覆盖、显示完再设（`finishHiding(updatingDockVisibility:)`）。否则开了自动隐藏的 Dock 会先开始滑走，再被叫回来。
 - 这几个方法在 26.0、26.6.2、27.2 与 15.5 里签名相同；任何一个对不上，Dock 就保持原样，payload 启动时在日志里写明缺了什么。
-- 独立版的窗口一直盖着 Dock，不需要这一步。
+- 独立版默认盖着 Dock，不需要这一步；设置成露出 Dock 时，用公开的 `NSApplication.PresentationOptions.hideDock` 让它滑走（见[独立版实现说明](StandaloneLaunchpad.md)）。
 - 调用链与时长见逆向笔记 `/Volumes/RE/Dock/27.2/Notes/DockVisibilityAndFloor.md`。
 
 **界面按屏幕尺寸铺，不按窗口根图层。** `WALayerKitWindow` 的根图层在建界面时 bounds 还是 0×0。图标的位置都由屏幕尺寸算出，不受影响，但按根图层定大小的容器与背景就成了 0×0：最初的壁纸背景因此看起来是透明的，换成玻璃后也只在屏幕左下角露出一小块。
@@ -613,7 +613,7 @@ LaunchpadAwakenerPackage/Sources/LaunchpadAwakenerPayloadCore/
 - 再次打开的位置不跨 Dock 重启保存（与 15 相同）。
 - 满 5 行的 15 式文件夹在 15 的公式里只在底边高于 30 点时才往下多伸 30 点；按公式，1920×1080 上 Dock 在侧边时也照样伸到离屏幕底边约 2 点，没有在真机上看过。不伸时每页的格子比主页的矮 6 点，界面层拖动的落点与让位按页格子自己的格子算（网格的 bounds 除以行列数取整，与 `ECGridLayer` 同一公式），不会因此偏移。独立版里伸完会贴到屏幕底边时就不伸，面板下沿离屏幕底边约 31 点。
 - 文件夹开着时让 Dock 滑走，只在指针不在 Dock 上、Dock 没有键盘焦点时立刻开始，15 与 27.2 的 Dock 都是这样；Dock 藏起来时指针推到屏幕边会不会把它叫回来，没有验证。
-- 拖到 Dock：没有 15 那种悬停在 Dock 图标上的效果（弹开堆栈、悬停进 App Exposé），那些来自复刻不发的「在内移动」消息。开着放大时，松手后 Dock 可能一直放大到下一次鼠标移动（逆向推断，没有验证）。独立版不支持拖到 Dock：它的窗口盖住了 Dock。从文件夹里拖出的 App 松在废纸篓上不问删除：它回到了关着的文件夹里，没有自己的图标可以指向。
+- 拖到 Dock：没有 15 那种悬停在 Dock 图标上的效果（弹开堆栈、悬停进 App Exposé），那些来自复刻不发的「在内移动」消息。开着放大时，松手后 Dock 可能一直放大到下一次鼠标移动（逆向推断，没有验证）。独立版不支持拖到 Dock：它在另一个进程里，露出 Dock 时也一样。从文件夹里拖出的 App 松在废纸篓上不问删除：它回到了关着的文件夹里，没有自己的图标可以指向。
 - 拖动 Dock 栏里的图标：Launchpad 开着时拖 Dock 的分隔条改了 Dock 大小，给 Dock 留的高度要到下次打开才跟上。只跟左键；Dock 拖图标的那段时间里，复刻的窗口对指针是透明的，指针下要是另有 App 的窗口，它会看到拖动经过（Dock 图标的拖动不允许任何操作，它收不下）。
 - 多显示器只做到 15 的程度：只开在 Dock 所在的那块屏，不同时出现在几块屏上。这套做法还没有在接着第二块屏的真机上验证过。
 - 在另一块屏点别的 App 时，Dock 收到的焦点通知是 0x1000 还是 0x4000 没有实机核对；是 0x4000 时照 15 不收起。每个通知的码都写进 info 日志（`Key focus notification …`）。

@@ -10,6 +10,10 @@ import LaunchpadAwakenerSpringboardCore
 final class StandaloneSpringboardHost: SpringboardHost {
     static let shared = StandaloneSpringboardHost()
 
+    /// Where the latest window sits against the Dock. What is asked about a springboard on screen goes by this
+    /// rather than by the setting, which may have changed since its window was made.
+    private(set) var windowPlacement = StandaloneDockPlacement.covered
+
     nonisolated init() {}
 
     nonisolated var layerFactory: any SpringboardLayerFactory {
@@ -58,7 +62,8 @@ final class StandaloneSpringboardHost: SpringboardHost {
     }
 
     func makeWindow(onDisplay displayIdentifier: CGDirectDisplayID) -> (any SpringboardWindow)? {
-        StandaloneSpringboardWindow(displayIdentifier: displayIdentifier, placement: .current)
+        windowPlacement = .current
+        return StandaloneSpringboardWindow(displayIdentifier: displayIdentifier, placement: windowPlacement)
     }
 
     func wallpaperImage(onDisplay displayIdentifier: CGDirectDisplayID) -> CGImage? {
@@ -100,7 +105,7 @@ final class StandaloneSpringboardHost: SpringboardHost {
     /// Slides a Dock in sight away while a folder is open, which AppKit does for the active application; the
     /// system drops the request by itself once another one is active.
     func setDockVisibility(_ visibility: SpringboardDockVisibility) {
-        let presentationOptions = StandaloneDockPlacement.current.presentationOptions(for: visibility)
+        let presentationOptions = windowPlacement.presentationOptions(for: visibility)
         guard NSApp.presentationOptions != presentationOptions else { return }
         NSApp.presentationOptions = presentationOptions
     }

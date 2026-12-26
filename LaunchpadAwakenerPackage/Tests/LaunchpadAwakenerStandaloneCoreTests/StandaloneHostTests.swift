@@ -5,6 +5,9 @@ import Foundation
 @testable import LaunchpadAwakenerStandaloneCore
 import Testing
 
+/// GitHub's runners may not let a test process make a full-screen window; see `SkyLightWindowTagTests`.
+private let isContinuousIntegration = ProcessInfo.processInfo.environment["GITHUB_ACTIONS"] != nil
+
 /// The rules the standalone host follows where the Dock would have answered: the expected values come
 /// from macOS's own dynamic wallpaper schedules, from the 27.2 Dock's tables
 /// (`/Volumes/RE/Dock/27.2/Notes/ECLayerReuse.md` 3.2 and 5.5) and from 15's Dock room.
@@ -97,19 +100,51 @@ struct StandaloneHostTests {
     func standaloneHostLeavesTheDockItsRoomByTheSetting() {
         let host = StandaloneSpringboardHost.shared
         let displayIdentifier = CGMainDisplayID()
+        for showsDock in [false, true] {
+            Self.withShowsDockSetting(showsDock) {
+                let hasDockInSight = showsDock && !StandaloneEnvironment.dockHidesAutomatically && SkyLightBridge.canSetMenuBarAlpha
+                #expect(host.reservesDockRoom == hasDockInSight)
+
+                let geometry = host.dockGeometry(onDisplay: displayIdentifier)
+                #expect(geometry == StandaloneEnvironment.dockGeometry(onDisplay: displayIdentifier))
+                #expect(geometry.thickness > 0)
+            }
+        }
+    }
+
+    /// `defaults write` can change the setting while the springboard shows. A Dock in sight still has to slide away
+    /// for a folder then, and a click on the app's Dock icon still has to hide the springboard. The window is made
+    /// and never ordered in.
+    @Test(
+        "a showing keeps its placement when the setting changes meanwhile",
+        .enabled(if: CGMainDisplayID() != kCGNullDirectDisplay && !isContinuousIntegration)
+    )
+    @MainActor
+    func showingKeepsItsPlacement() throws {
+        // AppKit brings SkyLight in, and the window needs it.
+        _ = NSApplication.shared
+        let host = StandaloneSpringboardHost.shared
+        let placementAtOpening = Self.withShowsDockSetting(true) {
+            _ = host.makeWindow(onDisplay: CGMainDisplayID())
+            return StandaloneDockPlacement.current
+        }
+        try #require(placementAtOpening != .covered)
+
+        Self.withShowsDockSetting(false) {
+            #expect(StandaloneDockPlacement.current == .covered)
+            #expect(host.windowPlacement == placementAtOpening)
+        }
+    }
+
+    /// Runs `body` with the setting given as a launch argument would give it, then takes it back. Everything here is
+    /// synchronous on the main actor, so no other test sees it.
+    @MainActor
+    private static func withShowsDockSetting<ReturnValue>(_ showsDock: Bool, _ body: () -> ReturnValue) -> ReturnValue {
         let launchArguments = UserDefaults.standard.volatileDomain(forName: UserDefaults.argumentDomain)
         defer { UserDefaults.standard.setVolatileDomain(launchArguments, forName: UserDefaults.argumentDomain) }
-
-        for showsDock in [false, true] {
-            let argumentsWithSetting = launchArguments.merging([StandaloneDockPreference.key: showsDock]) { _, setting in setting }
-            UserDefaults.standard.setVolatileDomain(argumentsWithSetting, forName: UserDefaults.argumentDomain)
-            let hasDockInSight = showsDock && !StandaloneEnvironment.dockHidesAutomatically && SkyLightBridge.canSetMenuBarAlpha
-            #expect(host.reservesDockRoom == hasDockInSight)
-
-            let geometry = host.dockGeometry(onDisplay: displayIdentifier)
-            #expect(geometry == StandaloneEnvironment.dockGeometry(onDisplay: displayIdentifier))
-            #expect(geometry.thickness > 0)
-        }
+        let argumentsWithSetting = launchArguments.merging([StandaloneDockPreference.key: showsDock]) { _, setting in setting }
+        UserDefaults.standard.setVolatileDomain(argumentsWithSetting, forName: UserDefaults.argumentDomain)
+        return body()
     }
 
     @Test("the standalone library lives beside the injected one, in a folder of its own")

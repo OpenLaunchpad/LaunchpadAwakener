@@ -81,7 +81,7 @@ LaunchpadRevived（`github.com/nfzerox/LaunchpadRevived`，提交 `3eaec13`）�
 ### 菜单栏
 
 - 界面进场时菜单栏跟着淡出，用进场动画的时长；开始退场时淡入，用退场动画的时长。窗口撤下时无条件撤销覆盖，不管淡入走到哪。
-- 半路掉头时从当前的不透明度接着走，不跳。
+- 进场没走完就收起时，菜单栏从当时的不透明度淡入，不跳。退场没走完又打开时，旧窗口先撤下、菜单栏随它恢复，再跟着新窗口从头淡出，与界面自己的做法一致。
 - 看门狗撤窗口时一并恢复菜单栏，并在下次打开之前不许再改：否则主线程缓过来后，没走完的淡出会在界面已经不在时又把菜单栏藏掉。
 - 覆盖对所有空间生效，不分显示器。
 
@@ -113,7 +113,7 @@ LaunchpadRevived（`github.com/nfzerox/LaunchpadRevived`，提交 `3eaec13`）�
 | `Standalone/StandaloneMenuBar.swift` · `StandaloneMenuBar` | 新增 | 菜单栏的淡出、淡入、立即恢复、看门狗恢复 | 要跨线程、要防止卡死后又藏掉，单独成类 | 1 |
 | `Springboard/System/SkyLightBridge.swift` · `SkyLightBridge` | 修改 | 加 `canSetMenuBarAlpha`、`setMenuBarAlpha(_:)` | 窗口服务器的私有函数都在这里按名字解析；解析不到就退回盖住 | 1 |
 | `Standalone/StandaloneSpringboardWindow.swift` · `StandaloneSpringboardWindow` | 修改 | 构造时收下摆法、按它定层级；`orderIn` 开始淡出，`releaseKeyFocus` 开始淡入，`orderOut` 恢复；自检说明写出摆法 | 窗口与菜单栏同进同退 | 2 |
-| `Standalone/StandaloneSpringboardHost.swift` · `StandaloneSpringboardHost` | 修改 | `reservesDockRoom`、`makeWindow` 按摆法答；`setDockVisibility` 设 `presentationOptions`；`isOnDock`、`dockDropTarget` 的注释改准 | 宿主的回答不再恒定 | 2 |
+| `Standalone/StandaloneSpringboardHost.swift` · `StandaloneSpringboardHost` | 修改 | 记下这次窗口的摆法 `windowPlacement`；`reservesDockRoom`、`makeWindow` 按摆法答；`setDockVisibility` 设 `presentationOptions`；`isOnDock`、`dockDropTarget` 的注释改准 | 宿主的回答不再恒定 | 2 |
 | `Standalone/StandaloneWatchdog.swift` · `StandaloneWatchdog` | 修改 | 撤窗口后调 `StandaloneMenuBar.shared.restoreAfterHang()` | 卡死时菜单栏也要回来 | 2 |
 | `Standalone/StandaloneLaunchpad.swift` · `StandaloneApplicationDelegate` | 修改 | `applicationShouldHandleReopen` 按摆法与是否显示决定打开还是收起 | 点自己的 Dock 图标能收起 | 2 |
 | 同上 · `StandaloneLaunchpad` | 修改 | 自检多写一行：设置、自动隐藏、摆法、有没有藏菜单栏的函数；`setKeepsDockVisible(_:)` 写偏好并重新预取图标 | 不上屏也能核对；设置窗口只管界面 | 2、3 |
@@ -123,9 +123,10 @@ LaunchpadRevived（`github.com/nfzerox/LaunchpadRevived`，提交 `3eaec13`）�
 | `Tests/LaunchpadAwakenerStandaloneCoreTests/StandaloneDockPlacementTests.swift` | 新增 | 摆法规则、再次打开的规则、偏好缺省值 | 行为清单 | 1、2 |
 | `Tests/LaunchpadAwakenerStandaloneCoreTests/StandaloneMenuBarTests.swift` | 新增 | 淡入淡出的取值、恢复、看门狗恢复后不再改；用记录下来的不透明度，不碰真菜单栏 | 行为清单 | 1 |
 | `Tests/LaunchpadAwakenerSpringboardCoreTests/SkyLightMenuBarTests.swift` | 新增 | 两个函数在本机解析得到；只调「撤销」，看不出变化 | 升级系统后函数没了能发现 | 1 |
-| `Tests/LaunchpadAwakenerStandaloneCoreTests/StandaloneHostTests.swift` | 修改 | 「宿主不给 Dock 留位置」改成三种摆法各答什么 | 原断言写死 `false` | 2 |
+| `Tests/LaunchpadAwakenerStandaloneCoreTests/StandaloneHostTests.swift` | 修改 | 「宿主不给 Dock 留位置」改成照设置回答；加「显示期间改设置不改这次的摆法」 | 原断言写死 `false` | 2 |
 | `Tests/LaunchpadAwakenerStandaloneCoreTests/StandaloneInputMethodTests.swift` | 修改 | `StandaloneSpringboardWindow.windowLevel` 换成摆法的层级，27 与 19 各测一次 | 静态常量没了 | 2 |
 | `Documentations/Internal/StandaloneLaunchpad.md` | 修改 | 新增「露出 Dock」一段；改「窗口盖住一切」「网格不给 Dock 留位置」「已知降级」「验证」 | 文档与代码同批 | 3 |
+| `Documentations/Internal/LaunchpadReplica.md` | 修改 | 三处「独立版盖住了 Dock」的说法 | 不再总成立 | 3 |
 | `Documentations/Glossary.md` | 修改 | 新术语「Dock 的摆法」 | 代码与文档都用它 | 3 |
 | `README.md`（仓库根） | 修改 | 对照表「拖进 Dock」一行的理由、独立版的设置与「盖住整块屏幕」一句 | 现在的说法不再总成立 | 3 |
 | `CLAUDE.md` | 修改 | 独立版的介绍补上这个设置与偏好键；看门狗也恢复菜单栏 | 同上 | 3 |
@@ -375,6 +376,7 @@ package static func setMenuBarAlpha(_ alpha: Float?) -> Int32?
      - 文件夹开着时，露出与边缘唤出给出 `hideDock`，盖住给出空选项；其余状态都是空选项
      - 露出时界面开着再次打开就收起；没开着就打开；盖住时开着也不收起
      - 输入法问到的窗口层级是实际的 27 或 19
+     - 显示期间改了设置，这次的摆法不变
    - 验收：全量 `swift test` 退出码 0；MacBook 上 `defaults write com.MxIris.LaunchpadAwakener.Launchpad.debug StandaloneShowsDock -bool YES` 后带 `--self-check` 启动 → 日志里摆法是 `visible`、窗口 `level 19`、共用自检一行 `springboard {{0, 109}, …}` 与 `Dock room bottom 79`；删掉这个键再跑一次 → `covered`、`level 27`、`{{0, 30}, …}`，与现在相同
    - 证据：（实现时填）
 3. **设置开关与文档**（待验证） —— 改动地图里步骤 3 的各行
@@ -411,6 +413,7 @@ C2. **检查点：macOS 26 上同样成立**（26.6.2 虚拟机） —— 依赖
 - **把 App 从 Launchpad 拖进 Dock 固定**：15 与注入版都能做。独立版要在图标移到 Dock 上时换成系统拖放（`NSDraggingSession`），并处理取消与放回，单独一份提案。
 - **多显示器只藏一块屏的菜单栏**：这个函数能按空间设，但要先查出每块屏当前的空间编号，又只能接第二块屏在真机上验；先对所有屏一起生效。
 - **全屏 App 的空间里打开**：那里 Dock 本来就不显示，网格仍会给它留一条。先在 C1 之外记下实际样子，再决定要不要按「不留」处理。
+- **显示期间 Dock 搬到另一块屏**：注入版照 15 拦住，独立版拦不住，界面会留在原屏、底部空着一条。可以在 Dock 换屏时收起界面，要接第二块屏在真机上验。
 - **点开 Dock 里的文件夹堆栈时不收起界面**：堆栈不激活任何 App，独立版收不到通知。15 点 Dock 上的任何东西都会收起 Launchpad。
 
 ## 决策日志
@@ -425,4 +428,5 @@ C2. **检查点：macOS 26 上同样成立**（26.6.2 虚拟机） —— 依赖
 | 2026-12-26 | 函数按名字解析，不在私有头文件里声明后直接调 | 缺了它要能退回盖住，直接链接做不到；窗口服务器的同类函数也都在 `SkyLightBridge` 里这样取 |
 | 2026-12-26 | Dock 自动隐藏时不留位置 | Dock 平时不在那里，留着就是空的一条，与 0020 的理由相同 |
 | 2026-12-26 | 偏好放在独立版自己的域里，不进 `com.apple.dock` | 只有独立版有意义；样式开关放在那里是因为两版共用 |
+| 2026-12-26 | 显示期间问摆法，一律问这次窗口建好时定下的，不重读设置 | 终端里改了设置，露着的 Dock 也要能随文件夹滑走、点自己的图标也要能收起 |
 | 2026-12-26 | 用户批准，开始实现；在当前会话里做，三步前后相依，不并行 | 用户选定；批准时一并同意在两台测试机上打开界面、截图、点几下 Dock |
