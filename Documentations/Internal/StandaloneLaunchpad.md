@@ -120,12 +120,15 @@ LaunchpadAwakenerStandalone/main.swift     # App 外壳：建 delegate 并运行
 
 - 角标的等价图层（2026-12-18，只在开发机上）：`StatusLabelLayerTests` 核对六种图标样式、增强对比度与深色 Dock 下胶囊与文字的颜色，离屏 `CARenderer` 画出的胶囊是 0.92 的红叠在黑底上的 (235, 54, 44)、中间有白字；大小、位置与截断见复刻实现说明的「验证」。测试 MacBook 上的自检与上屏没有做。
 
+- 露出 Dock（2026-12-26，MacBook 27.2.1 与 26.6.2 虚拟机，经用户同意的交互验证，测后还原了布局库、偏好与原来的 App）：两台上截图里 Dock 都完整露出，菜单栏与状态栏图标看不见；点屏幕顶边原来菜单栏的位置，界面当作点空白处收起；显示中 `pkill -9` 后菜单栏立刻回来，窗口服务器写日志 `Clearing override '_CGXSetMenuBarSystemOverrideAlpha' … due to connection death`。MacBook 上另看过：点 Dock 里的访达即切过去并收起，点自己的图标能开能关、右键菜单能打开设置；文件夹打开时 Dock 滑走、关上后回来；拼音候选窗在界面之上（层级 20）；Dock 自动隐藏时网格从离底边 30 点处铺满，指针推到底边 Dock 出来。自检里 `Dock placement visible` 配 `level 19`、`springboard {{0, 109}, …}`，关掉设置后是 `covered`、`level 27`、`{{0, 30}, …}`。
+- 测试机上不必自己写发事件的工具：`osascript -l JavaScript` 里 `ObjC.import("CoreGraphics")` 后用 `CGEventCreateMouseEvent` / `CGEventCreateKeyboardEvent` 加 `CGEventPost` 就能点击与按键，虚拟机没装开发工具也能用。点 Dock 之前先截图认位置：来电、新开的 App 都会让图标挪位。
+
 ## 已知降级
 
 - 等价文字图层固定左对齐；Dock 的 `ECTextLayer` 在 Dock 处于从右到左的语言时右对齐。界面层给每个文字图层都显式设了对齐，不受影响。
 - Dock 的格子因为放不下而被缩小时，独立版只读得到设定的图标大小，自检报的 Dock 厚度按没缩小算；露出 Dock 时网格因此会多留一点。
 - 强调色设成「硬件」（彩色 iMac）时按系统蓝着色：硬件色存在系统外观主题文件里，键名没查。
-- 26 虚拟机上还没验证；Cmd-Tab 切到它时不会打开界面这一点是推测，测试工具按不了修饰键，没在真机上看。
+- 26 虚拟机上只验过打开、收起与露出 Dock；Cmd-Tab 切到它时不会打开界面这一点是推测，测试工具按不了修饰键，没在真机上看。
 - 盖住 Dock 时通知横幅在界面之下：「登录项已添加」的通知在界面打开时看不到，收起后才看到。音量提示与 Cmd-Tab 切换器没有试。
 - 露出 Dock 时，层级在 19 与 27 之间的窗口都在界面之上，包括个别 App 的高层级悬浮窗。
 - 露出 Dock 时，接着的每块屏的菜单栏都会淡出，不只是 Launchpad 所在的那块。

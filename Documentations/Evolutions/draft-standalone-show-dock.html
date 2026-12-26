@@ -180,7 +180,7 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
   <p class="eyebrow"><span class="crumb">LaunchpadAwakener</span><span class="crumb">Evolutions</span><span class="crumb">Draft</span></p>
   <h1><span class="proposal-number">Draft</span> 独立版可以让 Dock 露在 Launchpad 上面</h1>
   <dl class="meta">
-    <div><dt>状态</dt><dd><span class="status status-accepted">Accepted</span></dd></div>
+    <div><dt>状态</dt><dd><span class="status status-in-progress">In Progress</span></dd></div>
     <div><dt>最后更新</dt><dd>2026-12-26</dd></div>
     <div><dt>创建日期</dt><dd>2026-12-26</dd></div>
     <div><dt>作者</dt><dd>JH</dd></div>
@@ -250,7 +250,7 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
   <h3>菜单栏</h3>
   <ul>
     <li>界面进场时菜单栏跟着淡出，用进场动画的时长；开始退场时淡入，用退场动画的时长。窗口撤下时无条件撤销覆盖，不管淡入走到哪。</li>
-    <li>半路掉头时从当前的不透明度接着走，不跳。</li>
+    <li>进场没走完就收起时，菜单栏从当时的不透明度淡入，不跳。退场没走完又打开时，旧窗口先撤下、菜单栏随它恢复，再跟着新窗口从头淡出，与界面自己的做法一致。</li>
     <li>看门狗撤窗口时一并恢复菜单栏，并在下次打开之前不许再改：否则主线程缓过来后，没走完的淡出会在界面已经不在时又把菜单栏藏掉。</li>
     <li>覆盖对所有空间生效，不分显示器。</li>
   </ul>
@@ -284,7 +284,7 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
   <svg viewBox="0 0 1160 480" role="img" aria-label="Types and dependencies">
     <rect class="group" x="10" y="10" width="1140" height="350" rx="10"/>
     <text class="group-label" x="22" y="30">LaunchpadAwakenerStandaloneCore</text>
-    <rect class="box-changed" x="25" y="44" width="320" height="50" rx="6"/><text x="35" y="64">StandaloneSettingsViewController</text><text class="caption" x="35" y="82">writes the switch, prefetches icons</text>
+    <rect class="box-changed" x="25" y="44" width="320" height="50" rx="6"/><text x="35" y="64">StandaloneSettingsViewController</text><text class="caption" x="35" y="82">StandaloneLaunchpad.setKeepsDockVisible(_:)</text>
     <rect class="box-changed" x="25" y="122" width="320" height="50" rx="6"/><text x="35" y="142">StandaloneSpringboardHost</text><text class="caption" x="35" y="160">reservesDockRoom, makeWindow, setDockVisibility</text>
     <rect class="box-changed" x="25" y="186" width="320" height="50" rx="6"/><text x="35" y="206">StandaloneApplicationDelegate</text><text class="caption" x="35" y="224">reopen: show or hide</text>
     <rect class="box-changed" x="25" y="250" width="320" height="50" rx="6"/><text x="35" y="270">StandaloneWatchdog</text><text class="caption" x="35" y="288">main thread hung for 3 s</text>
@@ -417,7 +417,7 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
                     <li><span class="node">FormRowView</span><span class="note">Open at Login · openAtLoginSwitch</span></li>
                     <li><span class="node node-added">FormRowView</span><span class="note">Keep the Dock Visible: · toolTip</span>
                       <ul>
-                        <li><span class="node node-added">showsDockSwitch <span class="type">: NSSwitch</span></span><span class="note">value: StandaloneDockPreference.showsDock · action: write it, then prefetchIcons(onDisplay:)</span></li>
+                        <li><span class="node node-added">dockSwitch <span class="type">: NSSwitch</span></span><span class="note">value: StandaloneDockPreference.showsDock · action: StandaloneLaunchpad.setKeepsDockVisible(_:)</span></li>
                       </ul>
                     </li>
                     <li><span class="node">FormRowView × 4</span><span class="note">the four style switches</span></li>
@@ -447,19 +447,22 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
       <tr><td><code>Standalone/StandaloneMenuBar.swift</code> · <code>StandaloneMenuBar</code></td><td><span class="tag tag-added">新增</span></td><td>菜单栏的淡出、淡入、立即恢复、看门狗恢复</td><td>要跨线程、要防止卡死后又藏掉，单独成类</td><td class="numeric">1</td></tr>
       <tr><td><code>Springboard/System/SkyLightBridge.swift</code> · <code>SkyLightBridge</code></td><td><span class="tag tag-changed">修改</span></td><td>加 <code>canSetMenuBarAlpha</code>、<code>setMenuBarAlpha(_:)</code></td><td>窗口服务器的私有函数都在这里按名字解析；解析不到就退回盖住</td><td class="numeric">1</td></tr>
       <tr><td><code>Standalone/StandaloneSpringboardWindow.swift</code> · <code>StandaloneSpringboardWindow</code></td><td><span class="tag tag-changed">修改</span></td><td>构造时收下摆法、按它定层级；<code>orderIn</code> 开始淡出，<code>releaseKeyFocus</code> 开始淡入，<code>orderOut</code> 恢复；自检说明写出摆法</td><td>窗口与菜单栏同进同退</td><td class="numeric">2</td></tr>
-      <tr><td><code>Standalone/StandaloneSpringboardHost.swift</code> · <code>StandaloneSpringboardHost</code></td><td><span class="tag tag-changed">修改</span></td><td><code>reservesDockRoom</code>、<code>makeWindow</code> 按摆法答；<code>setDockVisibility</code> 设 <code>presentationOptions</code>；<code>isOnDock</code>、<code>dockDropTarget</code> 的注释改准</td><td>宿主的回答不再恒定</td><td class="numeric">2</td></tr>
+      <tr><td><code>Standalone/StandaloneSpringboardHost.swift</code> · <code>StandaloneSpringboardHost</code></td><td><span class="tag tag-changed">修改</span></td><td>记下这次窗口的摆法，文件夹开着时藏不藏 Dock、再次打开时收不收起都问它；<code>reservesDockRoom</code>、<code>makeWindow</code> 按摆法答；<code>setDockVisibility</code> 设 <code>presentationOptions</code>；<code>isOnDock</code>、<code>dockDropTarget</code> 的注释改准</td><td>宿主的回答不再恒定</td><td class="numeric">2</td></tr>
       <tr><td><code>Standalone/StandaloneWatchdog.swift</code> · <code>StandaloneWatchdog</code></td><td><span class="tag tag-changed">修改</span></td><td>撤窗口后调 <code>StandaloneMenuBar.shared.restoreAfterHang()</code></td><td>卡死时菜单栏也要回来</td><td class="numeric">2</td></tr>
       <tr><td><code>Standalone/StandaloneLaunchpad.swift</code> · <code>StandaloneApplicationDelegate</code></td><td><span class="tag tag-changed">修改</span></td><td><code>applicationShouldHandleReopen</code> 按摆法与是否显示决定打开还是收起</td><td>点自己的 Dock 图标能收起</td><td class="numeric">2</td></tr>
-      <tr><td>同上 · <code>StandaloneLaunchpad</code></td><td><span class="tag tag-changed">修改</span></td><td>自检多写一行：设置、自动隐藏、摆法、有没有藏菜单栏的函数</td><td>不上屏也能核对</td><td class="numeric">2</td></tr>
-      <tr><td><code>Standalone/StandaloneSettings.swift</code> · <code>StandaloneSettingsViewController</code></td><td><span class="tag tag-changed">修改</span></td><td>加一行开关与悬停提示；拨动后写偏好、重新预取图标；窗口出现时读回</td><td>设置入口</td><td class="numeric">3</td></tr>
-      <tr><td><code>Standalone/StandaloneEnvironment.swift</code> · <code>StandaloneEnvironment</code></td><td><span class="tag tag-changed">修改</span></td><td>加 <code>dockHidesAutomatically</code>；<code>dockGeometry(onDisplay:)</code> 的注释改准</td><td>读 Dock 的 <code>autohide</code></td><td class="numeric">1</td></tr>
-      <tr><td><code>Springboard/Hosting/SpringboardHost.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>只改注释：<code>setDockVisibility</code>、<code>setPassesPointerEventsThrough</code> 里「盖住 Dock 的宿主」的说法</td><td>独立版不再总是盖住</td><td class="numeric">2</td></tr>
+      <tr><td>同上 · <code>StandaloneLaunchpad</code></td><td><span class="tag tag-changed">修改</span></td><td>自检多写一行：设置、自动隐藏、摆法、有没有藏菜单栏的函数；<code>setKeepsDockVisible(_:)</code> 写偏好并重新预取图标</td><td>不上屏也能核对；设置窗口只管界面</td><td class="numeric">2、3</td></tr>
+      <tr><td><code>Standalone/StandaloneSettings.swift</code> · <code>StandaloneSettingsViewController</code></td><td><span class="tag tag-changed">修改</span></td><td>加一行开关与悬停提示；拨动后调 <code>setKeepsDockVisible(_:)</code>；窗口出现时读回</td><td>设置入口</td><td class="numeric">3</td></tr>
+      <tr><td><code>Standalone/StandaloneEnvironment.swift</code> · <code>StandaloneEnvironment</code></td><td><span class="tag tag-changed">修改</span></td><td>加 <code>dockHidesAutomatically</code>；<code>dockGeometry(onDisplay:)</code> 的注释改准</td><td>读 Dock 的 <code>autohide</code></td><td class="numeric">1、2</td></tr>
+      <tr><td><code>Springboard/Hosting/SpringboardHost.swift</code>、<code>Interface/SpringboardMetrics.swift</code>、<code>Interface/SpringboardFolderMetrics.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>只改注释：<code>reservesDockRoom</code>、<code>setPassesPointerEventsThrough</code>、<code>dockThickness</code> 与文件夹面板里「窗口盖住 Dock」的说法</td><td>独立版不再总是盖住</td><td class="numeric">2</td></tr>
       <tr><td><code>Tests/LaunchpadAwakenerStandaloneCoreTests/StandaloneDockPlacementTests.swift</code></td><td><span class="tag tag-added">新增</span></td><td>摆法规则、再次打开的规则、偏好缺省值</td><td>行为清单</td><td class="numeric">1、2</td></tr>
       <tr><td><code>Tests/LaunchpadAwakenerStandaloneCoreTests/StandaloneMenuBarTests.swift</code></td><td><span class="tag tag-added">新增</span></td><td>淡入淡出的取值、恢复、看门狗恢复后不再改；用记录下来的不透明度，不碰真菜单栏</td><td>行为清单</td><td class="numeric">1</td></tr>
       <tr><td><code>Tests/LaunchpadAwakenerSpringboardCoreTests/SkyLightMenuBarTests.swift</code></td><td><span class="tag tag-added">新增</span></td><td>两个函数在本机解析得到；只调「撤销」，看不出变化</td><td>升级系统后函数没了能发现</td><td class="numeric">1</td></tr>
-      <tr><td><code>Tests/LaunchpadAwakenerStandaloneCoreTests/StandaloneHostTests.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>「宿主不给 Dock 留位置」改成三种摆法各答什么</td><td>原断言写死 <code>false</code></td><td class="numeric">2</td></tr>
+      <tr><td><code>Tests/LaunchpadAwakenerStandaloneCoreTests/StandaloneHostTests.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>「宿主不给 Dock 留位置」改成照设置回答；加「显示期间改设置不改这次的摆法」</td><td>原断言写死 <code>false</code></td><td class="numeric">2</td></tr>
       <tr><td><code>Tests/LaunchpadAwakenerStandaloneCoreTests/StandaloneInputMethodTests.swift</code></td><td><span class="tag tag-changed">修改</span></td><td><code>StandaloneSpringboardWindow.windowLevel</code> 换成摆法的层级，27 与 19 各测一次</td><td>静态常量没了</td><td class="numeric">2</td></tr>
       <tr><td><code>Documentations/Internal/StandaloneLaunchpad.md</code></td><td><span class="tag tag-changed">修改</span></td><td>新增「露出 Dock」一段；改「窗口盖住一切」「网格不给 Dock 留位置」「已知降级」「验证」</td><td>文档与代码同批</td><td class="numeric">3</td></tr>
+      <tr><td><code>Documentations/Internal/LaunchpadReplica.md</code></td><td><span class="tag tag-changed">修改</span></td><td>三处「独立版盖住了 Dock」的说法</td><td>不再总成立</td><td class="numeric">3</td></tr>
+      <tr><td><code>Documentations/Glossary.md</code></td><td><span class="tag tag-changed">修改</span></td><td>新术语「Dock 的摆法」；「独立版」词条改准</td><td>代码与文档都用它</td><td class="numeric">3</td></tr>
+      <tr><td><code>Documentations/Internal/AutomaticUpdates.md</code></td><td><span class="tag tag-changed">修改</span></td><td>独立版打开时的窗口层级</td><td>不再总是 27</td><td class="numeric">3</td></tr>
       <tr><td><code>README.md</code>（仓库根）</td><td><span class="tag tag-changed">修改</span></td><td>对照表「拖进 Dock」一行的理由、独立版的设置与「盖住整块屏幕」一句</td><td>现在的说法不再总成立</td><td class="numeric">3</td></tr>
       <tr><td><code>CLAUDE.md</code></td><td><span class="tag tag-changed">修改</span></td><td>独立版的介绍补上这个设置与偏好键；看门狗也恢复菜单栏</td><td>同上</td><td class="numeric">3</td></tr>
     </tbody>
@@ -487,76 +490,89 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
   <h2>落地步骤</h2>
   <div class="callout callout-note">
     <p class="callout-title">测试机上的操作</p>
-    <p>验收要打开界面、截图，并用发 <code>CGEvent</code> 的小工具点几下 Dock；批准本提案即同意这些操作。开工前先看 MacBook 上装的是谁的构建，测完还原偏好、布局库与原来的 App。</p>
+    <p>测试机上的验收要打开界面、截图，并用发 <code>CGEvent</code> 的小工具点几下 Dock；批准本提案即同意这些操作。开工前先看 MacBook 上装的是谁的构建，测完还原偏好、布局库与原来的 App。</p>
   </div>
   <ol>
-    <li><strong>规则、菜单栏与私有函数</strong>：改动地图里步骤 1 的各行；不接线，行为不变
-      <ul>
-        <li>依赖：无</li>
-        <li>行为：
-          <ul>
-            <li>开关关着，不管 Dock 是否自动隐藏，都是盖住：层级 27、不留位置、不藏菜单栏</li>
-            <li>开关开着、Dock 一直显示：层级 19、留位置、藏菜单栏</li>
-            <li>开关开着、Dock 自动隐藏：层级 19、不留位置、藏菜单栏</li>
-            <li>藏菜单栏的函数缺一个，开关开着也是盖住</li>
-            <li>偏好没写过时读作关</li>
-            <li>淡出从 1 走到 0，单调不回头；淡入走到 1 后撤销覆盖，不停在 1</li>
-            <li>淡出到一半改成淡入，从当时的不透明度接着走</li>
-            <li>看门狗恢复后，没走完的淡出不再改菜单栏；下一次淡出照常</li>
-            <li>两个 SkyLight 函数在本机解析得到；撤销一次返回 0（CI 上跳过这半条）</li>
-          </ul>
-        </li>
-        <li>验收：<code>queued-build swift test --scratch-path /Volumes/DerivedData/Agents.noindex/&lt;agent&gt;/SwiftPM/LaunchpadAwakener --filter 'StandaloneDockPlacement|StandaloneMenuBar|SkyLightMenuBar'</code>（只有单元测试）→ 退出码 0</li>
-        <li>证据：（实现时填）</li>
-      </ul>
-    </li>
-    <li><strong>接到窗口、宿主、看门狗与再次打开</strong>：改动地图里步骤 2 的各行
-      <ul>
-        <li>依赖：步骤 1</li>
-        <li>行为：
-          <ul>
-            <li>宿主留不留位置与当前摆法一致</li>
-            <li>文件夹开着时，露出与边缘唤出给出 <code>hideDock</code>，盖住给出空选项；其余状态都是空选项</li>
-            <li>露出时界面开着再次打开就收起；没开着就打开；盖住时开着也不收起</li>
-            <li>输入法问到的窗口层级是实际的 27 或 19</li>
-          </ul>
-        </li>
-        <li>验收：全量 <code>swift test</code> 退出码 0；MacBook 上 <code>defaults write com.MxIris.LaunchpadAwakener.Launchpad.debug StandaloneShowsDock -bool YES</code> 后带 <code>--self-check</code> 启动 → 日志里摆法是 <code>visible</code>、窗口 <code>level 19</code>、共用自检一行 <code>springboard {{0, 109}, …}</code> 与 <code>Dock room bottom 79</code>；删掉这个键再跑一次 → <code>covered</code>、<code>level 27</code>、<code>{{0, 30}, …}</code>，与现在相同</li>
-        <li>证据：（实现时填）</li>
-      </ul>
-    </li>
-    <li><strong>设置开关与文档</strong>：改动地图里步骤 3 的各行
-      <ul>
-        <li>依赖：步骤 2</li>
-        <li>行为：
-          <ul>
-            <li>设置窗口出现时，开关显示存着的值，终端里改的也看得到</li>
-            <li>拨动开关写进偏好，并按新网格预取图标</li>
-          </ul>
-        </li>
-        <li>验收：<code>RunScript.sh</code> 两个 scheme 退出码 0；MacBook 上打开设置窗口截图 → 新的一行在「Open at Login」下面，窗口高度放得下所有行；拨动后日志里有一条 <code>Prefetching … icon(s) at 120 points</code></li>
-        <li>证据：（实现时填）</li>
-      </ul>
-    </li>
+<li><strong>规则、菜单栏与私有函数</strong>（已完成） —— 改动地图里步骤 1 的各行；不接线，行为不变
+<ul>
+<li>依赖：无</li>
+<li>行为：
+<ul>
+<li>开关关着，不管 Dock 是否自动隐藏，都是盖住：层级 27、不留位置、不藏菜单栏</li>
+<li>开关开着、Dock 一直显示：层级 19、留位置、藏菜单栏</li>
+<li>开关开着、Dock 自动隐藏：层级 19、不留位置、藏菜单栏</li>
+<li>藏菜单栏的函数缺一个，开关开着也是盖住</li>
+<li>偏好没写过时读作关</li>
+<li>淡出从 1 走到 0，单调不回头；淡入走到 1 后撤销覆盖，不停在 1</li>
+<li>淡出到一半改成淡入，从当时的不透明度接着走</li>
+<li>看门狗恢复后，没走完的淡出不再改菜单栏；下一次淡出照常</li>
+<li>两个 SkyLight 函数在本机解析得到；撤销一次返回 0（CI 上跳过这半条）</li>
+</ul>
+</li>
+<li>验收：<code>queued-build swift test --scratch-path /Volumes/DerivedData/Agents.noindex/&lt;agent&gt;/SwiftPM/LaunchpadAwakener --filter 'StandaloneDockPlacement|StandaloneMenuBar|SkyLightMenuBar'</code>（只有单元测试）→ 退出码 0</li>
+<li>证据：<code>swift test</code>（全量，1038 个）退出码 0，摆法、菜单栏、两个 SkyLight 函数的测试都在其中</li>
+</ul></li>
+<li><strong>接到窗口、宿主、看门狗与再次打开</strong>（已完成） —— 改动地图里步骤 2 的各行
+<ul>
+<li>依赖：步骤 1</li>
+<li>行为：
+<ul>
+<li>宿主留不留位置与当前摆法一致</li>
+<li>文件夹开着时，露出与边缘唤出给出 <code>hideDock</code>，盖住给出空选项；其余状态都是空选项</li>
+<li>露出时界面开着再次打开就收起；没开着就打开；盖住时开着也不收起</li>
+<li>输入法问到的窗口层级是实际的 27 或 19</li>
+<li>显示期间改了设置，这次的摆法不变</li>
+</ul>
+</li>
+<li>验收：全量 <code>swift test</code> 退出码 0；MacBook 上 <code>defaults write com.MxIris.LaunchpadAwakener.Launchpad.debug StandaloneShowsDock -bool YES</code> 后带 <code>--self-check</code> 启动 → 日志里摆法是 <code>visible</code>、窗口 <code>level 19</code>、共用自检一行 <code>springboard {{0, 109}, …}</code> 与 <code>Dock room bottom 79</code>；删掉这个键再跑一次 → <code>covered</code>、<code>level 27</code>、<code>{{0, 30}, …}</code>，与现在相同</li>
+<li>证据：<code>swift test</code> 退出码 0；把宿主的两处回答改回读设置后，<code>showingKeepsItsPlacement</code> 失败 2 处，还原后通过
+<ul>
+<li>MacBook 自检：开关开着 <code>placement visible</code>、<code>level 19</code>、<code>springboard {{0, 109}, {1920, 971}}</code>、图标 120；删掉键后 <code>covered</code>、<code>level 27</code>、<code>{{0, 30}, {1920, 1050}}</code>、图标 128</li>
+</ul>
+</li>
+</ul></li>
+<li><strong>设置开关与文档</strong>（已完成） —— 改动地图里步骤 3 的各行
+<ul>
+<li>依赖：步骤 2</li>
+<li>行为：
+<ul>
+<li>设置窗口出现时，开关显示存着的值，终端里改的也看得到</li>
+<li>拨动开关写进偏好，并按新网格预取图标</li>
+</ul>
+</li>
+<li>验收：<code>RunScript.sh</code> 两个 scheme 退出码 0；MacBook 上打开设置窗口截图 → 新的一行在「Open at Login」下面，窗口高度放得下所有行；拨动后日志里有一条 <code>Prefetching … icon(s) at 120 points</code></li>
+<li>证据：两个 scheme 的 <code>RunScript.sh</code> 退出码 0，切片 <code>x86_64 arm64 arm64e</code>；MacBook 上新的一行在「Open at Login」下面，窗口放得下所有行
+<ul>
+<li>每拨一下即存下；日志先后是 <code>Prefetching 148 icon(s) at 128 points</code> 与 <code>at 120 points</code></li>
+</ul>
+</li>
+</ul></li>
   </ol>
-  <h3>C1. 检查点：macOS 27 上 Dock 露出、能用、都能恢复</h3>
-  <p>测试 MacBook，27.2.1。依赖：步骤 2、3。</p>
-  <ul>
-    <li>打开界面截图 → Dock 完整露出，菜单栏与状态栏图标看不见，网格不压 Dock</li>
-    <li>点屏幕顶边原来菜单栏的位置 → 界面当作点空白处收起，没有弹出菜单</li>
-    <li>点 Dock 里的访达 → 界面收起，前台是访达；点 Launchpad 自己的图标 → 收起，再点 → 打开；右键它 → 菜单出现，「Settings…」能打开设置</li>
-    <li>打开一个满 5 行的文件夹截图 → Dock 滑走；关上 → Dock 回来</li>
-    <li>界面开着时 <code>pkill -9 -x Launchpad</code> 后截图 → 菜单栏与 Dock 都在</li>
-    <li>搜索框里用拼音组字截图 → 候选窗在界面上面</li>
-    <li>临时打开 Dock 的自动隐藏再打开界面 → 网格铺到底边，指针移到底边 Dock 出来；测完还原</li>
-    <li>证据：（实现时填）</li>
-  </ul>
-  <h3>C2. 检查点：macOS 26 上同样成立</h3>
-  <p>26.6.2 虚拟机。依赖：步骤 2、3。</p>
-  <ul>
-    <li>部署独立版，重复 C1 的前两条与 <code>pkill -9</code> 那一条 → 状态栏图标那组单独的窗口也看不见，其余结果相同；测完删掉部署的 App</li>
-    <li>证据：（实现时填）</li>
-  </ul>
+  <h3>C1. 检查点：macOS 27 上 Dock 露出、能用、都能恢复（测试 MacBook，27.2.1；已完成） —— 依赖：步骤 2、3</h3>
+<ul>
+<li>验收：
+<ul>
+<li>打开界面截图 → Dock 完整露出，菜单栏与状态栏图标看不见，网格不压 Dock</li>
+<li>点屏幕顶边原来菜单栏的位置 → 界面当作点空白处收起，没有弹出菜单</li>
+<li>点 Dock 里的访达 → 界面收起，前台是访达；点 Launchpad 自己的图标 → 收起，再点 → 打开；右键它 → 菜单出现，「Settings…」能打开设置</li>
+<li>打开一个满 5 行的文件夹截图 → Dock 滑走；关上 → Dock 回来</li>
+<li>界面开着时 <code>pkill -9 -x Launchpad</code> 后截图 → 菜单栏与 Dock 都在</li>
+<li>搜索框里用拼音组字截图 → 候选窗在界面上面</li>
+<li>临时打开 Dock 的自动隐藏再打开界面 → 网格铺到底边，指针移到底边 Dock 出来；测完还原</li>
+</ul>
+</li>
+<li>证据：截图：Dock 完整露出，菜单栏与状态栏图标都看不见；点顶边，日志 <code>Hidden (clicked outside the icons)</code>；点访达，界面收起、前台是访达；自己的图标一开一关，右键菜单与「Settings…」正常
+<ul>
+<li>文件夹打开时 Dock 滑走、关上后回来（用的是 4 行的文件夹，没凑满 5 行）；拼音候选窗在界面之上（层级 20）；自动隐藏时网格铺满（<code>{{0, 30}, …}</code>），指针推到底边 Dock 出来</li>
+<li>显示中 <code>pkill -9</code> 后菜单栏与 Dock 都在，窗口服务器写日志 <code>Clearing override '_CGXSetMenuBarSystemOverrideAlpha' … due to connection death</code></li>
+</ul>
+</li>
+</ul>
+  <h3>C2. 检查点：macOS 26 上同样成立（26.6.2 虚拟机；已完成） —— 依赖：步骤 2、3</h3>
+<ul>
+<li>验收：部署独立版，重复 C1 的前两条与 <code>pkill -9</code> 那一条 → 状态栏图标那组单独的窗口也看不见，其余结果相同；测完删掉部署的 App</li>
+<li>证据：26.6.2 虚拟机，截图：状态栏图标那组单独的窗口也看不见，Dock 完整露出；点顶边，界面收起；<code>pkill -9</code> 后菜单栏立刻回来。测完删掉部署的 App，布局库与偏好已还原</li>
+</ul>
   <p>看门狗恢复菜单栏只有单元测试：没有现成的办法让独立版的主线程在测试机上卡住，为此加一个调试入口不值得。</p>
 </section>
 
@@ -611,11 +627,11 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
     <span class="token-keyword">static let</span> shared = <span class="token-type">StandaloneMenuBar</span> { <span class="token-type">SkyLightBridge</span>.setMenuBarAlpha($0) }
 
     <span class="token-comment">/// - Parameter applyAlpha: Sets the menu bar's opacity; nil gives it back to the system.</span>
-    <span class="token-keyword">init</span>(applyAlpha: <span class="token-macro">@escaping</span> <span class="token-macro">@Sendable</span> (<span class="token-type">Float</span>?) -&gt; <span class="token-type">Void</span>)
+    <span class="token-keyword">init</span>(currentTime: <span class="token-macro">@escaping</span> <span class="token-macro">@Sendable</span> () -&gt; <span class="token-type">CFTimeInterval</span> = { CACurrentMediaTime() }, applyAlpha: <span class="token-macro">@escaping</span> <span class="token-macro">@Sendable</span> (<span class="token-type">Float</span>?) -&gt; <span class="token-type">Void</span>)
 
     <span class="token-comment">/// Also lifts the hold ``restoreAfterHang()`` left.</span>
-    <span class="token-macro">@MainActor</span> <span class="token-keyword">func</span> fadeOut(duration: <span class="token-type">TimeInterval</span>)
-    <span class="token-macro">@MainActor</span> <span class="token-keyword">func</span> fadeIn(duration: <span class="token-type">TimeInterval</span>)
+    <span class="token-macro">@MainActor</span> <span class="token-keyword">func</span> fadeOut(duration: <span class="token-type">CFTimeInterval</span>)
+    <span class="token-macro">@MainActor</span> <span class="token-keyword">func</span> fadeIn(duration: <span class="token-type">CFTimeInterval</span>)
     <span class="token-macro">@MainActor</span> <span class="token-keyword">func</span> restore()
     <span class="token-comment">/// From any thread; nothing changes the menu bar again until the next ``fadeOut(duration:)``.</span>
     <span class="token-keyword">func</span> restoreAfterHang()
@@ -635,7 +651,7 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
 <span class="token-keyword">private typealias</span> <span class="token-type">ResetMenuBarAlphasFunction</span> = <span class="token-macro">@convention</span>(c) (<span class="token-type">UInt32</span>) -&gt; <span class="token-type">Int32</span>
 
 <span class="token-comment">/// Whether both functions are there.</span>
-<span class="token-keyword">package static var</span> canSetMenuBarAlpha: <span class="token-type">Bool</span> { <span class="token-keyword">get</span> }
+<span class="token-keyword">package static let</span> canSetMenuBarAlpha: <span class="token-type">Bool</span>
 
 <span class="token-comment">/// Sets the opacity of the menu bar and its status items on every space; nil gives it back to the system.
 /// Under 0.05 the window server also stops routing clicks to it. The window server drops the setting by
@@ -714,23 +730,31 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
 
 <section id="results">
   <h2>实测结果</h2>
-  <p>实现后填写。</p>
+<ul>
+<li><strong>完整验证</strong>：全量 <code>swift test</code> 1038 个退出码 0；两个 scheme 的 <code>RunScript.sh</code> 退出码 0，注入版包里有独立版。</li>
+<li><strong>测试机</strong>：macOS 27.2.1 与 26.6.2 上都与读反汇编得出的结论一致：菜单栏连同状态栏图标一起消失、透明后不挡点击、App 被强杀后由窗口服务器恢复。</li>
+<li><strong>网格</strong>：两个系统上都从离底边 109 点处开始；1920×1080 上格子 215×174、图标 120 点，与注入版同一公式。</li>
+<li><strong>没预料到的一处</strong>：App 意外退出的系统提示框（窗口列表里层级是 8）仍显示在界面之上，原因没查。</li>
+<li><strong>没做的验证</strong>：接第二块屏、Dock 在左右两侧、带刘海的屏、全屏 App 的空间里打开、满 5 行的文件夹、主线程真的卡住时看门狗恢复菜单栏（只有单元测试）。</li>
+</ul>
 </section>
 
 <section id="followups">
   <h2>后续项</h2>
-  <ul>
-    <li><strong>把 App 从 Launchpad 拖进 Dock 固定</strong>：15 与注入版都能做。独立版要在图标移到 Dock 上时换成系统拖放（<code>NSDraggingSession</code>），并处理取消与放回，单独一份提案。</li>
-    <li><strong>多显示器只藏一块屏的菜单栏</strong>：这个函数能按空间设，但要先查出每块屏当前的空间编号，又只能接第二块屏在真机上验；先对所有屏一起生效。</li>
-    <li><strong>全屏 App 的空间里打开</strong>：那里 Dock 本来就不显示，网格仍会给它留一条。先在 C1 之外记下实际样子，再决定要不要按「不留」处理。</li>
-    <li><strong>点开 Dock 里的文件夹堆栈时不收起界面</strong>：堆栈不激活任何 App，独立版收不到通知。15 点 Dock 上的任何东西都会收起 Launchpad。</li>
-  </ul>
+<ul>
+<li><strong>把 App 从 Launchpad 拖进 Dock 固定</strong>：15 与注入版都能做。独立版要在图标移到 Dock 上时换成系统拖放（<code>NSDraggingSession</code>），并处理取消与放回，单独一份提案。</li>
+<li><strong>多显示器只藏一块屏的菜单栏</strong>：这个函数能按空间设，但要先查出每块屏当前的空间编号，又只能接第二块屏在真机上验；先对所有屏一起生效。</li>
+<li><strong>全屏 App 的空间里打开</strong>：那里 Dock 本来就不显示，网格仍会给它留一条。还没看过实际样子，看过再决定要不要按「不留」处理。</li>
+<li><strong>显示期间 Dock 搬到另一块屏</strong>：注入版照 15 拦住，独立版拦不住，界面会留在原屏、底部空着一条。可以在 Dock 换屏时收起界面，要接第二块屏在真机上验。</li>
+<li><strong>26 虚拟机上独立版的背景与桌面壁纸不是同一张图</strong>：验收时看到的，桌面是紫蓝色的那张，界面背后是湖景。与本提案无关，<code>main</code> 上取壁纸的代码没有动过，另查。</li>
+<li><strong>点开 Dock 里的文件夹堆栈时不收起界面</strong>：堆栈不激活任何 App，独立版收不到通知。15 点 Dock 上的任何东西都会收起 Launchpad。</li>
+</ul>
 </section>
 
 <section id="log">
   <h2>决策日志</h2>
   <details>
-    <summary>9 条，最近一条：用户批准，开始实现</summary>
+    <summary>11 条，最近一条：实现完成，待用户看过后收尾</summary>
     <div class="details-body">
       <div class="table-wrap">
       <table>
@@ -744,7 +768,9 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
           <tr><td class="numeric">2026-12-26</td><td>函数按名字解析，不在私有头文件里声明后直接调</td><td>缺了它要能退回盖住，直接链接做不到；窗口服务器的同类函数也都在 <code>SkyLightBridge</code> 里这样取</td></tr>
           <tr><td class="numeric">2026-12-26</td><td>Dock 自动隐藏时不留位置</td><td>Dock 平时不在那里，留着就是空的一条，与 0020 的理由相同</td></tr>
           <tr><td class="numeric">2026-12-26</td><td>偏好放在独立版自己的域里，不进 <code>com.apple.dock</code></td><td>只有独立版有意义；样式开关放在那里是因为两版共用</td></tr>
+          <tr><td class="numeric">2026-12-26</td><td>显示期间问摆法，一律问这次窗口建好时定下的，不重读设置</td><td>终端里改了设置，露着的 Dock 也要能随文件夹滑走、点自己的图标也要能收起</td></tr>
           <tr><td class="numeric">2026-12-26</td><td>用户批准，开始实现；在当前会话里做，三步前后相依，不并行</td><td>用户选定；批准时一并同意在两台测试机上打开界面、截图、点几下 Dock</td></tr>
+          <tr><td class="numeric">2026-12-26</td><td>实现完成，待用户看过后收尾</td><td>两台测试机上的检查点都通过；审查三轮，改出的是「显示期间摆法不变」和几处过时的文档</td></tr>
         </tbody>
       </table>
       </div>
