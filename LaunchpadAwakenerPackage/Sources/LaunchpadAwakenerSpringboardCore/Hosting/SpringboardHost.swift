@@ -159,7 +159,7 @@ package protocol SpringboardWindow: AnyObject {
 
     /// Converts a global point (top-left origin) into the window's coordinates.
     func windowPoint(fromGlobalPoint globalPoint: CGPoint) -> CGPoint
-    /// Puts the window on screen above everything and takes the keyboard.
+    /// Puts the window on screen above every application window and takes the keyboard.
     func orderIn()
     /// Gives the keyboard back without closing, as 15 did the moment its exit animation started.
     /// `returningToPreviousApplication` is false when an application was just opened from the springboard:

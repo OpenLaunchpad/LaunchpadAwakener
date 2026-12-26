@@ -36,7 +36,7 @@ public final class StandaloneLaunchpad {
         #log(.info, "Started; the library is \(StandaloneEnvironment.libraryConfiguration.databaseURL.path, privacy: .public)")
     }
 
-    /// Shows the springboard over everything, unless the kill switch is down.
+    /// Shows the springboard over every application, unless the kill switch is down.
     public func show(reason: String) {
         guard !SpringboardController.isDisabledByKillSwitch else {
             #log(.error, "Not shown (\(reason, privacy: .public)): \(SpringboardController.killSwitchPath, privacy: .public) exists")
@@ -83,7 +83,7 @@ public final class StandaloneLaunchpad {
 
     // MARK: - Updates
 
-    /// The app's updates. It is hidden between uses and covers everything while it shows, so Sparkle never
+    /// The app's updates. It is hidden between uses and covers every window while it shows, so Sparkle never
     /// shows a scheduled update by itself: the Dock icon gets a badge, and its menu offers the update.
     public let updater = ApplicationUpdater(scheduledUpdatePresentation: .remindedByApplication)
 

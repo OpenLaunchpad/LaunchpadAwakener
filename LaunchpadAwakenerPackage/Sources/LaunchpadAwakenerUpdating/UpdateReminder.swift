@@ -13,7 +13,7 @@ public struct PendingUpdate: Equatable, Sendable {
 ///
 /// Sparkle shows an update of a background app behind the other apps unless it judges the moment one of
 /// immediate focus (just launched, or back from idle). The injected app has no Dock icon to bring that
-/// window forward, and the standalone one is hidden between uses and covers everything while it shows; so
+/// window forward, and the standalone one is hidden between uses and covers every window while it shows; so
 /// the injected app adds a reminder to its menu bar menu whenever Sparkle shows the update out of focus,
 /// and the standalone app always reminds instead of letting Sparkle show it.
 public struct UpdateReminder: Equatable, Sendable {
