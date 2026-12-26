@@ -105,9 +105,9 @@ final class StandaloneSpringboardHost: SpringboardHost {
     /// Slides a Dock in sight away while a folder is open, which AppKit does for the active application; the
     /// system drops the request by itself once another one is active.
     func setDockVisibility(_ visibility: SpringboardDockVisibility) {
-        let presentationOptions = presentationOptions(for: visibility)
-        guard NSApp.presentationOptions != presentationOptions else { return }
-        NSApp.presentationOptions = presentationOptions
+        let requestedOptions = presentationOptions(for: visibility)
+        guard NSApp.presentationOptions != requestedOptions else { return }
+        NSApp.presentationOptions = requestedOptions
     }
 
     /// What ``setDockVisibility(_:)`` asks of the Dock, for the springboard on screen.
