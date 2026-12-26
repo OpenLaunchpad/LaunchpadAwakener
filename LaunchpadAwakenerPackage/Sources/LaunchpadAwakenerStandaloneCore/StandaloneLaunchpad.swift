@@ -265,7 +265,7 @@ public final class StandaloneApplicationDelegate: NSObject, NSApplicationDelegat
     public func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
         guard !StandaloneLaunchpad.isSelfCheckLaunch else { return false }
         let launchpad = StandaloneLaunchpad.shared
-        if StandaloneSpringboardHost.shared.windowPlacement.hidesOnReopen(isVisible: launchpad.isVisible) {
+        if StandaloneSpringboardHost.shared.hidesOnReopen(isVisible: launchpad.isVisible) {
             launchpad.hide(reason: "reopened while it showed")
         } else {
             launchpad.show(reason: "reopened")

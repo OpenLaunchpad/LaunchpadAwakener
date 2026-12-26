@@ -12,7 +12,7 @@ final class StandaloneSpringboardHost: SpringboardHost {
 
     /// Where the latest window sits against the Dock. What is asked about a springboard on screen goes by this
     /// rather than by the setting, which may have changed since its window was made.
-    private(set) var windowPlacement = StandaloneDockPlacement.covered
+    private var windowPlacement = StandaloneDockPlacement.covered
 
     nonisolated init() {}
 
@@ -105,9 +105,20 @@ final class StandaloneSpringboardHost: SpringboardHost {
     /// Slides a Dock in sight away while a folder is open, which AppKit does for the active application; the
     /// system drops the request by itself once another one is active.
     func setDockVisibility(_ visibility: SpringboardDockVisibility) {
-        let presentationOptions = windowPlacement.presentationOptions(for: visibility)
+        let presentationOptions = presentationOptions(for: visibility)
         guard NSApp.presentationOptions != presentationOptions else { return }
         NSApp.presentationOptions = presentationOptions
+    }
+
+    /// What ``setDockVisibility(_:)`` asks of the Dock, for the springboard on screen.
+    func presentationOptions(for visibility: SpringboardDockVisibility) -> NSApplication.PresentationOptions {
+        windowPlacement.presentationOptions(for: visibility)
+    }
+
+    /// Whether opening the app again hides the springboard on screen; see
+    /// ``StandaloneDockPlacement/hidesOnReopen(isVisible:)``.
+    func hidesOnReopen(isVisible: Bool) -> Bool {
+        windowPlacement.hidesOnReopen(isVisible: isVisible)
     }
 
     /// The icon under the pointer is drawn in the springboard's own window, and the Dock takes nothing from

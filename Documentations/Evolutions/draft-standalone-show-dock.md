@@ -113,7 +113,7 @@ LaunchpadRevived（`github.com/nfzerox/LaunchpadRevived`，提交 `3eaec13`）�
 | `Standalone/StandaloneMenuBar.swift` · `StandaloneMenuBar` | 新增 | 菜单栏的淡出、淡入、立即恢复、看门狗恢复 | 要跨线程、要防止卡死后又藏掉，单独成类 | 1 |
 | `Springboard/System/SkyLightBridge.swift` · `SkyLightBridge` | 修改 | 加 `canSetMenuBarAlpha`、`setMenuBarAlpha(_:)` | 窗口服务器的私有函数都在这里按名字解析；解析不到就退回盖住 | 1 |
 | `Standalone/StandaloneSpringboardWindow.swift` · `StandaloneSpringboardWindow` | 修改 | 构造时收下摆法、按它定层级；`orderIn` 开始淡出，`releaseKeyFocus` 开始淡入，`orderOut` 恢复；自检说明写出摆法 | 窗口与菜单栏同进同退 | 2 |
-| `Standalone/StandaloneSpringboardHost.swift` · `StandaloneSpringboardHost` | 修改 | 记下这次窗口的摆法 `windowPlacement`；`reservesDockRoom`、`makeWindow` 按摆法答；`setDockVisibility` 设 `presentationOptions`；`isOnDock`、`dockDropTarget` 的注释改准 | 宿主的回答不再恒定 | 2 |
+| `Standalone/StandaloneSpringboardHost.swift` · `StandaloneSpringboardHost` | 修改 | 记下这次窗口的摆法，文件夹开着时藏不藏 Dock、再次打开时收不收起都问它；`reservesDockRoom`、`makeWindow` 按摆法答；`setDockVisibility` 设 `presentationOptions`；`isOnDock`、`dockDropTarget` 的注释改准 | 宿主的回答不再恒定 | 2 |
 | `Standalone/StandaloneWatchdog.swift` · `StandaloneWatchdog` | 修改 | 撤窗口后调 `StandaloneMenuBar.shared.restoreAfterHang()` | 卡死时菜单栏也要回来 | 2 |
 | `Standalone/StandaloneLaunchpad.swift` · `StandaloneApplicationDelegate` | 修改 | `applicationShouldHandleReopen` 按摆法与是否显示决定打开还是收起 | 点自己的 Dock 图标能收起 | 2 |
 | 同上 · `StandaloneLaunchpad` | 修改 | 自检多写一行：设置、自动隐藏、摆法、有没有藏菜单栏的函数；`setKeepsDockVisible(_:)` 写偏好并重新预取图标 | 不上屏也能核对；设置窗口只管界面 | 2、3 |

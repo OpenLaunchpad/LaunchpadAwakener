@@ -121,7 +121,7 @@ struct StandaloneHostTests {
     )
     @MainActor
     func showingKeepsItsPlacement() throws {
-        // AppKit brings SkyLight in, and the window needs it.
+        // AppKit brings SkyLight in, and the window needs it. The options are only asked for, never set.
         _ = NSApplication.shared
         let host = StandaloneSpringboardHost.shared
         let placementAtOpening = Self.withShowsDockSetting(true) {
@@ -132,7 +132,8 @@ struct StandaloneHostTests {
 
         Self.withShowsDockSetting(false) {
             #expect(StandaloneDockPlacement.current == .covered)
-            #expect(host.windowPlacement == placementAtOpening)
+            #expect(host.presentationOptions(for: .hidden) == [.hideDock])
+            #expect(host.hidesOnReopen(isVisible: true))
         }
     }
 
