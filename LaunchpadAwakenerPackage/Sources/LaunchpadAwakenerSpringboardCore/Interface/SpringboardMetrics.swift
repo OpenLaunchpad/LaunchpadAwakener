@@ -22,7 +22,7 @@ package struct SpringboardMetrics: Sendable, Equatable {
         package var dockOrientation: DockOrientation
         /// The room left for the Dock: as macOS 15 worked it out from the Dock's tiles (see
         /// ``SpringboardMetrics/dockThickness(desiredTileSize:tileSize:)``) where the springboard leaves the
-        /// Dock room, and zero where its window covers the Dock.
+        /// Dock room, and zero where it leaves none.
         package var dockThickness: CGFloat
         /// Height of the camera housing at the top of the screen; zero without one.
         package var notchHeight: CGFloat

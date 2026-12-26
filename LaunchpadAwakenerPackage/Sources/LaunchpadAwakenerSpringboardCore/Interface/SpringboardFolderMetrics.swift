@@ -51,9 +51,9 @@ package struct SpringboardFolderMetrics: Sendable, Equatable {
         let notchHeight = rowCount >= 5 ? metrics.input.notchHeight : 0
         var folderY = springboardFrame.minY + CGFloat(Int((springboardFrame.height - folderHeight - notchHeight) * 0.5))
         // 15 stretches the panel 30 points down into the gap above the Dock's room. Where no room is left for
-        // the Dock (the standalone app's window covers it), a full panel would stretch onto the screen's edge, so
-        // it stays where it was centred instead: 15's own path when there is no room to stretch, its page 30
-        // points shorter.
+        // the Dock (in the standalone app, unless the Dock is in sight), a full panel would stretch onto the
+        // screen's edge, so it stays where it was centred instead: 15's own path when there is no room to stretch,
+        // its page 30 points shorter.
         let stretchedBottom = folderY - 30
         if folderY > 30, metrics.input.reservesDockRoom || stretchedBottom >= SpringboardMetrics.edgeGap {
             folderY = stretchedBottom

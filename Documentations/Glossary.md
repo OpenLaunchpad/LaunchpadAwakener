@@ -167,7 +167,7 @@ Sparkle 给后台 App 的一组代理方法：定时检查找到的更新先交�
 
 ### Standalone app（独立版）
 
-不注入 Dock 的那一版：App「Launchpad」（`Launchpad.app`，bundle ID 前缀 `com.MxIris.LaunchpadAwakener.Launchpad`）自己开一扇层级 27、盖住整块主屏幕（连 Dock 与菜单栏）的窗口，用等价图层画同一套 Launchpad，不需要关 SIP。布局存在自己的库里，首次启动从注入版的库导入；注入版把它当作启动器，即使装着也不放进布局。
+不注入 Dock 的那一版：App「Launchpad」（`Launchpad.app`，bundle ID 前缀 `com.MxIris.LaunchpadAwakener.Launchpad`）自己开一扇盖住 Dock 所在那块屏幕的窗口（默认层级 27，连 Dock 与菜单栏一起盖住；可以设成露出 Dock，见[Dock 的摆法](#dock-placementdock-的摆法)），用等价图层画同一套 Launchpad，不需要关 SIP。布局存在自己的库里，首次启动从注入版的库导入；注入版把它当作启动器，即使装着也不放进布局。
 
 - **主要出现在**：`LaunchpadAwakenerStandaloneCore/`、`LaunchpadAwakenerStandalone/`、[独立版实现说明](Internal/StandaloneLaunchpad.md)
 

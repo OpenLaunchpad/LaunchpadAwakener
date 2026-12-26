@@ -27,7 +27,7 @@
 
 ## 两个 App 为什么提醒方式不同
 
-两个 App 平时都在后台：注入版是菜单栏 App，没有 Dock 图标；独立版收起后整个 App 藏起来（`NSApp.hide`），打开时又盖在一切之上（窗口层级 27）。Sparkle 对后台 App 的定时检查结果，在它判断不是「立即聚焦」的时机（刚启动、闲置之后回来之外）时，会把窗口开在别的 App 后面。所以两个 App 都声明支持 Sparkle 的「温和提醒」（gentle reminders，Sparkle 让后台 App 自己决定怎么提醒的一组代理方法），由 `UpdateReminder` 决定：
+两个 App 平时都在后台：注入版是菜单栏 App，没有 Dock 图标；独立版收起后整个 App 藏起来（`NSApp.hide`），打开时又盖住所有普通窗口（窗口层级 27，露出 Dock 时 19）。Sparkle 对后台 App 的定时检查结果，在它判断不是「立即聚焦」的时机（刚启动、闲置之后回来之外）时，会把窗口开在别的 App 后面。所以两个 App 都声明支持 Sparkle 的「温和提醒」（gentle reminders，Sparkle 让后台 App 自己决定怎么提醒的一组代理方法），由 `UpdateReminder` 决定：
 
 - **注入版**（`.shownBySparkle`）：照样让 Sparkle 显示；显示在后面的那次，菜单栏菜单顶上多一项「Install Update <版本>…」，点了把窗口带到前面（`checkForUpdates()` 先 `NSApp.activate()`）。
 - **独立版**（`.remindedByApplication`）：从不让 Sparkle 自己显示定时检查的结果——藏起来的 App 的窗口看不见，界面开着时又会被盖住。改为 Dock 图标加角标「1」、Dock 菜单顶上的「Install Update <版本>…」、设置窗口「Updates」一行显示新版本号。用户点了，`prepareToShowWindow` 先收起界面（不把焦点交还给之前的 App）、`NSApp.unhide`，再显示 Sparkle 的窗口。
