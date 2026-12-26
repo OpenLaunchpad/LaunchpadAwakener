@@ -90,17 +90,26 @@ struct StandaloneHostTests {
         #expect(SpringboardMetrics.dockThickness(desiredTileSize: 64) == SpringboardMetrics.defaultDockThickness)
     }
 
-    /// The window covers the Dock, so the grid leaves it no room; the Dock's own geometry is still reported as
-    /// it is, for the self-check's log. Reads this machine's own Dock preferences, never writes them.
-    @Test("the standalone host leaves the Dock no room but still reports the Dock's real thickness")
+    /// Reads this machine's own Dock preferences, never writes them. The setting goes into the domain that holds
+    /// the process's launch arguments, which nothing stores.
+    @Test("the standalone host leaves the Dock room only while the setting has it in sight, and always reports its real thickness")
     @MainActor
-    func standaloneHostLeavesTheDockNoRoom() {
+    func standaloneHostLeavesTheDockItsRoomByTheSetting() {
         let host = StandaloneSpringboardHost.shared
         let displayIdentifier = CGMainDisplayID()
-        let geometry = host.dockGeometry(onDisplay: displayIdentifier)
-        #expect(host.reservesDockRoom == false)
-        #expect(geometry == StandaloneEnvironment.dockGeometry(onDisplay: displayIdentifier))
-        #expect(geometry.thickness > 0)
+        let launchArguments = UserDefaults.standard.volatileDomain(forName: UserDefaults.argumentDomain)
+        defer { UserDefaults.standard.setVolatileDomain(launchArguments, forName: UserDefaults.argumentDomain) }
+
+        for showsDock in [false, true] {
+            let argumentsWithSetting = launchArguments.merging([StandaloneDockPreference.key: showsDock]) { _, setting in setting }
+            UserDefaults.standard.setVolatileDomain(argumentsWithSetting, forName: UserDefaults.argumentDomain)
+            let hasDockInSight = showsDock && !StandaloneEnvironment.dockHidesAutomatically && SkyLightBridge.canSetMenuBarAlpha
+            #expect(host.reservesDockRoom == hasDockInSight)
+
+            let geometry = host.dockGeometry(onDisplay: displayIdentifier)
+            #expect(geometry == StandaloneEnvironment.dockGeometry(onDisplay: displayIdentifier))
+            #expect(geometry.thickness > 0)
+        }
     }
 
     @Test("the standalone library lives beside the injected one, in a folder of its own")

@@ -2,29 +2,31 @@ import AppKit
 import LaunchpadAwakenerSpringboardCore
 import OSToolbox
 
-/// The springboard's window in the standalone app: borderless, over the whole of its display at the level
-/// macOS 15's Launchpad window took (27, above the menu bar's 24 and the Dock's 20), on every Space and
-/// over full-screen applications. The Dock cannot be raised above it from another process, so it is
-/// covered.
+/// The springboard's window in the standalone app: borderless, over the whole of its display, on every Space and
+/// over full-screen applications.
+///
+/// Its ``StandaloneDockPlacement`` decides its level. It covers the menu bar and the Dock, or goes right below the
+/// Dock so that the Dock shows above it; the menu bar would then show above it as well, and fades out while the
+/// window is on screen (``StandaloneMenuBar``).
 @Loggable(subsystem: "com.MxIris.LaunchpadAwakener", category: "StandaloneSpringboardWindow")
 @MainActor
 final class StandaloneSpringboardWindow: SpringboardWindow {
-    /// macOS 15's `-[Springboard prepareForEnterAnimation]` put its window here.
-    static let windowLevel = NSWindow.Level(rawValue: 27)
-
     let displayBounds: CGRect
     let backingScaleFactor: CGFloat
     let rootLayer: CALayer
     private(set) var isOrderedIn = false
+    /// Settled when the window is made: a showing keeps it, however the setting changes meanwhile.
+    private let placement: StandaloneDockPlacement
     private let window: StandaloneFullScreenWindow
     private let contentView: StandaloneSpringboardContentView
 
-    init?(displayIdentifier: CGDirectDisplayID) {
+    init?(displayIdentifier: CGDirectDisplayID, placement: StandaloneDockPlacement) {
         guard let screen = StandaloneEnvironment.screen(forDisplay: displayIdentifier) else { return nil }
+        self.placement = placement
         displayBounds = CGDisplayBounds(displayIdentifier)
         backingScaleFactor = screen.backingScaleFactor
         window = StandaloneFullScreenWindow(contentRect: screen.frame, styleMask: [.borderless], backing: .buffered, defer: false)
-        window.level = Self.windowLevel
+        window.level = placement.windowLevel
         window.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
         window.isOpaque = false
         window.backgroundColor = .clear
@@ -69,6 +71,9 @@ final class StandaloneSpringboardWindow: SpringboardWindow {
         window.makeFirstResponder(contentView)
         StandaloneInputMethod.shared.contentView = contentView
         isOrderedIn = true
+        if placement.hidesMenuBar {
+            StandaloneMenuBar.shared.fadeOut(duration: SpringboardPreferences.showAnimationDuration)
+        }
         StandaloneWatchdog.shared.watch(windowNumber: window.windowNumber)
         // Opened by the shortcut while another application is active, the window is not key yet; AppKit makes
         // it key, with the content view still first responder, once the activation goes through.
@@ -76,13 +81,17 @@ final class StandaloneSpringboardWindow: SpringboardWindow {
     }
 
     /// Hands the keyboard back to the application that had it as the exit animation starts, as 15 did;
-    /// the window itself stays until the animation ends.
+    /// the window itself stays until the animation ends. The menu bar comes back along with the animation,
+    /// whoever has the keyboard next.
     ///
     /// The app made itself active to take the keyboard, and hides itself to give it back, as Command-H
     /// does: the system then activates the application that was active before it. This window cannot hide
     /// and plays its exit animation. `NSApp.deactivate()` does not do it on 27 — the app stays active, its
     /// menus in the menu bar. After a launch it does nothing: the launched application takes the activation.
     func releaseKeyFocus(returningToPreviousApplication: Bool) {
+        if placement.hidesMenuBar {
+            StandaloneMenuBar.shared.fadeIn(duration: SpringboardPreferences.hideAnimationDuration)
+        }
         guard returningToPreviousApplication, NSApp.isActive else { return }
         NSApp.hide(nil)
     }
@@ -96,14 +105,19 @@ final class StandaloneSpringboardWindow: SpringboardWindow {
         }
         window.orderOut(nil)
         isOrderedIn = false
+        // However far the fade has got: without the window, nothing else would bring the menu bar back.
+        if placement.hidesMenuBar {
+            StandaloneMenuBar.shared.restore()
+        }
     }
 
-    /// The window covers the Dock, so no press begins on it and the Dock never drags an icon over the window.
+    /// Nothing to do: this is for a window on the Dock's own connection. When the Dock shows above this one, an
+    /// icon dragged out of it finds another process's window here, which takes no drops, as over any application.
     func setPassesPointerEventsThrough(_ passesThrough: Bool) {}
 
     /// What the window would show as, for the self-check: frame, level and how it behaves across Spaces.
     var selfCheckDescription: String {
-        "frame \(NSStringFromRect(window.frame)), level \(window.level.rawValue), joins all Spaces \(window.collectionBehavior.contains(.canJoinAllSpaces)), over full-screen applications \(window.collectionBehavior.contains(.fullScreenAuxiliary)), scale \(backingScaleFactor)"
+        "\(placement), frame \(NSStringFromRect(window.frame)), level \(window.level.rawValue), joins all Spaces \(window.collectionBehavior.contains(.canJoinAllSpaces)), over full-screen applications \(window.collectionBehavior.contains(.fullScreenAuxiliary)), scale \(backingScaleFactor)"
     }
 }
 

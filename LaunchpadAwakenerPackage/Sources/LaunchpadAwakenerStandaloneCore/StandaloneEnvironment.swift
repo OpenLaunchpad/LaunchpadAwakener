@@ -21,7 +21,7 @@ enum StandaloneEnvironment {
 
     /// Where the Dock is and the room 15 left it, worked out from the Dock's preferences (15 always left the
     /// Dock its room, hidden or not: `LPSpringboard.showsDock` is always YES). This is the Dock's real
-    /// geometry, for the self-check's log; the grid leaves it no room, because the window covers the Dock here
+    /// geometry, whether or not the grid leaves it room
     /// (``StandaloneSpringboardHost/reservesDockRoom``). The camera housing is the display's own.
     @MainActor
     static func dockGeometry(onDisplay displayIdentifier: CGDirectDisplayID) -> SpringboardDockGeometry {

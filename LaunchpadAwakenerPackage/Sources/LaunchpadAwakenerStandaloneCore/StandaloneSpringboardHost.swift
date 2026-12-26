@@ -1,11 +1,11 @@
 import AppKit
 import LaunchpadAwakenerSpringboardCore
 
-/// The springboard's host in the standalone app: an ordinary window above everything, the replicas of
-/// the Dock's layer classes, the wallpaper read from its file, and the icon style worked out from the
-/// system's settings rather than read from the Dock.
+/// The springboard's host in the standalone app: an ordinary window, above everything or right below the Dock
+/// (``StandaloneDockPlacement``), the replicas of the Dock's layer classes, the wallpaper read from its file, and
+/// the icon style worked out from the system's settings rather than read from the Dock.
 ///
-/// There is no Dock to keep clear of, no glass, no uninstaller and no text input helper here. Badges come from
+/// There is no glass, no uninstaller and no text input helper here. Badges come from
 /// LaunchServices and Notification Center's database rather than from the Dock (``StandaloneBadgeSource``).
 final class StandaloneSpringboardHost: SpringboardHost {
     static let shared = StandaloneSpringboardHost()
@@ -38,9 +38,10 @@ final class StandaloneSpringboardHost: SpringboardHost {
         StandaloneEnvironment.dockGeometry(onDisplay: displayIdentifier)
     }
 
-    /// The window covers the Dock, so the strip 15 left it would show only wallpaper; the grid takes it.
+    /// Where the window covers the Dock, or the Dock hides itself, the strip 15 left it would show only wallpaper;
+    /// the grid takes it.
     var reservesDockRoom: Bool {
-        false
+        StandaloneDockPlacement.current.reservesDockRoom
     }
 
     var iconStyle: SpringboardIconStyle? {
@@ -57,7 +58,7 @@ final class StandaloneSpringboardHost: SpringboardHost {
     }
 
     func makeWindow(onDisplay displayIdentifier: CGDirectDisplayID) -> (any SpringboardWindow)? {
-        StandaloneSpringboardWindow(displayIdentifier: displayIdentifier)
+        StandaloneSpringboardWindow(displayIdentifier: displayIdentifier, placement: .current)
     }
 
     func wallpaperImage(onDisplay displayIdentifier: CGDirectDisplayID) -> CGImage? {
@@ -90,16 +91,22 @@ final class StandaloneSpringboardHost: SpringboardHost {
         StandaloneInputMethod.shared
     }
 
-    /// The Dock is covered, so nothing on screen belongs to it.
+    /// No event that belongs to the Dock gets here: the Dock is covered, or it takes its own clicks in another
+    /// process.
     func isOnDock(_ globalPoint: CGPoint) -> Bool {
         false
     }
 
-    /// The window covers the Dock the whole time the springboard shows, so there is nothing to keep on
-    /// screen or slide away.
-    func setDockVisibility(_ visibility: SpringboardDockVisibility) {}
+    /// Slides a Dock in sight away while a folder is open, which AppKit does for the active application; the
+    /// system drops the request by itself once another one is active.
+    func setDockVisibility(_ visibility: SpringboardDockVisibility) {
+        let presentationOptions = StandaloneDockPlacement.current.presentationOptions(for: visibility)
+        guard NSApp.presentationOptions != presentationOptions else { return }
+        NSApp.presentationOptions = presentationOptions
+    }
 
-    /// The window covers the Dock, so nothing can be dragged onto it.
+    /// The icon under the pointer is drawn in the springboard's own window, and the Dock takes nothing from
+    /// another process but a system drag, which this is not. Nor could a covered Dock take one.
     var dockDropTarget: (any SpringboardDockDropTarget)? {
         nil
     }

@@ -116,7 +116,7 @@ final class StandaloneSpringboardContentView: NSView, @MainActor NSTextInputClie
     }
 
     /// The window's level, so the input method puts its candidates above the springboard: without it they
-    /// go just above floating windows, under the springboard's 27. `NSTextView` answers the same way.
+    /// go just above floating windows, under the springboard. `NSTextView` answers the same way.
     func windowLevel() -> Int {
         window?.level.rawValue ?? NSWindow.Level.normal.rawValue
     }

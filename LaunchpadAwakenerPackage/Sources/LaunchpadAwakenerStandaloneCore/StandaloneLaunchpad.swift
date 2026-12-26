@@ -121,6 +121,8 @@ public final class StandaloneLaunchpad {
         let dockRectangleDescription = SkyLightBridge.dockRectangle.map { NSStringFromRect($0) } ?? "none"
         let dockDisplayDescription = host.dockDisplayIdentifier.map { "display \($0)" } ?? "an unknown display"
         #log(.info, "Self-check (standalone): the window server's Dock rectangle is \(dockRectangleDescription, privacy: .public), on \(dockDisplayDescription, privacy: .public); the springboard opens on display \(displayIdentifier, privacy: .public) of \(SpringboardDisplay.activeDisplays.count, privacy: .public)")
+        let placement = StandaloneDockPlacement.current
+        #log(.info, "Self-check (standalone): Dock placement \(String(describing: placement), privacy: .public): the setting is \(StandaloneDockPreference.showsDock(), privacy: .public), the Dock hides itself \(StandaloneEnvironment.dockHidesAutomatically, privacy: .public), the menu bar can be hidden \(SkyLightBridge.canSetMenuBarAlpha, privacy: .public)")
         let dockGeometry = host.dockGeometry(onDisplay: displayIdentifier)
         #log(.info, "Self-check (standalone): Dock \(dockGeometry.orientation.rawValue, privacy: .public) \(dockGeometry.thickness, privacy: .public), notch \(dockGeometry.notchHeight, privacy: .public)")
         if let wallpaper = StandaloneWallpaper.image(onDisplay: displayIdentifier) {
@@ -141,7 +143,7 @@ public final class StandaloneLaunchpad {
         logNotificationCenterBadgesForSelfCheck()
         let libraryConfiguration = host.libraryConfiguration
         #log(.info, "Self-check (standalone): library \(libraryConfiguration.databaseURL.path, privacy: .public), first import from \(libraryConfiguration.legacyDatabaseURL?.path ?? "nothing", privacy: .public)")
-        if let window = StandaloneSpringboardWindow(displayIdentifier: displayIdentifier) {
+        if let window = StandaloneSpringboardWindow(displayIdentifier: displayIdentifier, placement: placement) {
             #log(.info, "Self-check (standalone): window \(window.selfCheckDescription, privacy: .public), not ordered in")
         } else {
             #log(.error, "Self-check (standalone): no window could be made for display \(displayIdentifier, privacy: .public)")
@@ -246,10 +248,16 @@ public final class StandaloneApplicationDelegate: NSObject, NSApplicationDelegat
         return settingsItem
     }
 
-    /// A click on the app's Dock icon, or opening it again from the Finder.
+    /// A click on the app's Dock icon, or opening it again from the Finder. With the Dock in sight, a click while
+    /// the springboard shows hides it, as clicking Launchpad did on macOS 15.
     public func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
         guard !StandaloneLaunchpad.isSelfCheckLaunch else { return false }
-        StandaloneLaunchpad.shared.show(reason: "reopened")
+        let launchpad = StandaloneLaunchpad.shared
+        if StandaloneDockPlacement.current.hidesOnReopen(isVisible: launchpad.isVisible) {
+            launchpad.hide(reason: "reopened while it showed")
+        } else {
+            launchpad.show(reason: "reopened")
+        }
         return false
     }
 
@@ -258,8 +266,8 @@ public final class StandaloneApplicationDelegate: NSObject, NSApplicationDelegat
         StandaloneLaunchpad.shared.hide(reason: "another application became active")
     }
 
-    /// The Dock icon's menu: the way to the settings and to updates while the springboard, covering the
-    /// menu bar, is not showing the app's own menu. An update waiting comes first.
+    /// The Dock icon's menu: the way to the settings and to updates while the springboard keeps the app's own menu
+    /// out of sight, with the menu bar covered or faded out. An update waiting comes first.
     public func applicationDockMenu(_ sender: NSApplication) -> NSMenu? {
         let dockMenu = NSMenu()
         let updater = StandaloneLaunchpad.shared.updater

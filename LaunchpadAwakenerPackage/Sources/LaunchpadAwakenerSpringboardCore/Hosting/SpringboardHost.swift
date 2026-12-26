@@ -32,7 +32,8 @@ package protocol SpringboardHost: AnyObject, Sendable {
     /// The room the Dock takes at the edge of the display, and the camera housing at the top of it.
     func dockGeometry(onDisplay displayIdentifier: CGDirectDisplayID) -> SpringboardDockGeometry
     /// Whether the springboard leaves the Dock its room at the edge of the display, as macOS 15 did because
-    /// the Dock showed above it there. False where the springboard's window covers the Dock.
+    /// the Dock showed above it there. False where the springboard's window covers the Dock, or where the Dock
+    /// hides itself and the host cannot keep it out.
     var reservesDockRoom: Bool { get }
     /// The style application icons are drawn in; nil draws the default style.
     var iconStyle: SpringboardIconStyle? { get }
@@ -168,7 +169,7 @@ package protocol SpringboardWindow: AnyObject {
     func orderOut()
     /// Lets pointer events, and drops, through to whatever lies below the window, or makes it take them again.
     /// Set while the Dock drags one of its own icons, so the icon lands where it would with no springboard up;
-    /// see ``SpringboardPointerPassThrough``. A host whose window covers the Dock never has that happen.
+    /// see ``SpringboardPointerPassThrough``. Only a window on the Dock's own connection has that happen.
     func setPassesPointerEventsThrough(_ passesThrough: Bool)
 }
 

@@ -7,14 +7,17 @@ import Testing
 @Suite("Standalone input methods")
 @MainActor
 struct StandaloneInputMethodTests {
-    @Test("input methods are told the springboard window's level, so their candidates show above it")
-    func contentViewReportsItsWindowLevel() {
+    @Test(
+        "input methods are told the springboard window's level, so their candidates show above it",
+        arguments: [(StandaloneDockPlacement.covered, 27), (.visible, 19)]
+    )
+    func contentViewReportsItsWindowLevel(placement: StandaloneDockPlacement, expectedLevel: Int) {
         // Never ordered in: the window only carries the level.
         let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 10, height: 10), styleMask: [.borderless], backing: .buffered, defer: true)
-        window.level = StandaloneSpringboardWindow.windowLevel
+        window.level = placement.windowLevel
         let contentView = StandaloneSpringboardContentView(frame: window.contentLayoutRect)
         window.contentView = contentView
-        #expect(contentView.windowLevel() == 27)
+        #expect(contentView.windowLevel() == expectedLevel)
     }
 }
 

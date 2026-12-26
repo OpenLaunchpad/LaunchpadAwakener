@@ -6,7 +6,8 @@ import OSToolbox
 
 /// Takes the springboard's window off screen if the main thread stops answering for longer than
 /// ``hangThreshold``: a full-screen window above everything that no longer takes events would leave the
-/// whole Mac unusable, which is what happened once on macOS 26 with an earlier attempt.
+/// whole Mac unusable, which is what happened once on macOS 26 with an earlier attempt. The menu bar comes back
+/// with it, where the springboard had taken it away (``StandaloneMenuBar``).
 ///
 /// It works from its own thread and through the window server directly (`SLSOrderWindow`), since a hung
 /// main thread cannot run AppKit. It only acts once per showing, and only while a window is watched.
@@ -76,6 +77,7 @@ final class StandaloneWatchdog: Sendable {
         }
         guard let hungWindowNumber else { return }
         let orderResult = Self.orderOut(windowNumber: hungWindowNumber)
+        StandaloneMenuBar.shared.restoreAfterHang()
         #log(.fault, "The main thread has not answered for over \(Self.hangThreshold, privacy: .public); took window \(hungWindowNumber, privacy: .public) off screen (result \(orderResult ?? -1, privacy: .public))")
     }
 

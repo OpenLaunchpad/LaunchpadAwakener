@@ -366,7 +366,7 @@ package static func setMenuBarAlpha(_ alpha: Float?) -> Int32?
      - 两个 SkyLight 函数在本机解析得到；撤销一次返回 0（CI 上跳过这半条）
    - 验收：`queued-build swift test --scratch-path /Volumes/DerivedData/Agents.noindex/<agent>/SwiftPM/LaunchpadAwakener --filter 'StandaloneDockPlacement|StandaloneMenuBar|SkyLightMenuBar'`（只有单元测试）→ 退出码 0
    - 证据：（实现时填）
-2. **接到窗口、宿主、看门狗与再次打开** —— 改动地图里步骤 2 的各行
+2. **接到窗口、宿主、看门狗与再次打开**（待验证） —— 改动地图里步骤 2 的各行
    - 依赖：步骤 1
    - 行为：
      - 宿主留不留位置与当前摆法一致
