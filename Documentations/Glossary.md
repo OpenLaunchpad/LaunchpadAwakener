@@ -56,6 +56,12 @@ App 图标右上角那个红色角标的出处。和 Dock 一样分三种，按�
 
 - **主要出现在**：`LaunchpadAwakenerPayloadCore/Host/DockGlobalScanner.swift`、[实现说明](Internal/LaunchpadReplica.md)「关键设计决策」
 
+### Dock placement（Dock 的摆法）
+
+独立版一次显示里，窗口与 Dock 谁在上面。有三种：盖住（`covered`，窗口层级 27）、露出（`visible`，层级 19，网格给 Dock 留位置）、边缘唤出（`revealedAtEdge`，层级 19，Dock 设了自动隐藏，不留位置）。由设置「Keep the Dock Visible:」、Dock 的自动隐藏和系统能不能藏菜单栏推出，窗口建好时定下。注入版没有这个概念：它总是把 Dock 提到自己上面。
+
+- **主要出现在**：`LaunchpadAwakenerStandaloneCore/StandaloneDockPlacement.swift`、[实现说明](Internal/StandaloneLaunchpad.md)「要露出 Dock，就把自己放到 Dock 下面一层」
+
 ### DockSwipe
 
 系统手势在 Dock 那里的原始形态：CGEvent 类型 30、HID 事件类型 23 的事件，字段 123 是动作（3 为捏合或张开），124 是进度，132 是阶段。捏合手势就是读它实现的；它不是 macOS 27 的 Gestures.framework 识别出的手势。

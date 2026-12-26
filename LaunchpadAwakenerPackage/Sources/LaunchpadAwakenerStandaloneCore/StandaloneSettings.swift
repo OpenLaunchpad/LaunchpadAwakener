@@ -16,7 +16,7 @@ extension KeyboardShortcuts.Name {
 }
 
 /// Opening the settings: from the application menu's Settings…, and from the Dock icon's menu while the
-/// springboard, covering the menu bar, keeps the application menu out of reach.
+/// springboard keeps the application menu out of reach, with the menu bar covered or faded out.
 @MainActor
 enum StandaloneSettings {
     private static let windowController = StandaloneSettingsWindowController()
@@ -30,8 +30,8 @@ enum StandaloneSettings {
     }
 }
 
-/// The settings window: the shortcut that shows Launchpad, whether it opens at login, the four style
-/// switches, and its updates. A fixed size, as SwiftUI's Settings window was.
+/// The settings window: the shortcut that shows Launchpad, whether it opens at login, whether the Dock stays in
+/// sight over it, the four style switches, and its updates. A fixed size, as SwiftUI's Settings window was.
 private final class StandaloneSettingsWindowController: XiblessWindowController<NSWindow> {
     private let settingsViewController = StandaloneSettingsViewController()
 
@@ -54,12 +54,13 @@ private final class StandaloneSettingsWindowController: XiblessWindowController<
     }
 }
 
-/// The settings' one grouped section: the shortcut recorder, the switches for opening at login and for the
-/// four styles, and the app's updates.
+/// The settings' one grouped section: the shortcut recorder, the switches for opening at login, for the Dock and
+/// for the four styles, and the app's updates.
 private final class StandaloneSettingsViewController: XiblessViewController<XiblessView> {
     static let width: CGFloat = 380
 
     private let openAtLoginSwitch = NSSwitch()
+    private let dockSwitch = NSSwitch()
     private let openingAnimationSwitch = NSSwitch()
     private let foldersSwitch = NSSwitch()
     private let glassSwitch = NSSwitch()
@@ -97,6 +98,10 @@ private final class StandaloneSettingsViewController: XiblessViewController<Xibl
             self?.showOpensAtLogin()
         }
 
+        dockSwitch.box.setAction { toggle in
+            StandaloneLaunchpad.shared.setKeepsDockVisible(toggle?.state == .on)
+        }
+
         for (styleSwitch, option) in launchpadStyleSwitches {
             styleSwitch.box.setAction { [weak self] toggle in
                 self?.launchpadStyleSetting.setEnabled(toggle?.state == .on, for: option)
@@ -112,6 +117,8 @@ private final class StandaloneSettingsViewController: XiblessViewController<Xibl
         }
 
         let nextOpeningNote = "Takes effect the next time Launchpad opens."
+        let dockRow = FormRowView(title: "Keep the Dock Visible:", accessoryView: dockSwitch)
+        dockRow.toolTip = "The Dock stays above Launchpad, ready to click, and the icons leave it room, as on macOS 15. Off: Launchpad covers the Dock. \(nextOpeningNote)"
         let openingAnimationRow = FormRowView(title: "iOS Opening Animation:", accessoryView: openingAnimationSwitch)
         openingAnimationRow.toolTip = "Icons fly in from the edges as Launchpad opens and out as it closes, as on iPhone and iPad. Off: macOS 15's zoom and fade. \(nextOpeningNote)"
         let foldersRow = FormRowView(title: "iOS Folders:", accessoryView: foldersSwitch)
@@ -131,6 +138,7 @@ private final class StandaloneSettingsViewController: XiblessViewController<Xibl
             FormSectionView(rows: [
                 FormRowView(title: "Show Launchpad:", accessoryView: recorder),
                 FormRowView(title: "Open at Login", accessoryView: openAtLoginSwitch),
+                dockRow,
                 openingAnimationRow,
                 foldersRow,
                 glassRow,
@@ -167,6 +175,8 @@ private final class StandaloneSettingsViewController: XiblessViewController<Xibl
         super.viewWillAppear()
         // The user can take the app out of Open at Login in System Settings at any time; read it again.
         showOpensAtLogin()
+        // Can be written from Terminal, like the style switches' keys.
+        dockSwitch.state = StandaloneDockPreference.showsDock() ? .on : .off
         // Also written by `defaults write com.apple.dock springboard-glass` and the like.
         launchpadStyleSetting.refresh()
         // Sparkle's own setting, which its window's checkbox changes too.

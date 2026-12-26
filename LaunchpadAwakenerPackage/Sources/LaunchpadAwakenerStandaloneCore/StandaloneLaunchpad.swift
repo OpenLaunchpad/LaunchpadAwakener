@@ -59,6 +59,18 @@ public final class StandaloneLaunchpad {
         }
     }
 
+    // MARK: - The Dock
+
+    /// Keeps the Dock in sight over the springboard, or lets the springboard cover it, from the next showing on.
+    ///
+    /// The grid leaves a Dock in sight its room, which changes the icons' size on many displays, so they are rendered
+    /// at the new one now rather than while the springboard opens.
+    func setKeepsDockVisible(_ keepsDockVisible: Bool) {
+        StandaloneDockPreference.setShowsDock(keepsDockVisible)
+        #log(.info, "Keeps the Dock visible: \(keepsDockVisible, privacy: .public)")
+        SpringboardController.shared.prefetchIcons(onDisplay: SpringboardDisplay.current)
+    }
+
     // MARK: - The shortcut
 
     /// Toggles the springboard whenever the shortcut recorded in the settings is pressed. A Carbon hot key

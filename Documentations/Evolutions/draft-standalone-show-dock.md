@@ -116,9 +116,9 @@ LaunchpadRevived（`github.com/nfzerox/LaunchpadRevived`，提交 `3eaec13`）�
 | `Standalone/StandaloneSpringboardHost.swift` · `StandaloneSpringboardHost` | 修改 | `reservesDockRoom`、`makeWindow` 按摆法答；`setDockVisibility` 设 `presentationOptions`；`isOnDock`、`dockDropTarget` 的注释改准 | 宿主的回答不再恒定 | 2 |
 | `Standalone/StandaloneWatchdog.swift` · `StandaloneWatchdog` | 修改 | 撤窗口后调 `StandaloneMenuBar.shared.restoreAfterHang()` | 卡死时菜单栏也要回来 | 2 |
 | `Standalone/StandaloneLaunchpad.swift` · `StandaloneApplicationDelegate` | 修改 | `applicationShouldHandleReopen` 按摆法与是否显示决定打开还是收起 | 点自己的 Dock 图标能收起 | 2 |
-| 同上 · `StandaloneLaunchpad` | 修改 | 自检多写一行：设置、自动隐藏、摆法、有没有藏菜单栏的函数 | 不上屏也能核对 | 2 |
-| `Standalone/StandaloneSettings.swift` · `StandaloneSettingsViewController` | 修改 | 加一行开关与悬停提示；拨动后写偏好、重新预取图标；窗口出现时读回 | 设置入口 | 3 |
-| `Standalone/StandaloneEnvironment.swift` · `StandaloneEnvironment` | 修改 | 加 `dockHidesAutomatically`；`dockGeometry(onDisplay:)` 的注释改准 | 读 Dock 的 `autohide` | 1 |
+| 同上 · `StandaloneLaunchpad` | 修改 | 自检多写一行：设置、自动隐藏、摆法、有没有藏菜单栏的函数；`setKeepsDockVisible(_:)` 写偏好并重新预取图标 | 不上屏也能核对；设置窗口只管界面 | 2、3 |
+| `Standalone/StandaloneSettings.swift` · `StandaloneSettingsViewController` | 修改 | 加一行开关与悬停提示；拨动后调 `setKeepsDockVisible(_:)`；窗口出现时读回 | 设置入口 | 3 |
+| `Standalone/StandaloneEnvironment.swift` · `StandaloneEnvironment` | 修改 | 加 `dockHidesAutomatically`；`dockGeometry(onDisplay:)` 的注释改准 | 读 Dock 的 `autohide` | 1、2 |
 | `Springboard/Hosting/SpringboardHost.swift` | 修改 | 只改注释：`setDockVisibility`、`setPassesPointerEventsThrough` 里「盖住 Dock 的宿主」的说法 | 独立版不再总是盖住 | 2 |
 | `Tests/LaunchpadAwakenerStandaloneCoreTests/StandaloneDockPlacementTests.swift` | 新增 | 摆法规则、再次打开的规则、偏好缺省值 | 行为清单 | 1、2 |
 | `Tests/LaunchpadAwakenerStandaloneCoreTests/StandaloneMenuBarTests.swift` | 新增 | 淡入淡出的取值、恢复、看门狗恢复后不再改；用记录下来的不透明度，不碰真菜单栏 | 行为清单 | 1 |
@@ -126,6 +126,7 @@ LaunchpadRevived（`github.com/nfzerox/LaunchpadRevived`，提交 `3eaec13`）�
 | `Tests/LaunchpadAwakenerStandaloneCoreTests/StandaloneHostTests.swift` | 修改 | 「宿主不给 Dock 留位置」改成三种摆法各答什么 | 原断言写死 `false` | 2 |
 | `Tests/LaunchpadAwakenerStandaloneCoreTests/StandaloneInputMethodTests.swift` | 修改 | `StandaloneSpringboardWindow.windowLevel` 换成摆法的层级，27 与 19 各测一次 | 静态常量没了 | 2 |
 | `Documentations/Internal/StandaloneLaunchpad.md` | 修改 | 新增「露出 Dock」一段；改「窗口盖住一切」「网格不给 Dock 留位置」「已知降级」「验证」 | 文档与代码同批 | 3 |
+| `Documentations/Glossary.md` | 修改 | 新术语「Dock 的摆法」 | 代码与文档都用它 | 3 |
 | `README.md`（仓库根） | 修改 | 对照表「拖进 Dock」一行的理由、独立版的设置与「盖住整块屏幕」一句 | 现在的说法不再总成立 | 3 |
 | `CLAUDE.md` | 修改 | 独立版的介绍补上这个设置与偏好键；看门狗也恢复菜单栏 | 同上 | 3 |
 
@@ -146,7 +147,8 @@ LaunchpadRevived（`github.com/nfzerox/LaunchpadRevived`，提交 `3eaec13`）�
 ~   StandaloneSpringboardHost         reservesDockRoom, makeWindow, setDockVisibility
 ~   StandaloneWatchdog                -> StandaloneMenuBar.restoreAfterHang()
 ~   StandaloneApplicationDelegate     reopen: show or hide
-~   StandaloneSettingsViewController  -> StandaloneDockPreference, prefetchIcons
+~   StandaloneLaunchpad               setKeepsDockVisible: preference, prefetchIcons
+~   StandaloneSettingsViewController  -> StandaloneLaunchpad.setKeepsDockVisible
   LaunchpadAwakenerSpringboardCore
 ~   SkyLightBridge                    + canSetMenuBarAlpha, + setMenuBarAlpha(_:)
     SpringboardController             unchanged
@@ -233,8 +235,8 @@ LaunchpadRevived（`github.com/nfzerox/LaunchpadRevived`，提交 `3eaec13`）�
           FormRowView "Show Launchpad:"          KeyboardShortcuts.RecorderCocoa
           FormRowView "Open at Login"            openAtLoginSwitch : NSSwitch
 +         FormRowView "Keep the Dock Visible:"   toolTip
-+           showsDockSwitch : NSSwitch           value: StandaloneDockPreference.showsDock
-+                                                action: write it, then prefetchIcons(onDisplay:)
++           dockSwitch : NSSwitch                value: StandaloneDockPreference.showsDock
++                                                action: StandaloneLaunchpad.setKeepsDockVisible(_:)
           FormRowView x 4                        the four style switches
           FormRowView x 2                        updates
 ```
@@ -375,7 +377,7 @@ package static func setMenuBarAlpha(_ alpha: Float?) -> Int32?
      - 输入法问到的窗口层级是实际的 27 或 19
    - 验收：全量 `swift test` 退出码 0；MacBook 上 `defaults write com.MxIris.LaunchpadAwakener.Launchpad.debug StandaloneShowsDock -bool YES` 后带 `--self-check` 启动 → 日志里摆法是 `visible`、窗口 `level 19`、共用自检一行 `springboard {{0, 109}, …}` 与 `Dock room bottom 79`；删掉这个键再跑一次 → `covered`、`level 27`、`{{0, 30}, …}`，与现在相同
    - 证据：（实现时填）
-3. **设置开关与文档** —— 改动地图里步骤 3 的各行
+3. **设置开关与文档**（待验证） —— 改动地图里步骤 3 的各行
    - 依赖：步骤 2
    - 行为：
      - 设置窗口出现时，开关显示存着的值，终端里改的也看得到

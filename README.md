@@ -12,7 +12,8 @@ It comes in two forms that share the same Launchpad code:
 | System Integrity Protection | Must be fully disabled | Left alone |
 | Opens from | The Launchpad key, the Dock's Apps icon, hot corners, the Apps app | Its own Dock icon, or a global shortcut you choose |
 | Background | macOS 15's blurred wallpaper; Liquid Glass optional on macOS 27 | macOS 15's blurred wallpaper |
-| Drag an app onto the Dock | Yes | No — the window covers the Dock |
+| The Dock while Launchpad shows | Stays above it | Covered; a setting keeps it above |
+| Drag an app onto the Dock | Yes | No |
 
 LaunchpadAwakener carries the standalone app inside it. On a Mac with SIP turned on it injects nothing and offers to install and open the standalone app instead.
 
@@ -66,7 +67,8 @@ The app injects the Dock again every time the Dock restarts. Its window and menu
 On a Mac with SIP on, open LaunchpadAwakener and click **Install Launchpad**: it copies the standalone app it carries into `/Applications` and opens it. A source build also produces `Launchpad.app` on its own, to copy to `/Applications` yourself.
 
 - Click its Dock icon to show Launchpad again. Its window covers the whole display, including where the Dock is.
-- Its settings (**Settings…** in the Dock icon's menu) set a global shortcut, **Open at Login**, the iOS style switches and **Glass**.
+- **Keep the Dock Visible** in its settings leaves the Dock above Launchpad instead, ready to click, as on macOS 15; the menu bar fades out while Launchpad shows. Click Launchpad's Dock icon again to close it.
+- Its settings (**Settings…** in the Dock icon's menu) also set a global shortcut, **Open at Login**, the iOS style switches and **Glass**.
 - It never asks for screen recording permission; without it the blurred background is drawn from the desktop picture file.
 
 ### Updates
